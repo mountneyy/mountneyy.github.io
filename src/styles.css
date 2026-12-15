@@ -738,3 +738,10 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .stock-tile:not(.up):not(.down):not(.income):not(.expense) .st-price { color: var(--ink); }
 .stock-tile.up { color: var(--up); } .stock-tile.down { color: var(--down); }
 .stock-tile.income { color: var(--income); } .stock-tile.expense { color: var(--expense); }
+
+/* 共用分帳本 */
+.sb-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sb-actions button { display: grid; justify-items: center; gap: 4px; padding: 10px 0; background: var(--surface); box-shadow: var(--shadow); border: 0; border-radius: 16px; font: inherit; font-size: 13px; color: inherit; }
+.sb-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.sb-cats button { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; padding: 4px 6px; border: 2px solid transparent; border-radius: 14px; background: none; font: inherit; font-size: 12px; color: inherit; }
+.sb-cats button[aria-pressed="true"] { border-color: var(--accent, currentColor); }

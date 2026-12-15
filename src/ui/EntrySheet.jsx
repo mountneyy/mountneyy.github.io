@@ -49,7 +49,7 @@ function MiniAmount({ label, expr, active, onFocus, currency, placeholder = '0' 
   );
 }
 
-export default function EntrySheet({ original, initial = {}, onClose }) {
+export default function EntrySheet({ original, initial = {}, onClose, onSaved }) {
   const { data, actions } = useLedger();
   const { confirm, toast, openEntry, prompt } = useUI();
   const [run, busy] = useAction();
@@ -256,6 +256,7 @@ export default function EntrySheet({ original, initial = {}, onClose }) {
     const msg = original ? '已更新' : split ? '已記帳（分帳）' : '已記帳';
     const ok = await run(() => actions.saveTxn(form, original));
     if (!ok) return;
+    onSaved?.();
     if (!original && type !== 'transfer' && currency === 'TWD') remember.set('tripCurrency', foreignPay ?? '');
     onClose(true);
     if (again) { toast(msg); openEntry({ initial: next }); return; }

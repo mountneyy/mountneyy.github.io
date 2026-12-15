@@ -18,7 +18,8 @@ import Import from './pages/Import.jsx';
 import Inbox from './pages/Inbox.jsx';
 import CardCapture from './pages/CardCapture.jsx';
 import Friends from './pages/Friends.jsx';
-import Groups, { GroupDetail } from './pages/Groups.jsx';
+import Groups, { GroupDetail, SplitRoute } from './pages/Groups.jsx';
+import { GuestSplit } from './pages/SplitBook.jsx';
 import Worth from './pages/Worth.jsx';
 import Goals from './pages/Goals.jsx';
 import Year from './pages/Year.jsx';
@@ -82,7 +83,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -137,6 +138,7 @@ function Shell({ openEntry }) {
     case 'friends': page = <Friends />; break;
     case 'groups': page = <Groups />; break;
     case 'group': page = <GroupDetail id={route.arg} key={route.arg} />; break;
+    case 'split': page = <SplitRoute token={route.arg} key={route.arg} />; break;
     case 'worth': page = <Worth />; break;
     case 'goals': page = <Goals />; break;
     case 'year': page = <Year />; break;
@@ -220,7 +222,7 @@ function SignedIn({ backend, user }) {
           <Shell openEntry={extra.openEntry} />
           {entry && (entry.refundFor || entry.original?.refund_of
             ? <RefundSheet key={entry.key} originalId={entry.refundFor?.id} refundId={entry.original?.refund_of ? entry.original.id : null} onClose={() => setEntry(null)} />
-            : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onClose={() => setEntry(null)} />)}
+            : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onSaved={entry.onSaved} onClose={() => setEntry(null)} />)}
           {trade && <TradeSheet original={trade.original} initial={trade.initial} onClose={() => setTrade(null)} />}
         </UIProvider>
       </ThemeBridge>
@@ -277,6 +279,9 @@ export default function App() {
   if (!state.ready) return <div className="auth"><p className="center muted">載入中…</p></div>;
   if (state.recovery && supa) return <NewPassword backend={supa} onDone={() => setState((s) => ({ ...s, recovery: false }))} />;
   if (!state.backend || !state.user) {
+    // 沒登入、拿分帳本連結進來：直接當訪客用
+    const sp = location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/);
+    if (sp && supa?.split) return <GuestSplit api={supa.split} token={sp[1]} />;
     return (
       <Auth supa={supa} hasDemoData={local.hasData()} onDemo={async () => {
         store.set(MODE_KEY, 'demo');

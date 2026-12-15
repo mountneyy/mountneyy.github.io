@@ -531,6 +531,29 @@ select backup.restore((select data from backup.snapshots where reason = 'manual'
 select t.ok(public.e2ee_mode('bbbbbbbb-0000-0000-0000-000000000002') = 'encrypted'
         and (select count(*) from public.transactions where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' and enc = 'v1.xxx') = 1, '加密：從快照還原後加密標記和資料都在');
 
+-- 共用分帳本
+select t.as_user(null);
+select t.throws($q$select public.split_create(repeat('a', 64), 'v1.book')$q$, '登入', '分帳本：訪客不能建新帳本');
+select t.throws($q$select * from public.split_rows$q$, 'permission', '分帳本：不能直接讀資料表');
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select public.split_create(repeat('a', 64), 'v1.book');
+select t.throws($q$select public.split_create('abc', 'v1.x')$q$, 'check', '分帳本：lookup 格式不對擋掉');
+select t.as_user(null);
+select public.split_put(repeat('a', 64), '11111111-1111-1111-1111-111111111111', 'person', 'v1.p1');
+select public.split_put(repeat('a', 64), '22222222-2222-2222-2222-222222222222', 'item', 'v1.i1');
+select t.ok(jsonb_array_length(public.split_get(repeat('a', 64))->'rows') = 2, '分帳本：訪客知道連結就能記、能讀');
+select t.ok(public.split_get(repeat('b', 64)) is null, '分帳本：不知道連結讀不到');
+select t.throws($q$select public.split_put(repeat('b', 64), gen_random_uuid(), 'item', 'v1.x')$q$, '找不到', '分帳本：不存在的帳本不能寫');
+select t.throws($q$select public.split_put(repeat('a', 64), '11111111-1111-1111-1111-111111111111', 'item', 'v1.x')$q$, '類型', '分帳本：不能把人改成花費');
+select public.split_put(repeat('a', 64), '22222222-2222-2222-2222-222222222222', 'item', 'v1.i2', true);
+select t.ok((select (r->>'deleted')::boolean from jsonb_array_elements(public.split_get(repeat('a', 64))->'rows') r where r->>'id' = '22222222-2222-2222-2222-222222222222'), '分帳本：刪除是標記');
+select t.ok(jsonb_array_length(public.split_get(repeat('a', 64), now() - interval '1 hour')->'rows') = 2
+        and jsonb_array_length(public.split_get(repeat('a', 64), now() + interval '1 hour')->'rows') = 0, '分帳本：只拿之後改過的');
+select public.split_rename(repeat('a', 64), 'v1.book2');
+select t.ok(public.split_get(repeat('a', 64))->>'enc' = 'v1.book2', '分帳本：改名');
+select t.ok(public.split_rate('usd', '2026-12-01') = 32.1, '分帳本：訪客查得到匯率');
+select set_config('role', 'postgres', false);
+
 do $$ begin
   if coalesce(current_setting('t.fail', true), '') <> '' then
     raise exception '失敗的測試：%', current_setting('t.fail');

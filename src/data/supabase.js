@@ -119,6 +119,15 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
       async trackSymbols(items) { if (items.length) unwrap(await sb.rpc('track_symbols', { items })); },
     },
 
+    /** 共用分帳本（訪客也能用，靠 lookup） */
+    split: {
+      get: async (lookup, since) => unwrap(await sb.rpc('split_get', { p_lookup: lookup, p_since: since ?? null })),
+      create: async (lookup, enc) => unwrap(await sb.rpc('split_create', { p_lookup: lookup, p_enc: enc })),
+      rename: async (lookup, enc) => unwrap(await sb.rpc('split_rename', { p_lookup: lookup, p_enc: enc })),
+      put: async (lookup, id, kind, enc, deleted = false) => unwrap(await sb.rpc('split_put', { p_lookup: lookup, p_id: id, p_kind: kind, p_enc: enc, p_deleted: deleted })),
+      rate: async (currency, date) => unwrap(await sb.rpc('split_rate', { p_currency: currency, p_date: date })),
+    },
+
     /** 捷徑／信箱用的記帳碼（只存雜湊，原本的碼只在產生時顯示一次） */
     inboxTokens: {
       list: async () => unwrap(await sb.from('inbox_tokens').select('id,label,created_at,last_used_at').order('created_at')) ?? [],
