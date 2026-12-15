@@ -391,6 +391,21 @@ export function LedgerProvider({ backend, user, children }) {
         if (bc && base.category_id && (d.settings.bankCatMap ?? {})[bc] !== base.category_id) {
           await updateSettings({ bankCatMap: { ...(d.settings.bankCatMap ?? {}), [bc]: base.category_id } });
         }
+      } else if (form.split && form.type === 'expense' && !original.group_id && !original.parent_id) {
+        // 已經記好的一般支出，後來改成分帳：原本那筆變成「我的部分」，另外加代墊的轉帳
+        if (T().transactions.some((t) => t.refund_of === original.id)) throw new Error('這筆有退款，不能改成分帳');
+        const rows = buildSplit({
+          accountId: base.account_id, total: base.amount, mine: Number(form.split.mine), categoryId: base.category_id,
+          occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
+          counterparty: base.counterparty, people: form.split.people ?? null,
+        });
+        const [first, ...rest] = rows;
+        const { id: _drop, source: _src, ...firstFields } = first;
+        if (firstFields.type === 'expense' && base.spread_months) firstFields.spread_months = base.spread_months;
+        Object.assign(firstFields, { orig_currency: null, orig_amount: null });
+        if (firstFields.type !== 'expense') Object.assign(firstFields, { category_id: null, spread_months: null });
+        await updateRow('transactions', original.id, firstFields);
+        if (rest.length) await insertRows('transactions', rest);
       } else {
         const refunds = T().transactions.filter((t) => t.refund_of === original.id);
         if (refunds.length && form.type !== 'expense') throw new Error('這筆有退款，不能改成收入或轉帳');
