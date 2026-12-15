@@ -64,8 +64,10 @@ export default function CardCapture() {
       <Section title="3. 加入捷徑">
         <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入捷徑</a>
         <ol className="card steps" style={{ marginTop: 8 }}>
-          <li>按 <b>加入捷徑</b>，問記帳碼時貼上。</li>
-          <li>打開這個捷徑，點藍色的 <b>App</b>，選你的銀行 App。</li>
+          <li>按上面的按鈕，捷徑 App 打開後按 <b>加入捷徑</b>。</li>
+          <li>在捷徑 App 點開 <b>Mountney 刷卡自動記帳捷徑</b>。</li>
+          <li>找到 <b>token</b>，點它右邊灰色的「文字」（Text），貼上記帳碼。</li>
+          <li>點上面藍色的 <b>App</b>，選你的銀行 App，按完成。</li>
         </ol>
         <details className="card small" style={{ marginTop: 8 }}>
           <summary>加不進去？改用手動設定</summary>
