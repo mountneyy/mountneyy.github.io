@@ -69,6 +69,7 @@ export default function CardCapture() {
           <li>點網址旁邊藍色圓圈裡的 <b>⌄</b> 展開，下面會出現 <b>token</b>。</li>
           <li>點 token 右邊灰色的「文字」（Text），貼上記帳碼。</li>
           <li>點上面藍色的 <b>App</b>，選你的銀行 App，按完成。</li>
+          <li>回到捷徑 App，點最下面的 <b>自動化</b>（Automation），點剛剛那個自動化，把它<b>打開</b>，選 <b>立即執行</b>（Run Immediately）。</li>
         </ol>
         <details className="card small" style={{ marginTop: 8 }}>
           <summary>加不進去？改用手動設定</summary>
