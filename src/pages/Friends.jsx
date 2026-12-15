@@ -4,7 +4,7 @@ import { remember, useLedger } from '../store.jsx';
 import { Empty, Icon, Page, Tile, back, useUI } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { fmt } from '../lib/money.js';
-import { friendBalances, NO_NAME } from '../lib/friends.js';
+import { friendBalances } from '../lib/friends.js';
 
 export default function Friends() {
   const { data } = useLedger();
@@ -25,7 +25,7 @@ export default function Friends() {
     openEntry({
       initial: {
         type: 'transfer', account_id: fo.id, to_account_id: to ?? null, amount: Math.max(0, p.balance),
-        counterparty: p.name === NO_NAME ? '' : p.name, note: p.name === NO_NAME ? '還款' : `${p.name} 還款`,
+        counterparty: p.noName ? '' : p.name, note: p.noName ? `${p.name.split(' · ')[0]} 還款` : `${p.name} 還款`,
       },
     });
   }
@@ -35,27 +35,30 @@ export default function Friends() {
     openEntry({
       initial: {
         type: 'transfer', account_id: from ?? null, to_account_id: fo.id, amount: -p.balance,
-        counterparty: p.name === NO_NAME ? '' : p.name, note: p.name === NO_NAME ? '還款' : `還 ${p.name}`,
+        counterparty: p.noName ? '' : p.name, note: p.noName ? '還款' : `還 ${p.name}`,
       },
     });
   }
 
-  const card = (p) => (
-    <div key={p.name} className="card friend">
-      <button type="button" className="friend-head" aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? null : p.name)}>
+  const card = (p) => {
+    const k = p.key ?? p.name;
+    return (
+    <div key={k} className="card friend">
+      <button type="button" className="friend-head" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
         <Tile name="people" round size={40} />
         <span className="grow">
           <b>{p.name}</b>
-          <span className="small muted">{p.open} 筆未還{p.last ? ` · 最近 ${p.last.slice(5, 10).replace('-', '/')}` : ''}</span>
+          <span className="small muted">{p.noName ? '沒寫名字' : `${p.open} 筆未還${p.last ? ` · 最近 ${p.last.slice(5, 10).replace('-', '/')}` : ''}`}</span>
         </span>
         <b className={`num ${p.balance < 0 ? 'expense' : 'income'}`}>{fmt(p.balance)}</b>
-        <Icon name="chev" className={`chev ${open === p.name ? 'up' : 'down'}`} />
+        <Icon name="chev" className={`chev ${open === k ? 'up' : 'down'}`} />
       </button>
       {p.balance > 0 && <button className="btn small primary" onClick={() => collect(p)}>收回 {fmt(p.balance)}</button>}
       {p.balance < 0 && <button className="btn small" onClick={() => payBack(p)}>你欠 {fmt(-p.balance)}，記一筆還款</button>}
-      {open === p.name && <TxnList txns={p.txns} accountId={fo.id} dayTotals={false} />}
+      {open === k && <TxnList txns={p.txns} accountId={fo.id} dayTotals={false} />}
     </div>
-  );
+    );
+  };
 
   return (
     <Page title="應收款" onBack={() => back('more')}>
@@ -63,12 +66,12 @@ export default function Friends() {
         <div>
           <div className="label">應收總額</div>
           <div className="big num income">{fmt(total)}</div>
-          <div className="small muted">{owing.length} 個人{owe > 0.005 ? ` · 你欠別人 ${fmt(owe)}` : ''}</div>
+          <div className="small muted">{owing.filter((p) => !p.noName).length} 個人{owing.some((p) => p.noName) ? ` · ${owing.filter((p) => p.noName).length} 筆沒寫名字` : ''}{owe > 0.005 ? ` · 你欠別人 ${fmt(owe)}` : ''}</div>
         </div>
       </div>
       {owing.length ? owing.map(card) : <Empty>大家都還清了</Empty>}
-      {people.some((p) => p.name === NO_NAME && Math.abs(p.balance) >= 0.005) && (
-        <p className="small muted" style={{ padding: '0 4px' }}>「{NO_NAME}」是之前沒填對象的紀錄，點進去改一筆，在「誰」填上名字就會分開。</p>
+      {people.some((p) => p.noName && Math.abs(p.balance) >= 0.005) && (
+        <p className="small muted" style={{ padding: '0 4px' }}>沒寫名字的每筆分開列。要歸到某個人：展開點那筆，在「誰」填上名字。</p>
       )}
       {done.length > 0 && (
         <>
