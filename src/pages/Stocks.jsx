@@ -245,6 +245,32 @@ function PriceSheet({ market: m0 = 'TW', symbol: s0 = '', onClose }) {
 
 // ---------------------------------------------------------------------
 /** 即時看板：每檔現價、今日漲跌、市值、未實現損益 */
+/** 今日漲跌格子：股票頁和首頁共用 */
+export function StockTiles({ rows }) {
+  const { data } = useLedger();
+  const pnlCls = usePnl();
+  const changes = rows.map((r) => dayChange(r, data.priceBook));
+  return (
+    <div className="stock-tiles">
+          {rows.map((r, i) => {
+            const c = changes[i];
+            const cls = pnlCls(c?.change ?? 0);
+            const nm = r.name || data.priceBook.name(r.market, r.symbol) || '';
+            return (
+              <button key={r.key} type="button" className={`stock-tile ${cls}`} onClick={() => go('stock', r.key)}>
+                <span className="st-name">{nm ? `${nm} ` : ''}<span className="num">{r.symbol}</span></span>
+                <b className="st-price num">{fmt(r.price, r.currency, { exact: true }).replace(/^[^\d-]+/, '')}</b>
+                <span className="st-chg num">
+                  <span>{c ? `${c.change > 0 ? '▲' : c.change < 0 ? '▼' : ''}${Math.abs(c.change).toFixed(2)}` : '—'}</span>
+                  <span>{c ? pct(c.pct) : ''}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+  );
+}
+
 function LiveBoard({ rows }) {
   const { data } = useLedger();
   const pnlCls = usePnl();
@@ -273,23 +299,7 @@ function LiveBoard({ rows }) {
         <Seg label="顯示方式" value={view} onChange={pick} options={[{ value: 'today', label: '今日' }, { value: 'list', label: '明細' }]} />
       )}
       {rows.length > 0 && view === 'today' && (
-        <div className="stock-tiles">
-          {rows.map((r, i) => {
-            const c = changes[i];
-            const cls = pnlCls(c?.change ?? 0);
-            const nm = r.name || data.priceBook.name(r.market, r.symbol) || '';
-            return (
-              <button key={r.key} type="button" className={`stock-tile ${cls}`} onClick={() => go('stock', r.key)}>
-                <span className="st-name">{nm ? `${nm} ` : ''}<span className="num">{r.symbol}</span></span>
-                <b className="st-price num">{fmt(r.price, r.currency, { exact: true }).replace(/^[^\d-]+/, '')}</b>
-                <span className="st-chg num">
-                  <span>{c ? `${c.change > 0 ? '▲' : c.change < 0 ? '▼' : ''}${Math.abs(c.change).toFixed(2)}` : '—'}</span>
-                  <span>{c ? pct(c.pct) : ''}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <StockTiles rows={rows} />
       )}
       {rows.length > 0 && view === 'list' && (
         <div className="list">
@@ -513,5 +523,18 @@ export function BrokerageView({ account }) {
       {sheet?.kind === 'div' && <DividendSheet initial={{ brokerage_account_id: account.id, market }} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'price' && <PriceSheet market={market} onClose={() => setSheet(null)} />}
     </>
+  );
+}
+
+/** 首頁的「今日股票」小卡：有持股才出現，可以在設定 › 首頁關掉 */
+export function HomeStocks() {
+  const { data } = useLedger();
+  const rows = data.holdings;
+  if (data.settings.homeShowStocks === false || !rows.length) return null;
+  return (
+    <section className="section">
+      <h2>今日股票<button className="link" style={{ marginLeft: 'auto', fontSize: 14 }} onClick={() => go('stocks')}>看全部 ›</button></h2>
+      <StockTiles rows={rows} />
+    </section>
   );
 }
