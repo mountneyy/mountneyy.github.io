@@ -163,7 +163,8 @@ export function LedgerProvider({ backend, user, children }) {
   /** 第一次登入：建立設定、預設帳戶與分類；之後每次檢查系統項目還在 */
   async function bootstrap(t) {
     if (!t.profiles.length) {
-      const created = await backend.insert('profiles', [{ settings: {} }], { ignoreDuplicates: true, onConflict: 'user_id' });
+      // 新帳號：例外系統預設關掉（比較單純，要用再到設定打開）；第一次打開會跑新手引導
+      const created = await backend.insert('profiles', [{ settings: { useExceptions: false, onboarding: 'new' } }], { ignoreDuplicates: true, onConflict: 'user_id' });
       if (created.length) {
         t.profiles = created;
         if (!t.accounts.length) t.accounts = await backend.insert('accounts', defaultAccountRows());

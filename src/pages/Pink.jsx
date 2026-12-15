@@ -142,6 +142,7 @@ export function PinkHome() {
               <Cute name={hideBal ? 'eyeOff' : 'eye'} />
             </button>
           </div>
+          {data.settings.homeShowMonth !== false && <>
           <div className="pk-netrow">
             <button type="button" className={`pk-net num ${net < 0 ? 'expense' : 'income'}`} onClick={() => go('reports')}>
               {net < 0 ? '-' : ''}${short(net)}<Icon name="chev" className="chev" />
@@ -153,6 +154,7 @@ export function PinkHome() {
             <button type="button" onClick={() => go('reports')}><span>收入</span><b className="num income">${short(income)}</b><Icon name="chev" className="chev" /></button>
           </div>
           {data.useExc && !incExc && <div className="small muted pk-note">不含例外</div>}
+          </>}
         </section>
 
         <HomeNotices />

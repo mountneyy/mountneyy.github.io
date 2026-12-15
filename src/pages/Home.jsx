@@ -277,6 +277,7 @@ export default function Home() {
           ))}
           <button className="iconbtn" aria-label="下一週" onClick={() => shiftWeek(1)}><Icon name="chev" /></button>
         </div>
+        {data.settings.homeShowMonth !== false && <>
         <div className="row-flex" style={{ padding: '0 8px' }}>
           <span className="label small muted grow">{m} 月收支{data.useExc ? (incExc ? '（含例外）' : '（不含例外）') : ''}</span>
           {data.useExc && (
@@ -290,6 +291,7 @@ export default function Home() {
           <div className="stat"><Tile name="arrowUp" tone="solid expense" round size={26} /><span className="label small muted">{m} 月支出</span><b className="num expense">{fmt(s.expense)}</b></div>
           <div className="stat"><Tile name="wallet" tone="solid" round size={26} /><span className="label small muted">結餘</span><b className={`num ${s.net < 0 ? 'expense' : ''}`}>{fmt(s.net)}</b></div>
         </div>
+        </>}
         {day !== today && <button className="link" style={{ justifySelf: 'center', padding: 0 }} onClick={() => setDay(today)}>回到今天</button>}
       </div>
 

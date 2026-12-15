@@ -254,6 +254,8 @@ function LiveBoard({ rows }) {
   const today = changes.reduce((s, c) => s + (c?.valueTwd ?? 0), 0);
   const prevMv = totalMv - today;
   const stamp = priceStamp(rows);
+  const [view, setView] = useState(() => { try { return localStorage.getItem('mountney.stockView') || 'today'; } catch { return 'today'; } });
+  const pick = (v) => { setView(v); try { localStorage.setItem('mountney.stockView', v); } catch { /* ignore */ } };
   return (
     <>
       <div className="card hero">
@@ -268,6 +270,28 @@ function LiveBoard({ rows }) {
         </div>
       </div>
       {rows.length > 0 && (
+        <Seg label="顯示方式" value={view} onChange={pick} options={[{ value: 'today', label: '今日' }, { value: 'list', label: '明細' }]} />
+      )}
+      {rows.length > 0 && view === 'today' && (
+        <div className="stock-tiles">
+          {rows.map((r, i) => {
+            const c = changes[i];
+            const cls = pnlCls(c?.change ?? 0);
+            const nm = r.name || data.priceBook.name(r.market, r.symbol) || '';
+            return (
+              <button key={r.key} type="button" className={`stock-tile ${cls}`} onClick={() => go('stock', r.key)}>
+                <span className="st-name">{nm ? `${nm} ` : ''}<span className="num">{r.symbol}</span></span>
+                <b className="st-price num">{fmt(r.price, r.currency, { exact: true }).replace(/^[^\d-]+/, '')}</b>
+                <span className="st-chg num">
+                  <span>{c ? `${c.change > 0 ? '▲' : c.change < 0 ? '▼' : ''}${Math.abs(c.change).toFixed(2)}` : '—'}</span>
+                  <span>{c ? pct(c.pct) : ''}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {rows.length > 0 && view === 'list' && (
         <div className="list">
           {rows.map((r, i) => {
             const c = changes[i];

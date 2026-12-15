@@ -24,6 +24,7 @@ import Year from './pages/Year.jsx';
 import { Export, Privacy, Settings } from './pages/Settings.jsx';
 import { createLocalBackend } from './data/local.js';
 import { E2EEGate } from './ui/E2EEGate.jsx';
+import { Onboarding, RouteTip } from './ui/Guide.jsx';
 import { createSupabaseBackend } from './data/supabase.js';
 import { seedDemo } from './data/sample.js';
 import { hasSupabase, SUPABASE } from './config.js';
@@ -160,6 +161,8 @@ function Shell({ openEntry }) {
       <div className="app pink-app">
         {banners}
         {page}
+        <RouteTip route={route.name || 'home'} />
+        <Onboarding />
         {onHome && (
           <button type="button" className="pink-fab" aria-label="記一筆" onClick={() => openEntry({})}><Cute name="pencil" /></button>
         )}
@@ -177,6 +180,8 @@ function Shell({ openEntry }) {
     <div className="app">
       {banners}
       {page}
+      <RouteTip route={route.name || 'home'} />
+      <Onboarding />
       <div className="tabbar">
         <nav aria-label="主選單">
           {TABS.map((t) => (t.name === 'add' ? (

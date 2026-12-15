@@ -261,6 +261,7 @@ export function Settings() {
       </Section>
       <Section title="首頁">
         <div className="card form">
+          <Switch label="顯示本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
           <Switch label="顯示淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
           <Switch label="顯示範本按鈕" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
           <Switch label="顯示預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
