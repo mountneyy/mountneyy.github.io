@@ -17,7 +17,8 @@ export default function Friends() {
 
   const owing = people.filter((p) => Math.abs(p.balance) >= 0.005);
   const done = people.filter((p) => Math.abs(p.balance) < 0.005);
-  const total = owing.reduce((x, p) => x + p.balance, 0);
+  const total = owing.reduce((x, p) => x + Math.max(0, p.balance), 0);
+  const owe = owing.reduce((x, p) => x + Math.max(0, -p.balance), 0);
 
   function collect(p) {
     const to = [remember.get('lastAccount'), data.settings.defaultAccountId].find((id) => id && id !== fo.id && data.accById.get(id) && !data.accById.get(id).hidden);
@@ -25,6 +26,16 @@ export default function Friends() {
       initial: {
         type: 'transfer', account_id: fo.id, to_account_id: to ?? null, amount: Math.max(0, p.balance),
         counterparty: p.name === NO_NAME ? '' : p.name, note: p.name === NO_NAME ? '還款' : `${p.name} 還款`,
+      },
+    });
+  }
+
+  function payBack(p) {
+    const from = [remember.get('lastAccount'), data.settings.defaultAccountId].find((id) => id && id !== fo.id && data.accById.get(id) && !data.accById.get(id).hidden);
+    openEntry({
+      initial: {
+        type: 'transfer', account_id: from ?? null, to_account_id: fo.id, amount: -p.balance,
+        counterparty: p.name === NO_NAME ? '' : p.name, note: p.name === NO_NAME ? '還款' : `還 ${p.name}`,
       },
     });
   }
@@ -41,7 +52,7 @@ export default function Friends() {
         <Icon name="chev" className={`chev ${open === p.name ? 'up' : 'down'}`} />
       </button>
       {p.balance > 0 && <button className="btn small primary" onClick={() => collect(p)}>收回 {fmt(p.balance)}</button>}
-      {p.balance < 0 && <div className="small muted">多還了 {fmt(-p.balance)}（或是你欠他）</div>}
+      {p.balance < 0 && <button className="btn small" onClick={() => payBack(p)}>你欠 {fmt(-p.balance)}，記一筆還款</button>}
       {open === p.name && <TxnList txns={p.txns} accountId={fo.id} dayTotals={false} />}
     </div>
   );
@@ -52,7 +63,7 @@ export default function Friends() {
         <div>
           <div className="label">應收總額</div>
           <div className="big num income">{fmt(total)}</div>
-          <div className="small muted">{owing.length} 個人</div>
+          <div className="small muted">{owing.length} 個人{owe > 0.005 ? ` · 你欠別人 ${fmt(owe)}` : ''}</div>
         </div>
       </div>
       {owing.length ? owing.map(card) : <Empty>大家都還清了</Empty>}

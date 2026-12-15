@@ -1,0 +1,252 @@
+// 分帳群組：旅行、室友一起花的錢，誰付了、怎麼分、最後誰給誰多少
+import { useState } from 'react';
+import { useLedger } from '../store.jsx';
+import { Empty, Field, Icon, Page, Section, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { ME, groupNets, settleSuggestions } from '../lib/groups.js';
+import { splitShares } from '../lib/ledger.js';
+import { fmt, round2 } from '../lib/money.js';
+import { todayStr } from '../lib/dates.js';
+
+const groupsOf = (data) => data.settings.splitGroups ?? [];
+const num = (s) => { const n = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(n) && String(s ?? '').trim() !== '' ? n : null; };
+
+function myLine(v) {
+  if (v > 0.005) return { text: `大家欠你 ${fmt(v)}`, cls: 'income' };
+  if (v < -0.005) return { text: `你欠 ${fmt(-v)}`, cls: 'expense' };
+  return { text: '已結清', cls: 'muted' };
+}
+
+export default function Groups() {
+  const { data } = useLedger();
+  const [edit, setEdit] = useState(null);
+  const groups = groupsOf(data);
+  return (
+    <Page title="分帳群組" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增群組" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
+      {groups.length ? (
+        <div className="list">
+          {groups.map((g) => {
+            const l = myLine(groupNets(g)[ME] ?? 0);
+            return (
+              <button key={g.id} type="button" className="item" onClick={() => go('group', g.id)}>
+                <Tile name="people" round size={38} />
+                <div className="main"><div className="title">{g.name}</div><div className="sub">{g.members.length} 人 · {g.expenses.length} 筆花費</div></div>
+                <div className={`value small ${l.cls}`}>{l.text}</div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty>
+          出去玩、和室友分攤時建一個群組，把誰付了什麼記進去，最後會算出誰該給誰多少。
+          <div style={{ marginTop: 12 }}><button className="btn primary" onClick={() => setEdit({})}>建立群組</button></div>
+        </Empty>
+      )}
+      {edit && <GroupSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
+    </Page>
+  );
+}
+
+function GroupSheet({ original, onClose }) {
+  const { actions } = useLedger();
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
+  const [name, setName] = useState(original?.name ?? '');
+  const [members, setMembers] = useState(original ? original.members.filter((m) => m !== ME) : ['']);
+  const save = () => run(async () => { await actions.saveGroup({ name, members: [ME, ...members] }, original); onClose(); });
+  const del = async () => {
+    if (!(await confirm(`刪除「${original.name}」？群組裡的花費和跟你有關的帳都會一起刪掉。`, { ok: '刪除', danger: true }))) return;
+    if (await run(() => actions.deleteGroup(original))) { onClose(); back('groups'); }
+  };
+  return (
+    <Sheet title={original ? '編輯群組' : '新增群組'} onClose={onClose} onSave={save} saving={busy}>
+      <div className="form">
+        <Field label="群組名稱"><input className="input" maxLength={30} value={name} placeholder="例如：東京五日遊" onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="成員" hint="「我」已經在裡面了，填其他人的名字">
+          <div style={{ display: 'grid', gap: 8 }}>
+            {members.map((m, i) => (
+              <div key={i} className="row-flex" style={{ gap: 8 }}>
+                <input className="input grow" maxLength={20} value={m} placeholder="名字" onChange={(e) => setMembers(members.map((x, k) => (k === i ? e.target.value : x)))} />
+                {members.length > 1 && <button type="button" className="iconbtn" aria-label="移除" onClick={() => setMembers(members.filter((_, k) => k !== i))}><Icon name="x" /></button>}
+              </div>
+            ))}
+            <button type="button" className="btn" onClick={() => setMembers([...members, ''])}>＋ 加一個人</button>
+          </div>
+        </Field>
+        {original && <button type="button" className="btn danger block" onClick={del}>刪除群組</button>}
+      </div>
+    </Sheet>
+  );
+}
+
+export function GroupDetail({ id }) {
+  const { data, actions } = useLedger();
+  const { confirm } = useUI();
+  const [run] = useAction();
+  const [sheet, setSheet] = useState(null);
+  const g = groupsOf(data).find((x) => x.id === id);
+  if (!g) return <Page title="分帳群組" onBack={() => back('groups')}><Empty>找不到這個群組</Empty></Page>;
+  const nets = groupNets(g);
+  const sugg = settleSuggestions(nets);
+  const total = g.expenses.reduce((a, e) => a + Number(e.amount), 0);
+  const myShare = g.expenses.reduce((a, e) => a + Number(e.shares?.[ME] ?? 0), 0);
+  const l = myLine(nets[ME] ?? 0);
+  const expenses = [...g.expenses].sort((a, b) => b.date.localeCompare(a.date));
+
+  return (
+    <Page title={g.name} onBack={() => back('groups')} right={<button className="link" onClick={() => setSheet({ type: 'group' })}>編輯</button>}>
+      <div className="card hero">
+        <div>
+          <div className="label">你的狀況</div>
+          <div className={`big num ${l.cls}`}>{l.text}</div>
+          <div className="small muted">總花費 {fmt(total)} · 你的部分 {fmt(myShare)}</div>
+        </div>
+      </div>
+      <button className="btn primary block" onClick={() => setSheet({ type: 'exp' })}>＋ 記一筆花費</button>
+
+      <Section title="結算">
+        {sugg.length ? (
+          <div className="list">
+            {sugg.map((s, i) => (
+              <div key={i} className="item">
+                <div className="main"><div className="title">{s.from} → {s.to}</div></div>
+                <b className="num">{fmt(s.amount)}</b>
+                <button className="btn small" onClick={() => setSheet({ type: 'settle', s })}>已付</button>
+              </div>
+            ))}
+          </div>
+        ) : <div className="card small muted">大家都結清了</div>}
+        <div className="small muted" style={{ padding: '6px 4px 0' }}>
+          {g.members.map((m) => `${m} ${nets[m] > 0.005 ? '+' : ''}${fmt(nets[m] ?? 0)}`).join('　')}
+        </div>
+      </Section>
+
+      <Section title={`花費（${g.expenses.length}）`}>
+        {expenses.length ? (
+          <div className="list">
+            {expenses.map((e) => (
+              <button key={e.id} type="button" className="item" onClick={() => setSheet({ type: 'exp', e })}>
+                <div className="main"><div className="title">{e.desc}</div>
+                  <div className="sub">{e.date.slice(5).replace('-', '/')} · {e.payer}付 · {Object.keys(e.shares).length} 人分</div></div>
+                <div className="value"><b className="num">{fmt(e.amount)}</b>{e.shares[ME] ? <div className="small muted">你 {fmt(e.shares[ME])}</div> : null}</div>
+              </button>
+            ))}
+          </div>
+        ) : <div className="card small muted">還沒有花費，按上面的「記一筆花費」。</div>}
+      </Section>
+
+      {(g.settles ?? []).length > 0 && (
+        <Section title="還款紀錄">
+          <div className="list">
+            {[...g.settles].reverse().map((s) => (
+              <button key={s.id} type="button" className="item" onClick={async () => {
+                if (await confirm(`刪除「${s.from} → ${s.to} ${fmt(s.amount)}」這筆還款？`, { ok: '刪除', danger: true })) run(() => actions.deleteGroupSettle(g.id, s));
+              }}>
+                <div className="main"><div className="title">{s.from} → {s.to}</div><div className="sub">{s.date.slice(5).replace('-', '/')}</div></div>
+                <b className="num">{fmt(s.amount)}</b>
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {sheet?.type === 'group' && <GroupSheet original={g} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'exp' && <ExpenseSheet group={g} original={sheet.e} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'settle' && <SettleSheet group={g} s={sheet.s} onClose={() => setSheet(null)} />}
+    </Page>
+  );
+}
+
+function ExpenseSheet({ group, original, onClose }) {
+  const { data, actions } = useLedger();
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
+  const [desc, setDesc] = useState(original?.desc ?? '');
+  const [amount, setAmount] = useState(original ? String(original.amount) : '');
+  const [date, setDate] = useState(original?.date ?? todayStr());
+  const [payer, setPayer] = useState(original?.payer ?? ME);
+  const [who, setWho] = useState(() => new Set(original ? Object.keys(original.shares) : group.members));
+  const [fixed, setFixed] = useState(() => (original ? Object.fromEntries(Object.entries(original.shares).map(([k, v]) => [k, String(v)])) : {}));
+  const [custom, setCustom] = useState(!!original && new Set(Object.values(original.shares).map(String)).size > 1);
+  // 記帳用：我付的從哪個帳戶、我那份記什麼分類（從原本的交易帶回來）
+  const mineTxn = original && data.transactions.find((t) => t.group_id === original.id && t.type === 'expense');
+  const payTxn = original && data.transactions.find((t) => t.group_id === original.id && t.account_id !== data.friendsOwe?.id);
+  const [accountId, setAccountId] = useState(payTxn?.account_id ?? data.settings.defaultAccountId ?? null);
+  const [categoryId, setCategoryId] = useState(mineTxn?.category_id ?? null);
+
+  const list = group.members.filter((m) => who.has(m));
+  const total = num(amount) ?? 0;
+  const shares = splitShares(total, list.map((m) => (custom ? num(fixed[m]) : null)));
+  const shareOf = Object.fromEntries(list.map((m, i) => [m, round2(shares[i])]));
+  const mine = shareOf[ME] ?? 0;
+
+  const save = () => run(async () => {
+    await actions.saveGroupExpense(group.id, { desc, amount, date, payer, shares: shareOf }, { accountId, categoryId }, original);
+    onClose();
+  });
+  const del = async () => {
+    if (await confirm(`刪除「${original.desc}」？`, { ok: '刪除', danger: true }) && await run(() => actions.deleteGroupExpense(group.id, original))) onClose();
+  };
+  const toggle = (m) => setWho((s) => { const n = new Set(s); if (n.has(m)) n.delete(m); else n.add(m); return n; });
+
+  return (
+    <Sheet title={original ? '修改花費' : '記一筆花費'} onClose={onClose} onSave={save} saving={busy}>
+      <div className="form">
+        <Field label="買了什麼"><input className="input" maxLength={60} value={desc} placeholder="例如：晚餐、車票" onChange={(e) => setDesc(e.target.value)} /></Field>
+        <Field label="總額"><input className="input num" inputMode="decimal" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="誰付的">
+          <div className="chips">{group.members.map((m) => <button key={m} type="button" className="chip" aria-pressed={payer === m} onClick={() => setPayer(m)}>{m}</button>)}</div>
+        </Field>
+        <Field label="誰要分" hint={custom ? '每個人填自己的金額，沒填的人平分剩下的' : '平分'}>
+          <div className="list">
+            {group.members.map((m) => (
+              <div key={m} className="item">
+                <label className="row-flex grow" style={{ gap: 10 }}>
+                  <input type="checkbox" checked={who.has(m)} onChange={() => toggle(m)} /><span>{m}</span>
+                </label>
+                {who.has(m) && (custom
+                  ? <input className="input num" style={{ width: 110 }} inputMode="decimal" value={fixed[m] ?? ''} placeholder={fmt(shareOf[m] ?? 0)} onChange={(e) => setFixed({ ...fixed, [m]: e.target.value })} />
+                  : <span className="num muted">{fmt(shareOf[m] ?? 0)}</span>)}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="link small" onClick={() => setCustom(!custom)}>{custom ? '改回平分' : '每個人金額不一樣？'}</button>
+        </Field>
+        {payer === ME && (
+          <Field label="你用哪個帳戶付的"><AccountSelect value={accountId} onChange={setAccountId} filter={(a) => a.id !== data.friendsOwe?.id} /></Field>
+        )}
+        {mine > 0 && (
+          <Field label={`你的部分 ${fmt(mine)} 記到哪個分類`}><CategoryButton kind="expense" value={categoryId} onChange={setCategoryId} /></Field>
+        )}
+        <p className="small muted" style={{ margin: 0 }}>
+          {payer === ME
+            ? `記帳：你的支出 ${fmt(mine)}${total - mine > 0.005 ? `，${fmt(total - mine)} 記到應收款「${group.name}」` : ''}。`
+            : mine > 0 ? `記帳：你的支出 ${fmt(mine)}，同時記成你欠「${group.name}」。` : '這筆跟你無關，不會記進你的帳。'}
+        </p>
+        {original && <button type="button" className="btn danger block" onClick={del}>刪除這筆</button>}
+      </div>
+    </Sheet>
+  );
+}
+
+function SettleSheet({ group, s, onClose }) {
+  const { data, actions } = useLedger();
+  const [run, busy] = useAction();
+  const [amount, setAmount] = useState(String(s.amount));
+  const [accountId, setAccountId] = useState(data.settings.defaultAccountId ?? null);
+  const withMe = s.from === ME || s.to === ME;
+  const save = () => run(async () => { await actions.settleGroup(group.id, { from: s.from, to: s.to, amount }, accountId); onClose(); });
+  return (
+    <Sheet title="記一筆還款" onClose={onClose} onSave={save} saving={busy} saveLabel="記好">
+      <div className="form">
+        <div className="card center"><b>{s.from} → {s.to}</b></div>
+        <Field label="金額"><input className="input num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        {withMe && (
+          <Field label={s.from === ME ? '你從哪個帳戶付' : '收到哪個帳戶'}><AccountSelect value={accountId} onChange={setAccountId} filter={(a) => a.id !== data.friendsOwe?.id} /></Field>
+        )}
+        <p className="small muted" style={{ margin: 0 }}>{withMe ? '會記一筆轉帳，應收款裡這個群組的金額跟著變。' : '跟你無關，只記在群組裡。'}</p>
+      </div>
+    </Sheet>
+  );
+}

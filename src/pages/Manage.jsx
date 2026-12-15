@@ -15,6 +15,7 @@ export function useMoreLinks() {
   return [
     ['transactions', 'doc', '明細', ''],
     ['friends', 'people', '應收款', data.friendsOwe && data.balances.get(data.friendsOwe.id) > 0 ? `未收 ${Math.round(data.balances.get(data.friendsOwe.id)).toLocaleString()}` : ''],
+    ['groups', 'people', '分帳群組', (data.settings.splitGroups ?? []).length ? `${data.settings.splitGroups.length} 個群組` : '旅行、室友'],
     ['goals', 'star', '存錢目標', (data.settings.goals ?? []).length ? `${data.settings.goals.length} 個目標` : ''],
     ['year', 'calendar', '年度回顧', ''],
     ['budget', 'wallet', '預算', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '未設定'],

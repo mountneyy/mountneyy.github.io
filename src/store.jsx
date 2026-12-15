@@ -14,6 +14,7 @@ import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
 import { addDays, startOfDayIso, todayStr } from './lib/dates.js';
+import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
 
 const Ctx = createContext(null);
 export const useLedger = () => useContext(Ctx);
@@ -692,6 +693,79 @@ export function LedgerProvider({ backend, user, children }) {
       return updateRow('profiles', p.user_id, { settings: { ...(p.settings ?? {}), ...patch } });
     }
 
+    // ---------------- 分帳群組（存在設定 splitGroups，跟我有關的部分另外記交易） ----------------
+    const groupsOf = () => T().profiles[0]?.settings?.splitGroups ?? [];
+    const putGroups = (list) => updateSettings({ splitGroups: list });
+    const needFo = () => { if (!d.friendsOwe) throw new Error('找不到「應收款」帳戶'); return d.friendsOwe.id; };
+    const dropGroupTxns = async (gid) => {
+      const ids = T().transactions.filter((t) => t.group_id === gid).map((t) => t.id);
+      if (ids.length) await removeRows('transactions', ids);
+    };
+
+    async function saveGroup(form, original) {
+      const name = form.name.trim();
+      const members = [...new Set(form.members.map((m) => m.trim()).filter(Boolean))];
+      if (!name) throw new Error('請填群組名稱');
+      if (members.length < 2) throw new Error('至少要有你和另一個人');
+      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已經有同名的群組');
+      if (original) {
+        const used = new Set([...(original.expenses ?? []).flatMap((e) => [e.payer, ...Object.keys(e.shares ?? {})]), ...(original.settles ?? []).flatMap((x) => [x.from, x.to])]);
+        const gone = [...used].filter((m) => !members.includes(m));
+        if (gone.length) throw new Error(`${gone.join('、')} 已經有花費紀錄，不能移除`);
+        if (original.name !== name) {
+          const ids = new Set([...(original.expenses ?? []), ...(original.settles ?? [])].map((x) => x.id));
+          const rows = T().transactions.filter((t) => ids.has(t.group_id) && t.counterparty === original.name).map((t) => t.id);
+          for (const id of rows) await updateRow('transactions', id, { counterparty: name });
+        }
+        return putGroups(groupsOf().map((g) => (g.id === original.id ? { ...g, name, members } : g)));
+      }
+      return putGroups([...groupsOf(), { id: uid(), name, members, expenses: [], settles: [], created: todayStr() }]);
+    }
+
+    async function deleteGroup(group) {
+      for (const x of [...(group.expenses ?? []), ...(group.settles ?? [])]) await dropGroupTxns(x.id);
+      return putGroups(groupsOf().filter((g) => g.id !== group.id));
+    }
+
+    /** 新增／修改一筆群組花費；accountId＝我付的時候從哪個帳戶，categoryId＝我那份的分類 */
+    async function saveGroupExpense(groupId, form, { accountId, categoryId }, original) {
+      const group = groupsOf().find((g) => g.id === groupId);
+      if (!group) throw new Error('找不到這個群組');
+      const exp = { id: original?.id ?? uid(), date: form.date, desc: form.desc.trim() || '花費', payer: form.payer, amount: round2(Number(form.amount)), shares: form.shares };
+      const err = checkExpense(exp);
+      if (err) throw new Error(err);
+      const mine = Number(exp.shares['我'] ?? 0);
+      if (exp.payer === '我' && !accountId) throw new Error('請選你用哪個帳戶付的');
+      if (mine > 0 && !categoryId) throw new Error('請選你這份的分類');
+      const rows = expenseRows({ group, exp, accountId, categoryId, foId: needFo(), uid, at: startOfDayIso(exp.date) });
+      if (original) await dropGroupTxns(exp.id);
+      if (rows.length) await insertRows('transactions', rows);
+      const list = original ? group.expenses.map((e) => (e.id === exp.id ? exp : e)) : [...group.expenses, exp];
+      return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, expenses: list } : g)));
+    }
+
+    async function deleteGroupExpense(groupId, exp) {
+      await dropGroupTxns(exp.id);
+      return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, expenses: g.expenses.filter((e) => e.id !== exp.id), settles: g.settles ?? [] } : g)));
+    }
+
+    /** 記一筆結清（例如小華還我 400）；跟我有關才記交易 */
+    async function settleGroup(groupId, { from, to, amount, date }, accountId) {
+      const group = groupsOf().find((g) => g.id === groupId);
+      if (!group) throw new Error('找不到這個群組');
+      const settle = { id: uid(), date: date ?? todayStr(), from, to, amount: round2(Number(amount)) };
+      if (!(settle.amount > 0)) throw new Error('請填金額');
+      if ((from === '我' || to === '我') && !accountId) throw new Error('請選帳戶');
+      const row = settleRow({ group, settle, accountId, foId: needFo(), uid, at: startOfDayIso(settle.date) });
+      if (row) await insertRows('transactions', [row]);
+      return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, settles: [...(g.settles ?? []), settle] } : g)));
+    }
+
+    async function deleteGroupSettle(groupId, settle) {
+      await dropGroupTxns(settle.id);
+      return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, settles: (g.settles ?? []).filter((x) => x.id !== settle.id) } : g)));
+    }
+
     /** 大量寫入（匯入用），每 500 筆回報進度 */
     async function bulkInsert(table, rows, onProgress) {
       guard();
@@ -821,7 +895,7 @@ export function LedgerProvider({ backend, user, children }) {
       saveSubscription, setRecurringSubscription, stopSubscription, restartSubscription, renewSubscription, deleteSubscription,
       applyBrokerPending,
       setCategoryException, pastNotException,
-      saveTxn, saveRefund, deleteTxn, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
+      saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
       confirmRecurring, skipPending, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
       updateSettings, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
     };

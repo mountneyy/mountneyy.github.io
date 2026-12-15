@@ -18,6 +18,7 @@ import Import from './pages/Import.jsx';
 import Inbox from './pages/Inbox.jsx';
 import CardCapture from './pages/CardCapture.jsx';
 import Friends from './pages/Friends.jsx';
+import Groups, { GroupDetail } from './pages/Groups.jsx';
 import Worth from './pages/Worth.jsx';
 import Goals from './pages/Goals.jsx';
 import Year from './pages/Year.jsx';
@@ -81,7 +82,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -134,6 +135,8 @@ function Shell({ openEntry }) {
     case 'inbox': page = <Inbox />; break;
     case 'cards': page = <CardCapture />; break;
     case 'friends': page = <Friends />; break;
+    case 'groups': page = <Groups />; break;
+    case 'group': page = <GroupDetail id={route.arg} key={route.arg} />; break;
     case 'worth': page = <Worth />; break;
     case 'goals': page = <Goals />; break;
     case 'year': page = <Year />; break;
