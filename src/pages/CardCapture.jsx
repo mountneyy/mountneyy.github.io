@@ -37,55 +37,38 @@ export default function CardCapture() {
 
   return (
     <Page title="刷卡自動記帳" onBack={() => back('more')}>
-      <div className="card small">
-        設定好之後，刷卡時銀行 App 跳出的推播會自動送進 Mountney，出現在首頁「待確認」，看一下按「確認」就記好了。
-        只要設定一次，大約 3 分鐘。需要 iPhone 和銀行的 App，並且開啟銀行 App 的刷卡推播通知。
-      </div>
+      <div className="card small">刷卡後銀行跳通知，Mountney 首頁「待確認」就會多一筆，按確認就記好。</div>
 
-      <Section title="步驟 1：告訴 Mountney 哪張卡是哪個帳戶">
+      <Section title="1. 填卡號末四碼">
         <div className="list">
           {cards.map((a) => (
             <button key={a.id} type="button" className="item" onClick={() => go('account', a.id)}>
               <div className="main"><div className="title">{a.name}</div>
-                <div className="sub">{(a.card_keys ?? []).length ? `卡號末四碼：${a.card_keys.join('、')}` : '還沒填卡號末四碼'}</div></div>
+                <div className="sub">{(a.card_keys ?? []).length ? `末四碼 ${a.card_keys.join('、')}` : '還沒填，點進去填'}</div></div>
             </button>
           ))}
         </div>
-        <p className="small muted" style={{ margin: '6px 4px 0' }}>
-          點信用卡帳戶 → 右上角「修改」→「刷卡自動記帳」填卡號末四碼。推播裡的末四碼對得上，就會自動選這個帳戶。沒有信用卡帳戶的話先到「帳戶」新增。
-        </p>
       </Section>
 
-      <Section title="步驟 2：產生你的記帳碼">
+      <Section title="2. 複製記帳碼">
         {fresh ? (
           <div className="card form token-card">
             <code className="token">{fresh}</code>
-            <div className="small muted">只會顯示這一次。先按下面複製，下一步加入捷徑時要貼上。</div>
             <button className="btn primary" onClick={() => copy(fresh, '已複製記帳碼')}>複製記帳碼</button>
           </div>
         ) : (
-          <>
-            <p className="small muted" style={{ margin: '0 4px 8px' }}>
-              記帳碼就像這個捷徑的密碼，捷徑靠它知道要記到你的帳上。{count > 0 ? `你已經有 ${count} 組，忘記的話再產生一組新的就好。` : ''}
-            </p>
-            <button className="btn primary block" disabled={busy} onClick={create}>產生記帳碼</button>
-          </>
+          <button className="btn primary block" disabled={busy} onClick={create}>產生記帳碼</button>
         )}
       </Section>
 
-      <Section title="步驟 3：加入捷徑">
-        <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入「Mountney 刷卡自動記帳」捷徑</a>
+      <Section title="3. 加入捷徑">
+        <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入捷徑</a>
         <ol className="card steps" style={{ marginTop: 8 }}>
-          <li>點上面的按鈕，會打開 <L zh="捷徑" en="Shortcuts" /> App，按 <L zh="加入捷徑" en="Add Shortcut" />。</li>
-          <li>它會問「請貼上 Mountney 給你的記帳碼」，長按輸入框 → <L zh="貼上" en="Paste" />（步驟 2 已經複製好了），按 <L zh="加入" en="Add" />。</li>
-          <li>打開剛加入的捷徑，最上面有一塊「收到通知時」<span className="muted">（When I receive a notification from App）</span>，點藍色的 <b>App</b>，選你的銀行 App（例如國泰世華的 <b>CUBE</b>），按 <L zh="完成" en="Done" />。</li>
-          <li>如果有出現 <L zh="立即執行" en="Run Immediately" /> 的選項就選它（不要選「執行前先確認」）。按右上角 <L zh="完成" en="Done" />。</li>
+          <li>按 <b>加入捷徑</b>，問記帳碼時貼上。</li>
+          <li>打開這個捷徑，點藍色的 <b>App</b>，選你的銀行 App。</li>
         </ol>
-        <p className="small muted" style={{ margin: '6px 4px 0' }}>
-          加入時沒有問記帳碼的話：打開捷徑，點 <b>token</b> 右邊的欄位，貼上記帳碼。
-        </p>
         <details className="card small" style={{ marginTop: 8 }}>
-          <summary>按鈕打不開、或捷徑裡沒有「收到通知時」：改用手動建立</summary>
+          <summary>加不進去？改用手動設定</summary>
       <div className="small" style={{ margin: '10px 4px 4px' }}><b>A. 建立自動化</b></div>
         <ol className="card steps">
           <li>打開 iPhone 內建的 <L zh="捷徑" en="Shortcuts" /> App，點最下面的 <L zh="自動化" en="Automation" />。</li>
@@ -131,18 +114,8 @@ export default function CardCapture() {
         </details>
       </Section>
 
-      <Section title="步驟 4：試一次">
-        <div className="card small" style={{ display: 'grid', gap: 6 }}>
-          <div>用這張卡刷一筆小額（或用 LINE Pay 綁這張卡付款），銀行推播跳出後回到 Mountney 首頁，「待確認」會多一筆。</div>
-          <div><b>沒出現的話檢查：</b></div>
-          <ul style={{ paddingLeft: 18, margin: 0, display: 'grid', gap: 4 }}>
-            <li>捷徑裡「收到通知時」選的是你的銀行 App，而且是「立即執行」。</li>
-            <li>銀行 App 的刷卡推播有開（iPhone 設定 → 通知 → 銀行 App → 允許通知）。</li>
-            <li>記帳碼有沒有貼完整（前後不能有空白）。忘記或貼錯就回步驟 2 產生新的一組，再貼到捷徑的 token 欄位。</li>
-            <li>text 的值要選「內文」（Body），不是「標題」或整個捷徑輸入。</li>
-          </ul>
-          <div className="muted">目前確定可以用的是國泰世華 CUBE。其他銀行推播裡有「刷卡」或「消費」和金額的大多也可以，不行的話把推播截圖（卡號、金額可以塗掉）給開發者。</div>
-        </div>
+      <Section title="4. 刷一筆試試">
+        <div className="card small">刷卡後回首頁看「待確認」。沒出現的話：確認銀行 App 通知有開、記帳碼有貼對（貼錯就重新產生一組）。</div>
       </Section>
     </Page>
   );
