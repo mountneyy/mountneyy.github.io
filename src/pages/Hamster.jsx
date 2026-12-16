@@ -24,11 +24,11 @@ const SPOT = {
   wheel: { x: 79, y: 53, w: 36 },
   bed: { x: 23, y: 70, w: 34 },
   tunnel: { x: 77, y: 71, w: 34 },
-  bowl: { x: 46, y: 86, w: 24 },
+  bowl: { x: 46, y: 83, w: 24 },
   plant: { x: 90, y: 90, w: 22 },
   lamp: { x: 9, y: 48, w: 20 },
 };
-const AREA = { x0: 14, x1: 86, y0: 60, y1: 92 };
+const AREA = { x0: 14, x1: 86, y0: 58, y1: 85 };
 const DEFAULT_SPOT = { x: 50, y: 76, w: 26 };
 const spotOf = (s, k) => ({ ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) });
 
@@ -43,14 +43,15 @@ function useHamsterAI(state, mood) {
   const busy = useRef(0);
   const set = (p) => { if (p.x != null) pos.current = { x: p.x, y: p.y ?? pos.current.y }; setH((o) => ({ ...o, ...p })); };
   const stopWalk = () => { clearInterval(walkT.current); clearTimeout(doneT.current); walkT.current = null; };
-  const walkTo = useCallback((x, y, then) => {
+  /** 走過去；carry：嘴裡叼木屑走（同一張圖，慢一點） */
+  const walkTo = useCallback((x, y, then, { carry = false } = {}) => {
     const o = pos.current;
-    const dur = Math.max(400, Math.hypot(x - o.x, (y - o.y) * 0.6) * 70);
+    const dur = Math.max(400, Math.hypot(x - o.x, (y - o.y) * 0.6) * (carry ? 95 : 70));
     stopWalk();
     let f = 0;
-    walkT.current = setInterval(() => { f ^= 1; setH((v) => ({ ...v, sprite: f ? 'hamster_walk_2' : 'hamster_walk_1' })); }, 200);
+    walkT.current = setInterval(() => { f ^= 1; if (!carry) setH((v) => ({ ...v, sprite: f ? 'hamster_walk_2' : 'hamster_walk_1' })); }, 200);
     doneT.current = setTimeout(() => { stopWalk(); then?.(); }, dur);
-    set({ x, y, dur, flip: x > o.x, sprite: 'hamster_walk_1' });
+    set({ x, y, dur, flip: x > o.x, sprite: carry ? 'hamster_carry' : 'hamster_walk_1' });
   }, []);
   const act = useCallback((sprite, ms, extra = {}) => {
     busy.current = Date.now() + ms;
@@ -61,7 +62,7 @@ function useHamsterAI(state, mood) {
     if (mood === 'sleep') {
       stopWalk();
       const spot = state.placed.bed ? sp('bed') : sp('house');
-      set({ x: spot.x, y: spot.y + 2, sprite: 'hamster_sleep', dur: 0, flip: false });
+      set({ x: spot.x, y: spot.y + 2, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, hidden: false, onWheel: false });
       return undefined;
     }
     let alive = true;
@@ -72,12 +73,33 @@ function useHamsterAI(state, mood) {
       const idle = mood === 'sad' ? 'hamster_sad' : 'hamster_idle';
       const p = posRef();
       const near = (v, d, lo, hi) => Math.max(lo, Math.min(hi, v + rand(-d, d)));
-      if (r < 0.35) walkTo(near(p.x, 18, AREA.x0, AREA.x1), near(p.y, 8, AREA.y0, AREA.y1), () => set({ sprite: idle })); // 附近忙來忙去
-      else if (r < 0.5) walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), () => set({ sprite: idle }));
-      else if (r < 0.68) act('hamster_wash', 2500);
-      else if (r < 0.82 && state.placed.wheel && mood !== 'sad') {
-        const w = sp('wheel'); walkTo(w.x - 4, w.y + 4, () => { act('hamster_wheel', 5000, { onWheel: true }); setTimeout(() => set({ onWheel: false, sprite: idle, x: w.x - 4, y: w.y + 6 }), 5000); });
-      } else set({ sprite: idle });
+      const back = () => set({ sprite: idle });
+      const w = state.placed.wheel && mood !== 'sad' ? sp('wheel') : null;
+      const tun = state.placed.tunnel === 1 && mood !== 'sad' ? sp('tunnel') : null;
+      // 平常就是忙自己的事：撥木屑、挖、叼木屑搬家、啃木棒、站起來聞、整理毛
+      const plan = mood === 'sad'
+        ? [[50, () => back()], [25, () => walkTo(near(p.x, 10, AREA.x0, AREA.x1), near(p.y, 5, AREA.y0, AREA.y1), back)], [25, () => act('hamster_groom', 2500)]]
+        : [
+          [22, () => walkTo(near(p.x, 18, AREA.x0, AREA.x1), near(p.y, 8, AREA.y0, AREA.y1), back)],
+          [8, () => walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), back)],
+          [7, () => walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), () => act('hamster_push', 1500), { carry: true })],
+          [10, () => act('hamster_push', 2600)],
+          [8, () => act('hamster_dig', 3000)],
+          [6, () => act('hamster_nibble', 3200)],
+          [6, () => act('hamster_stand', 2000)],
+          [4, () => act('hamster_stretch', 1600)],
+          [8, () => act(Math.random() < 0.5 ? 'hamster_wash' : 'hamster_groom', 2500)],
+          [w ? 10 : 0, () => walkTo(w.x - 4, w.y + 4, () => { act('hamster_wheel', 5000, { onWheel: true }); setTimeout(() => set({ onWheel: false, sprite: idle, x: w.x - 4, y: w.y + 6 }), 5000); })],
+          [tun ? 5 : 0, () => walkTo(tun.x + 4, tun.y - 1, () => {
+            act('hamster_idle', 5200, { inTunnel: 'hamster_hide', hidden: true });
+            setTimeout(() => set({ inTunnel: 'hamster_peek' }), 3200);
+            setTimeout(() => set({ inTunnel: null, hidden: false, x: tun.x + 12, y: Math.min(95, tun.y + 3), sprite: idle }), 5200);
+          })],
+          [6, () => back()],
+        ];
+      const total = plan.reduce((a, [wt]) => a + wt, 0);
+      let x = r * total;
+      (plan.find(([wt]) => (x -= wt) < 0) ?? plan[plan.length - 1])[1]();
       setTimeout(tick, rand(1500, 3500));
     };
     set({ sprite: mood === 'sad' ? 'hamster_sad' : 'hamster_idle', onWheel: false });
@@ -129,6 +151,8 @@ export default function Hamster() {
   const mood = moodOf(s, now);
   const night = mood === 'sleep';
   const { h, walkTo, act, set } = useHamsterAI(s, mood);
+  const latestH = useRef(h);
+  latestH.current = h;
 
   const tryDo = (fn, ok) => { try { save(fn(latest.current)); if (ok) toast(ok); return true; } catch (e) { toast(e.message); return false; } };
 
@@ -140,16 +164,18 @@ export default function Hamster() {
     setHearts((x) => [...x, { id, x: h.x + rand(-4, 4), y: h.y - 14 }]);
     setTimeout(() => setHearts((x) => x.filter((v) => v.id !== id)), 1200);
     if (night) { toast('噓，牠在睡覺'); return; }
+    if (h.hidden || h.onWheel) return;
+    // 被摸：縮一下（偶爾一臉不爽），然後走開整理毛
     const away = h.x > 50 ? -7 : 7;
-    act('hamster_wash', 2200);
-    walkTo(Math.max(AREA.x0, Math.min(AREA.x1, h.x + away)), h.y, () => act('hamster_wash', 2000));
+    act(Math.random() < 0.3 ? 'hamster_bothered_2' : 'hamster_bothered', 1400);
+    setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x + away)), latestH.current.y, () => act('hamster_groom', 2000)), 1100);
     if (n < PET_DAILY) toast('⭐ +1');
   };
   const eatHere = (key) => {
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setHolding(null);
     act('hamster_eat', 3000);
-    setTimeout(() => act('hamster_cheeks', 2000), 3000);
+    setTimeout(() => { act('hamster_stuff', 1800); setTimeout(() => act('hamster_cheeks', 1500), 1800); }, 3000);
   };
   const doFeed = (key) => {
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
@@ -159,7 +185,7 @@ export default function Hamster() {
     walkTo(bw.x + 10, bw.y - 1, () => {
       set({ flip: false });
       act('hamster_eat', 3000);
-      setTimeout(() => { act('hamster_cheeks', 2000); setBowlFood(null); }, 3000);
+      setTimeout(() => { act('hamster_stuff', 1800); setBowlFood(null); setTimeout(() => act('hamster_cheeks', 1500), 1800); }, 3000);
     });
   };
 
@@ -205,13 +231,18 @@ export default function Hamster() {
     const spot = spots[Math.floor(Math.random() * spots.length)];
     setSheet(null);
     setGame({ phase: 'hiding', spot, tries: 0 });
-    act('hamster_idle', 120000, { hidden: true });
+    act('hamster_idle', 120000, { hidden: true, inTunnel: null, onWheel: false });
     setTimeout(() => setGame((g) => (g ? { ...g, phase: 'seek' } : g)), 1600);
   };
-  const reveal = (spot, good) => {
+  const reveal = (spot) => {
     const sp0 = spotOf(latest.current, spot);
-    act('hamster_wash', 2200, { hidden: false, x: sp0.x + 6, y: Math.min(95, sp0.y + 3), dur: 0 });
     setGame(null);
+    if (spot === 'tunnel' && latest.current.placed.tunnel === 1) {
+      act('hamster_idle', 1700, { inTunnel: 'hamster_peek', hidden: true });
+      setTimeout(() => act('hamster_groom', 2000, { inTunnel: null, hidden: false, x: sp0.x + 12, y: Math.min(95, sp0.y + 3), dur: 0 }), 1600);
+      return;
+    }
+    act('hamster_stand', 2000, { hidden: false, x: sp0.x + 6, y: Math.min(95, sp0.y + 3), dur: 0 });
   };
   const guess = (key) => {
     if (game?.phase !== 'seek') return;
@@ -219,8 +250,8 @@ export default function Hamster() {
       const r = foundHamster(latest.current, today);
       save(r.s);
       toast(r.reward ? '找到了！瓜子 +5、⭐ +1' : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
-      reveal(key, true);
-    } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot, false); }
+      reveal(key);
+    } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot); }
     else { setGame({ ...game, tries: game.tries + 1, wrong: key }); toast('不在這裡，再猜一次'); }
   };
 
@@ -253,7 +284,8 @@ export default function Hamster() {
   for (const slot of Object.keys(FURNITURE)) {
     const tier = s.placed[slot];
     if (!tier || (slot === 'wheel' && h.onWheel)) continue;
-    things.push({ key: slot, src: img(`${slot}_${tier}`), ...spotOf(s, slot) });
+    const src = slot === 'tunnel' && h.inTunnel && tier === 1 ? img(h.inTunnel) : img(`${slot}_${tier}`);
+    things.push({ key: slot, src, ...spotOf(s, slot) });
   }
   for (const k of Object.keys(s.decos)) if (s.decos[k]?.placed) things.push({ key: k, src: img(decoImg(k)), ...spotOf(s, k) });
   const wheel = spotOf(s, 'wheel');
@@ -294,7 +326,7 @@ export default function Hamster() {
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>{night ? 'z' : '…'}</span>)}
         {game?.phase === 'hiding' && <div className="ham-cover">倉鼠在找地方躲…</div>}
-        {game?.phase === 'seek' && <div className="ham-note">牠躲起來了，點點看在哪裡 <button type="button" className="link small" onClick={() => reveal(game.spot, false)}>不玩了</button></div>}
+        {game?.phase === 'seek' && <div className="ham-note">牠躲起來了，點點看在哪裡 <button type="button" className="link small" onClick={() => reveal(game.spot)}>不玩了</button></div>}
         {holding && (
           <>
             <img className="ham-held" src={img(`food_${holding.key}`)} alt="" draggable="false"
