@@ -12,6 +12,7 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
 import { HomeStocks } from './Stocks.jsx';
+import { HomeHamster } from './Hamster.jsx';
 import { guessInbox } from '../lib/inboxGuess.js';
 
 const VIA = { notify: '推播', applepay: 'Apple Pay', sms: '簡訊', email: 'Email', shortcut: '捷徑' };
@@ -298,6 +299,7 @@ export default function Home() {
 
       {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
+      <HomeHamster />
 
       <button className="btn primary block" style={{ minHeight: 52, fontSize: 17 }} onClick={add}>
         <Icon name="plus" className="chev" />記一筆{day !== today ? `（${dayLabel(day)}）` : ''}

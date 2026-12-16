@@ -59,3 +59,90 @@ test('家具一級一級買、要星星；摸摸每天最多 5 顆星', () => {
   s = buyDeco(s, 'rug');
   expect(() => buyDeco(s, 'rug')).toThrow();
 });
+
+import { BADGES, PITY, badgeList, buyLimited, bump, claimBadge, claimExtra, draw, ensure, extraOfDay, extraTasks, limitedOfWeek, signIn, signinState, todayTxns } from '../src/lib/hamster.js';
+
+test('簽到：連續 7 天一輪、第 7 天給券；斷一天可以補簽', () => {
+  let s = ensure(initHamster());
+  const seeds0 = s.seeds;
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'];
+  for (const d of days) s = signIn(s, d);
+  expect(s.signin.day).toBe(7);
+  expect(s.tickets).toBe(1);
+  expect(s.seeds).toBe(seeds0 + 10 + 15 + 20 + 25 + 30 + 40 + 80);
+  expect(() => signIn(s, '2026-12-07')).toThrow('簽過');
+  s = signIn(s, '2026-12-08');
+  expect(s.signin.day).toBe(1);
+  // 斷一天，沒有補簽卡 → 從第 1 天
+  expect(signinState(s, '2026-12-10')).toMatchObject({ day: 1, broken: true, canPatch: false });
+  s = { ...s, signin: { ...s.signin, cards: 1 } };
+  expect(signinState(s, '2026-12-10').canPatch).toBe(true);
+  const p = signIn(s, '2026-12-10', { patch: true });
+  expect(p.signin).toMatchObject({ day: 3, cards: 0, total: s.signin.total + 2 });
+  expect(signinState(p, '2026-12-11').day).toBe(4);
+});
+
+test('每日小任務：每天固定抽 2 個、兩個都領完送補簽卡', () => {
+  const ks = extraOfDay('2026-12-16');
+  expect(ks.length).toBe(2);
+  expect(ks[0]).not.toBe(ks[1]);
+  expect(extraOfDay('2026-12-16')).toEqual(ks);
+  const today = '2026-12-16';
+  const iso = new Date(`${today}T10:00:00`).toISOString();
+  const txns = todayTxns([
+    { created_at: iso, source: 'manual', note: '午餐', category_id: 'a', pending_item_id: 'p' },
+    { created_at: iso, source: 'manual', note: '', category_id: 'b' },
+    { created_at: iso, source: 'card', note: '', category_id: 'b' },
+    { created_at: iso, source: 'recurring' },
+  ], today);
+  expect(txns.length).toBe(3);
+  let s = ensure(initHamster());
+  for (let i = 0; i < 3; i++) s = bump(s, 'pets', today);
+  s = bump(s, 'feeds', today);
+  const ts = extraTasks(s, txns, today);
+  expect(ts.every((t) => t.done)).toBe(true);
+  s = claimExtra(s, ts[0].key, txns, today);
+  expect(() => claimExtra(s, ts[0].key, txns, today)).toThrow();
+  s = claimExtra(s, ts[1].key, txns, today);
+  expect(s.signin.cards).toBe(1);
+  expect(s.stats.pets).toBe(3);
+});
+
+test('成就：達成才能領、領一次', () => {
+  let s = ensure(initHamster());
+  expect(() => claimBadge(s, 'feed1', new Set())).toThrow();
+  s = { ...s, stats: { ...s.stats, feeds: 1 } };
+  expect(badgeList(s, new Set()).find((b) => b.id === 'feed1').done).toBe(true);
+  s = claimBadge(s, 'feed1', new Set());
+  expect(s.stars).toBe(2);
+  expect(() => claimBadge(s, 'feed1', new Set())).toThrow();
+  expect(BADGES.length).toBeGreaterThan(5);
+});
+
+test('抽獎：扣瓜子或券；沒有圖的稀有款不會出；保底第 30 抽一定出稀有', () => {
+  let s = { ...ensure(initHamster()), seeds: 5000 };
+  for (let i = 0; i < 40; i++) { const r = draw(s, { rnd: 0.999 }); expect(r.prize.kind).not.toBe('rare'); s = r.s; }
+  const art = new Set(['rare_wheel', 'rare_lamp']);
+  s = { ...s, stats: { ...s.stats, sinceRare: PITY - 1 } };
+  const r = draw(s, { availableArt: art, rnd: 0.1 });
+  expect(r.prize.kind).toBe('rare');
+  expect(r.s.stats.sinceRare).toBe(0);
+  expect(r.s.decos[r.prize.key]).toBeTruthy();
+  expect(() => draw({ ...s, tickets: 0 }, { useTicket: true })).toThrow('券');
+  const t = draw({ ...s, tickets: 1 }, { useTicket: true, rnd: 0 });
+  expect(t.s.tickets).toBe(0);
+  expect(t.s.seeds).toBe(s.seeds + 20); // 抽到瓜子 ×20、沒扣瓜子
+});
+
+test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以再買', () => {
+  const a = limitedOfWeek('2026-12-16'); const b = limitedOfWeek('2026-12-20');
+  expect(a.week).toBe('2026-12-14');
+  expect(a.items.map((x) => x.id)).toEqual(b.items.map((x) => x.id));
+  expect(a.items.length).toBe(3);
+  let s = { ...ensure(initHamster()), seeds: 1000 };
+  const id = a.items[0].id;
+  s = buyLimited(s, id, '2026-12-16');
+  expect(() => buyLimited(s, id, '2026-12-18')).toThrow('買過');
+  const next = limitedOfWeek('2026-12-21');
+  if (next.items.some((x) => x.id === id)) expect(() => buyLimited(s, id, '2026-12-21')).not.toThrow();
+});

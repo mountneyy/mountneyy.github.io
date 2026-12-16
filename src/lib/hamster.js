@@ -149,3 +149,204 @@ export function moodOf(s, now = Date.now()) {
   if (h >= 23 || h < 7) return 'sleep';
   return fullNow(s, now) < HUNGRY ? 'sad' : 'ok';
 }
+
+// ======================= 第一批：簽到、每日任務、成就、抽獎、限定商店 =======================
+
+/** 舊存檔補上新欄位 */
+export function ensure(s) {
+  return {
+    ...s,
+    pos: s.pos ?? {},
+    signin: s.signin ?? { last: null, day: 0, total: 0, cards: 0 },
+    extra: s.extra ?? { day: null, ids: [] },
+    stats: { feeds: 0, pets: 0, draws: 0, sinceRare: 0, ...(s.stats ?? {}) },
+    badges: s.badges ?? [],
+    tickets: s.tickets ?? 0,
+    owned: { ...s.owned }, decos: s.decos ?? {},
+    limited: s.limited ?? { week: null, bought: [] },
+    log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
+  };
+}
+const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return dayOf(d); };
+
+// ---------- 簽到：7 天一輪，第 7 天大獎；斷一天可以用補簽卡接上 ----------
+export const SIGNIN_REWARDS = [
+  { seeds: 10 }, { seeds: 15 }, { seeds: 20, food: ['corn', 1] }, { seeds: 25 }, { seeds: 30, food: ['apple', 2] }, { seeds: 40 },
+  { seeds: 80, tickets: 1, food: ['mealworm', 2] },
+];
+/** 今天簽到的狀況：{ done, day（今天是第幾天 1–7）, broken（斷了）, canPatch（可以用補簽卡） } */
+export function signinState(s, today) {
+  const g = ensure(s).signin;
+  if (g.last === today) return { done: true, day: g.day, broken: false, canPatch: false };
+  const cont = g.last === addDays(today, -1);
+  const missedOne = g.last === addDays(today, -2);
+  const next = cont ? (g.day % 7) + 1 : 1;
+  return { done: false, day: next, broken: !!g.last && !cont, canPatch: missedOne && g.cards > 0, patchDay: (g.day % 7) + 1 };
+}
+export function signIn(s0, today, { patch = false } = {}) {
+  const s = ensure(s0);
+  const st = signinState(s, today);
+  if (st.done) throw new Error('今天簽過了');
+  if (patch && !st.canPatch) throw new Error('不能補簽');
+  const day = patch ? ((st.patchDay % 7) + 1) : st.day; // 補簽：昨天那格算補上，今天接下一格
+  const r = SIGNIN_REWARDS[day - 1];
+  const food = { ...s.food };
+  if (r.food) food[r.food[0]] = (food[r.food[0]] ?? 0) + r.food[1];
+  return {
+    ...s, seeds: s.seeds + r.seeds, tickets: s.tickets + (r.tickets ?? 0), food,
+    signin: { last: today, day, total: s.signin.total + 1 + (patch ? 1 : 0), cards: s.signin.cards - (patch ? 1 : 0) },
+  };
+}
+
+// ---------- 每日小任務：每天抽 2 個 ----------
+export const EXTRA_TASKS = {
+  three: { title: '今天記 3 筆帳', reward: 12 },
+  note: { title: '今天記的帳有一筆寫備註', reward: 8 },
+  cats: { title: '今天記到 2 種分類', reward: 10 },
+  confirm: { title: '確認一筆待確認', reward: 10 },
+  feed: { title: '餵倉鼠吃東西', reward: 6 },
+  pet: { title: '摸摸倉鼠 3 次', reward: 6 },
+};
+const hash = (str) => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
+export function extraOfDay(today) {
+  const keys = Object.keys(EXTRA_TASKS);
+  const a = hash(`x${today}`) % keys.length;
+  let b = hash(`y${today}`) % (keys.length - 1);
+  if (b >= a) b += 1;
+  return [keys[a], keys[b]];
+}
+/** 今天新增、自己記的帳（判斷每日任務用） */
+export function todayTxns(transactions, today) {
+  return transactions.filter((t) => t.created_at && dayOf(t.created_at) === today && !['recurring', 'dividend', 'stock', 'cw_import', 'moneyplus_import'].includes(t.source));
+}
+export function extraTasks(s0, txns, today) {
+  const s = ensure(s0);
+  const log = s.log.day === today ? s.log : { feeds: 0, pets: 0 };
+  const done = {
+    three: txns.length >= 3,
+    note: txns.some((t) => (t.note ?? '').trim()),
+    cats: new Set(txns.map((t) => t.category_id).filter(Boolean)).size >= 2,
+    confirm: txns.some((t) => t.pending_item_id),
+    feed: log.feeds >= 1,
+    pet: log.pets >= 3,
+  };
+  const claimed = s.extra.day === today ? s.extra.ids : [];
+  return extraOfDay(today).map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
+}
+export function claimExtra(s0, key, txns, today) {
+  const s = ensure(s0);
+  const t = extraTasks(s, txns, today).find((x) => x.key === key);
+  if (!t || !t.done || t.claimed) throw new Error('還不能領');
+  const ids = s.extra.day === today ? [...s.extra.ids, key] : [key];
+  // 兩個都領完送一張補簽卡（最多存 3 張）
+  const both = ids.length >= 2;
+  return { ...s, seeds: s.seeds + t.reward, extra: { day: today, ids }, signin: { ...s.signin, cards: Math.min(3, s.signin.cards + (both ? 1 : 0)) } };
+}
+/** 記一次今天做了什麼（餵食、摸摸） */
+export function bump(s0, key, today) {
+  const s = ensure(s0);
+  const log = s.log.day === today ? s.log : { day: today, feeds: 0, pets: 0 };
+  return { ...s, log: { ...log, day: today, [key]: (log[key] ?? 0) + 1 }, stats: { ...s.stats, [key]: (s.stats[key] ?? 0) + 1 } };
+}
+
+// ---------- 成就 ----------
+export const BADGES = [
+  { id: 'feed1', title: '第一次餵食', test: (s) => s.stats.feeds >= 1, reward: { stars: 2 } },
+  { id: 'feed50', title: '餵食 50 次', test: (s) => s.stats.feeds >= 50, reward: { stars: 10 } },
+  { id: 'pet100', title: '摸摸 100 次', test: (s) => s.stats.pets >= 100, reward: { stars: 10 } },
+  { id: 'sign7', title: '簽到 7 天', test: (s) => s.signin.total >= 7, reward: { seeds: 50 } },
+  { id: 'sign30', title: '簽到 30 天', test: (s) => s.signin.total >= 30, reward: { seeds: 200, tickets: 1 } },
+  { id: 'all1', title: '每種家具都有', test: (s) => Object.keys(FURNITURE).every((k) => (s.owned[k] ?? 0) >= 1), reward: { seeds: 80 } },
+  { id: 'top', title: '第一個最高級家具', test: (s) => Object.keys(FURNITURE).some((k) => (s.owned[k] ?? 0) >= 3), reward: { stars: 5 } },
+  { id: 'allTop', title: '全部家具升到最高級', test: (s) => Object.keys(FURNITURE).every((k) => (s.owned[k] ?? 0) >= 3), reward: { tickets: 3 } },
+  { id: 'draw10', title: '抽獎 10 次', test: (s) => s.stats.draws >= 10, reward: { tickets: 1 } },
+  { id: 'rare1', title: '抽到稀有', test: (s) => Object.keys(s.decos).some((k) => k.startsWith('rare_')), reward: { stars: 5 } },
+  { id: 'days100', title: '記帳 100 天', test: (s, days) => days.size >= 100, reward: { tickets: 2 } },
+];
+export const badgeList = (s0, days) => { const s = ensure(s0); return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: s.badges.includes(b.id) })); };
+export function claimBadge(s0, id, days) {
+  const s = ensure(s0);
+  const b = BADGES.find((x) => x.id === id);
+  if (!b || !b.test(s, days) || s.badges.includes(id)) throw new Error('還不能領');
+  return { ...s, seeds: s.seeds + (b.reward.seeds ?? 0), stars: s.stars + (b.reward.stars ?? 0), tickets: s.tickets + (b.reward.tickets ?? 0), badges: [...s.badges, id] };
+}
+
+// ---------- 抽獎：50 瓜子或 1 張券抽一次；30 抽內沒出稀有，第 30 抽必出 ----------
+export const DRAW_COST = 50;
+export const PITY = 30;
+/** 獎池。art：圖到了才放進池子（沒有圖的稀有款先不出） */
+export const RARES = {
+  rare_wheel: { name: '金色跑輪' }, rare_house: { name: '水晶小屋' }, rare_lamp: { name: '星星燈' },
+  rare_bed: { name: '雲朵床' }, rare_tunnel: { name: '彩虹隧道' },
+};
+export function drawPool(s0, availableArt) {
+  const s = ensure(s0);
+  const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !s.decos[k]);
+  const decos = Object.keys(DECOS).filter((k) => !s.decos[k]);
+  return [
+    { w: 30, kind: 'seeds', n: 20, label: '瓜子 ×20' },
+    { w: 10, kind: 'seeds', n: 80, label: '瓜子 ×80' },
+    { w: 22, kind: 'food', key: 'corn', n: 3, label: '玉米 ×3' },
+    { w: 15, kind: 'food', key: 'mealworm', n: 2, label: '麵包蟲 ×2' },
+    { w: 8, kind: 'card', n: 1, label: '補簽卡' },
+    ...decos.map((k) => ({ w: 10 / decos.length, kind: 'deco', key: k, label: DECOS[k].name })),
+    ...rares.map((k) => ({ w: 5 / rares.length, kind: 'rare', key: k, label: RARES[k].name })),
+  ];
+}
+/** 抽一次：rnd 是 0–1 的亂數（測試用） */
+export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Math.random() } = {}) {
+  const s = ensure(s0);
+  if (useTicket ? s.tickets < 1 : s.seeds < DRAW_COST) throw new Error(useTicket ? '沒有抽獎券' : '瓜子不夠');
+  const pool = drawPool(s, availableArt);
+  const rares = pool.filter((p) => p.kind === 'rare');
+  let pick;
+  if (rares.length && s.stats.sinceRare + 1 >= PITY) pick = rares[Math.floor(rnd * rares.length) % rares.length];
+  else {
+    const total = pool.reduce((a, p) => a + p.w, 0);
+    let x = rnd * total;
+    pick = pool.find((p) => (x -= p.w) < 0) ?? pool[0];
+  }
+  const n = { ...s, seeds: s.seeds - (useTicket ? 0 : DRAW_COST), tickets: s.tickets - (useTicket ? 1 : 0), food: { ...s.food }, decos: { ...s.decos } };
+  if (pick.kind === 'seeds') n.seeds += pick.n;
+  if (pick.kind === 'food') n.food[pick.key] = (n.food[pick.key] ?? 0) + pick.n;
+  if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
+  if (pick.kind === 'deco' || pick.kind === 'rare') n.decos[pick.key] = { placed: true };
+  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1 };
+  return { s: n, prize: pick };
+}
+
+// ---------- 限定商店：每週換一批，每樣限買一次 ----------
+export const weekOf = (today) => {
+  const d = new Date(`${today}T12:00:00`);
+  const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day);
+  return dayOf(d); // 這週一
+};
+export const LIMITED_POOL = [
+  { id: 'bag_worm', name: '麵包蟲福袋', desc: '麵包蟲 ×6', price: 80, give: { food: ['mealworm', 6] } },
+  { id: 'bag_corn', name: '玉米大包', desc: '玉米 ×10', price: 90, give: { food: ['corn', 10] } },
+  { id: 'bag_mix', name: '綜合點心', desc: '蘋果、紅蘿蔔各 ×5', price: 60, give: { food: ['apple', 5], food2: ['carrot', 5] } },
+  { id: 'ticket2', name: '抽獎券 ×2', desc: '抽兩次', price: 85, give: { tickets: 2 } },
+  { id: 'card', name: '補簽卡', desc: '斷簽一天可以接回來', price: 40, give: { cards: 1 } },
+  { id: 'star5', name: '星星罐', desc: '星星 ×5', price: 120, give: { stars: 5 } },
+];
+/** 這週的限定商品（3 樣） */
+export function limitedOfWeek(today) {
+  const w = weekOf(today);
+  const idx = LIMITED_POOL.map((p, i) => [hash(`${w}:${p.id}`), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, i]) => i);
+  return { week: w, ends: addDays(w, 6), items: idx.map((i) => LIMITED_POOL[i]) };
+}
+export function buyLimited(s0, id, today) {
+  const s = ensure(s0);
+  const { week, items } = limitedOfWeek(today);
+  const it = items.find((x) => x.id === id);
+  if (!it) throw new Error('這週沒有賣這個');
+  const bought = s.limited.week === week ? s.limited.bought : [];
+  if (bought.includes(id)) throw new Error('這週買過了');
+  if (s.seeds < it.price) throw new Error('瓜子不夠');
+  const n = { ...s, seeds: s.seeds - it.price, food: { ...s.food }, limited: { week, bought: [...bought, id] } };
+  for (const k of ['food', 'food2']) if (it.give[k]) n.food[it.give[k][0]] = (n.food[it.give[k][0]] ?? 0) + it.give[k][1];
+  if (it.give.tickets) n.tickets += it.give.tickets;
+  if (it.give.stars) n.stars += it.give.stars;
+  if (it.give.cards) n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + it.give.cards) };
+  return n;
+}

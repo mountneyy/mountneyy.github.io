@@ -266,6 +266,7 @@ export function Settings() {
           <Switch label="顯示範本按鈕" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
           <Switch label="顯示預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
           <Switch label="顯示今日股票" hint="有持股才會出現" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />
+          {s.hamster && !backend.encrypted && <Switch label="顯示倉鼠" checked={s.homeShowHamster !== false} onChange={(v) => upd({ homeShowHamster: v })} />}
           <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />
         </div>
       </Section>

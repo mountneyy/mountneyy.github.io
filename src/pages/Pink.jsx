@@ -11,6 +11,7 @@ import { counts, twdOf, accountTypeLabel, orderedTypes } from '../lib/ledger.js'
 import { fmt } from '../lib/money.js';
 import { localDate, monthRange, parseYmd, shiftMonth, todayStr, daysInMonth, pad } from '../lib/dates.js';
 import { HomeStocks } from './Stocks.jsx';
+import { HomeHamster } from './Hamster.jsx';
 import { APP } from '../config.js';
 
 const short = (v) => Math.round(Math.abs(v)).toLocaleString('en-US');
@@ -162,6 +163,7 @@ export function PinkHome() {
         {homeShowWorth && <WorthCard eye={false} />}
         {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
+      <HomeHamster />
 
         {mode === 'cal' ? (
           <>
