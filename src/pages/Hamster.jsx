@@ -1030,39 +1030,29 @@ function Shop({ s, tryDo, onClose }) {
           ))}
         </div>
       )}
-      {tab === 'furniture' && Object.entries(FURNITURE).map(([slot, f]) => (
-        <div key={slot} style={{ marginBottom: 12 }}>
-          <div className="small muted" style={{ margin: '0 4px 6px' }}>{f.name}</div>
-          <div className="ham-grid three">
-            {f.tiers.map(([price, stars], i) => {
-              const tier = i + 1; const own = (s.owned[slot] ?? 0) >= tier; const next = (s.owned[slot] ?? 0) + 1 === tier;
-              const locked = s.stars < stars;
-              return (
-                <button key={tier} type="button" className={own ? 'own' : ''} disabled={own || !next || locked || s.seeds < price}
-                  onClick={() => tryDo((x) => buyFurniture(x, slot, tier), `買了${f.name}`)}>
-                  <img src={img(`${slot}_${tier}`)} alt="" style={{ opacity: locked && !own ? 0.4 : 1 }} />
-                  {own ? <span>已擁有</span> : locked ? <span>⭐ {stars} 解鎖</span> : <span className="ham-price"><img src={img('icon_coin')} alt="" />{price}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      {tab === 'furniture' && Object.entries(THEMES).map(([th, t]) => {
-        const locked = s.stars < t.stars;
+      {tab === 'furniture' && [...Object.keys(FURNITURE), 'sandbath', 'lamp'].map((slot) => {
+        const f = FURNITURE[slot];
+        const coin = (n) => <span className="ham-price"><img src={img('icon_coin')} alt="" />{n}</span>;
+        // 同一種家具放一排：原本的 1～3 級（砂盆是基本款、檯燈是單買的）後面接三套主題款
+        const base = f ? f.tiers.map(([price, stars], i) => {
+          const tier = i + 1; const own = (s.owned[slot] ?? 0) >= tier; const next = (s.owned[slot] ?? 0) + 1 === tier; const locked = s.stars < stars;
+          return { key: tier, src: `${slot}_${tier}`, own, locked, stars, price, ok: next, buy: () => tryDo((x) => buyFurniture(x, slot, tier), `買了${f.name}`) };
+        }) : slot === 'sandbath' ? [{ key: 'b', src: 'floor_sandbath', own: true }]
+          : [{ key: 'b', src: decoImg('lamp'), own: !!s.decos.lamp, locked: s.stars < DECOS.lamp.stars, stars: DECOS.lamp.stars, price: DECOS.lamp.price, ok: true, buy: () => tryDo((x) => buyDeco(x, 'lamp'), `買了${DECOS.lamp.name}`) }];
+        const themed = Object.entries(THEMES).map(([th, t]) => ({
+          key: th, src: `${slot}_${th}`, own: !!s.themed?.[`${slot}_${th}`], locked: s.stars < t.stars, stars: t.stars, price: THEME_PRICE[slot], ok: true,
+          buy: () => tryDo((x) => buyThemed(x, slot, th), `買了${themedName(slot, th)}`),
+        }));
         return (
-          <div key={th} style={{ marginBottom: 12 }}>
-            <div className="small muted" style={{ margin: '0 4px 6px' }}>{t.name}{locked ? `　⭐ ${t.stars} 解鎖` : ''}</div>
+          <div key={slot} style={{ marginBottom: 12 }}>
+            <div className="small muted" style={{ margin: '0 4px 6px' }}>{f?.name ?? (slot === 'sandbath' ? '砂盆' : '燈')}</div>
             <div className="ham-grid three">
-              {Object.entries(THEME_PRICE).map(([piece, price]) => {
-                const own = !!s.themed?.[`${piece}_${th}`];
-                return (
-                  <button key={piece} type="button" className={own ? 'own' : ''} disabled={own || locked || s.seeds < price} onClick={() => tryDo((x) => buyThemed(x, piece, th), `買了${themedName(piece, th)}`)}>
-                    <img src={img(`${piece}_${th}`)} alt="" style={{ opacity: locked && !own ? 0.4 : 1 }} />
-                    {own ? <span>已擁有</span> : <span className="ham-price"><img src={img('icon_coin')} alt="" />{price}</span>}
-                  </button>
-                );
-              })}
+              {[...base, ...themed].map((it) => (
+                <button key={it.key} type="button" className={it.own ? 'own' : ''} disabled={it.own || !it.ok || it.locked || s.seeds < it.price} onClick={it.buy}>
+                  <img src={img(it.src)} alt="" style={{ opacity: it.locked && !it.own ? 0.4 : 1 }} />
+                  {it.own ? <span>已擁有</span> : it.locked ? <span>⭐ {it.stars} 解鎖</span> : coin(it.price)}
+                </button>
+              ))}
             </div>
           </div>
         );
@@ -1071,7 +1061,7 @@ function Shop({ s, tryDo, onClose }) {
         <div key={label} style={{ marginBottom: 12 }}>
           <div className="small muted" style={{ margin: '0 4px 6px' }}>{label}</div>
           <div className="ham-grid three">
-            {Object.entries(DECOS).filter(([, d]) => !!d.wall === wall && !d.basic).map(([k, d]) => {
+            {Object.entries(DECOS).filter(([k, d]) => !!d.wall === wall && !d.basic && k !== 'lamp').map(([k, d]) => {
               const own = !!s.decos[k]; const locked = s.stars < d.stars;
               return (
                 <button key={k} type="button" className={own ? 'own' : ''} disabled={own || locked || s.seeds < d.price} onClick={() => tryDo((x) => buyDeco(x, k), `買了${d.name}`)}>
