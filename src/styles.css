@@ -882,3 +882,25 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-prize { position: relative; }
 .ham-cap-open { width: 70px !important; height: 70px !important; opacity: .9; }
 .ham-paw { position: absolute; inset: 15%; width: 70%; height: 70%; opacity: .85; }
+.ham-x { position: absolute; top: 2.5%; right: 3%; z-index: 300; width: 11%; padding: 0; border: 0; background: none; }
+.ham-x img { width: 100%; display: block; }
+.ham-zz { position: absolute; z-index: 150; font-weight: 800; color: #6b4a3a; font-size: 18px; pointer-events: none; animation: ham-float 2.4s ease-in-out infinite; }
+.ham-zz i { font-style: normal; font-size: 13px; margin-left: 2px; position: relative; top: -10px; }
+@keyframes ham-float { 0% { transform: translateY(4px); opacity: .2; } 50% { opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
+.ham-bubble { position: absolute; z-index: 150; width: 11%; aspect-ratio: 1; display: grid; place-items: center; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 50% 50% 50% 8%; pointer-events: none; animation: ham-bob 1.4s ease-in-out infinite; }
+.ham-bubble img { width: 72%; }
+.ham-drop-icon { position: absolute; left: 50%; bottom: 102%; width: 14px; height: 14px; margin-left: -7px; background: #6fb6e8; border: 2px solid #3d6f96; border-radius: 0 50% 50% 50%; transform: rotate(45deg); animation: ham-bob 1s ease-in-out infinite; }
+.ham-dots { letter-spacing: 2px; color: #e0a23a !important; }
+.ham-scene { width: 100%; aspect-ratio: 9 / 12; border-radius: 10px; background-size: cover; background-position: center top; }
+.ham-sec { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-weight: 700; }
+.ham-timer { padding: 1px 8px; background: #fff3d6; border: 1.5px solid #e0a23a; border-radius: 999px; font-size: 12px; color: #9a6418; }
+.ham-pity { display: flex; align-items: center; gap: 6px; margin: 10px 4px; font-size: 12px; font-weight: 700; }
+.ham-pity i { flex: 1; height: 8px; border-radius: 4px; background: #e8dccb; overflow: hidden; }
+.ham-pity b { display: block; height: 100%; background: #e0a23a; }
+.ham-pool { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ham-pool-item { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; background: var(--surface); border: 2px solid transparent; border-radius: 12px; font-size: 10px; text-align: center; }
+.ham-pool-item img { width: 40px; height: 40px; }
+.ham-pool-item.deco { border-color: #a8c8e8; }
+.ham-pool-item.rare { border-color: #e0a23a; background: #fff8e4; }
+.ham-pool-item.got { opacity: .45; }
+.ham-side button img[src*="bg_"] { border-radius: 8px; object-fit: cover; }

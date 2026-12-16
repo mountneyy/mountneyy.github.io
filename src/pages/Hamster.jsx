@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
-  BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
@@ -15,6 +15,8 @@ const ART = new Set(Object.keys(RARES));
 /** 裝飾的圖：瓜子罐看瓜子多少；節日、稀有的檔名就是 key */
 const decoImg = (k, seeds = 0) => (k === 'jar' ? jarImg(seeds) : DECOS[k]?.img ?? (FESTIVAL_ITEMS[k] || RARES[k] ? k : `deco_${k}`));
 const decoName = (k) => decoInfo(k).name;
+const LIMITED_ICON = { bag_worm: 'food_mealworm', bag_corn: 'food_corn', bag_mix: 'food_apple', ticket2: 'capsule_gold', card: 'icon_signin', star5: 'icon_star' };
+const GAME_ICON = { catch: 'food_seed', memory: 'icon_album', sprint: 'wheel_1', peek: 'hamster_peek', stuff: 'hamster_cheeks' };
 const isWall = (k) => !!(DECOS[k]?.wall || FESTIVAL_ITEMS[k]?.wall);
 const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier}`);
 
@@ -69,6 +71,7 @@ function useHamsterAI(state, mood, onRun) {
   const walkT = useRef(null);
   const doneT = useRef(null);
   const busy = useRef(0);
+  const slept = useRef(false);
   const set = (p) => { if (p.x != null) pos.current = { x: p.x, y: p.y ?? pos.current.y }; setH((o) => ({ ...o, ...p })); };
   const stopWalk = () => { clearInterval(walkT.current); clearTimeout(doneT.current); walkT.current = null; };
   /** 走過去；carry：嘴裡叼木屑走（同一張圖，慢一點） */
@@ -88,11 +91,15 @@ function useHamsterAI(state, mood, onRun) {
 
   useEffect(() => {
     if (mood === 'sleep') {
-      stopWalk();
+      // 沒人理就去床上（沒有床就小屋前）睡；剛打開頁面時直接在那裡睡
       const spot = state.placed.bed ? sp('bed') : sp('house');
-      set({ x: spot.x, y: spot.y + 2, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, hidden: false, onWheel: false });
-      return undefined;
+      const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + 2) };
+      const sleep = () => set({ ...there, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, hidden: false, onWheel: false, anim: null });
+      if (!slept.current) { slept.current = true; stopWalk(); sleep(); return undefined; }
+      const t = setTimeout(() => { busy.current = 0; walkTo(there.x, there.y, sleep); }, Math.max(0, busy.current - Date.now()));
+      return () => clearTimeout(t);
     }
+    slept.current = true;
     let alive = true;
     const tick = () => {
       if (!alive) return;
@@ -131,7 +138,7 @@ function useHamsterAI(state, mood, onRun) {
       (plan.find(([wt]) => (x -= wt) < 0) ?? plan[plan.length - 1])[1]();
       setTimeout(tick, 1000);
     };
-    set({ sprite: mood === 'sad' ? 'hamster_sad' : 'hamster_walk_1', onWheel: false });
+    if (Date.now() >= busy.current) set({ sprite: mood === 'sad' ? 'hamster_sad' : 'hamster_walk_1', onWheel: false });
     const t = setTimeout(tick, 1200);
     return () => { alive = false; clearTimeout(t); stopWalk(); };
   }, [mood, state.placed.wheel, state.placed.bed, JSON.stringify(state.pos), walkTo, act]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,13 +188,24 @@ export default function Hamster() {
     badges: badges.some((b) => b.done && !b.claimed),
   };
   const full = fullNow(s, now);
-  const mood = moodOf(s, now);
-  const night = mood === 'sleep';
+  // 沒人理牠就睡；摸、抓、餵、玩會把牠吵醒，醒著 2.5 分鐘沒人理又睡回去
+  const [awakeUntil, setAwakeUntil] = useState(0);
+  const [, rerender] = useState(0);
+  useEffect(() => { const ms = awakeUntil - Date.now(); if (ms <= 0) return undefined; const t = setTimeout(() => rerender((x) => x + 1), ms + 50); return () => clearTimeout(t); }, [awakeUntil]);
+  const asleep = Date.now() > awakeUntil;
+  const wake = () => setAwakeUntil(Date.now() + 150000);
+  const mood = asleep ? 'sleep' : moodOf(s, now);
+  const hour = new Date(now).getHours();
+  const dark = hour >= 19 || hour < 6; // 只影響背景
+  const night = false;
   const { h, walkTo, act, set, stop } = useHamsterAI(s, mood, (km) => save(note(addKm(latest.current, km), dayOf(Date.now()), { km })));
   const meRef = useRef(null);
   const petT = useRef([]);
   const latestH = useRef(h);
   latestH.current = h;
+  // 多格動畫（被摸、被抓）：h.anim 是圖片清單
+  const [animFrame, setAnimFrame] = useState(0);
+  useEffect(() => { if (!h.anim) return undefined; setAnimFrame(0); const t = setInterval(() => setAnimFrame((f) => f + 1), h.animMs ?? 220); return () => clearInterval(t); }, [h.anim, h.animMs]);
   // 在跑輪上：原地快速踩步
   const [wheelFrame, setWheelFrame] = useState(0);
   useEffect(() => { if (!h.onWheel) return undefined; const t = setInterval(() => setWheelFrame((f) => f ^ 1), 140); return () => clearInterval(t); }, [h.onWheel]);
@@ -198,12 +216,7 @@ export default function Hamster() {
     if (moving || game || holding) return;
     const n = latest.current.pet.day === today ? latest.current.pet.n : 0;
     save(note(bump(pet(latest.current, today), 'pets', today), today, { pets: 1 }));
-    if (night) {
-      const id = Math.random();
-      setHearts((x) => [...x, { id, x: h.x + rand(-4, 4), y: h.y - 14 }]);
-      setTimeout(() => setHearts((x) => x.filter((v) => v.id !== id)), 1200);
-      toast('噓，牠在睡覺'); return;
-    }
+    wake();
     if (h.hidden || h.onWheel) return;
     // 被摸：先停在原地（走到一半就停在當下的位置），縮一下（偶爾一臉不爽），停一會兒才慢慢爬走
     stop();
@@ -214,12 +227,16 @@ export default function Hamster() {
       x = ((m.left + m.width / 2 - r.left) / r.width) * 100; y = ((m.bottom - r.top) / r.height) * 100;
     }
     const away = x > 50 ? -10 : 10;
-    act(Math.random() < 0.3 ? 'hamster_bothered_2' : 'hamster_bothered', 6000, { x, y, dur: 0 });
+    // 被摸頭：三格（耳朵一格一格往後壓），偶爾最後擺一張臭臉
+    const wasAsleep = asleep;
+    act('hamster_pet_1', 6000, { x, y, dur: 0, anim: ['hamster_pet_1', 'hamster_pet_2', 'hamster_pet_3'], animMs: 260, loops: 1, flip: false });
+    const grumpy = Math.random() < 0.3;
     petT.current = [
-      setTimeout(() => act('hamster_walk_1', 3500), 2600),
-      setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), 3800),
+      setTimeout(() => act(grumpy ? 'hamster_bothered_2' : 'hamster_pet_3', 3500, { anim: null }), 900),
+      setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), grumpy ? 2400 : 1800),
+      setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), grumpy ? 4200 : 3600),
     ];
-    if (n < PET_DAILY) toast('⭐ +1');
+
   };
   // 太飽還餵：塞頰囊，叼去小屋旁邊藏起來
   const afterFeed = (key, fromBowl) => {
@@ -248,11 +265,13 @@ export default function Hamster() {
     walkTo(bw.x + 10, bw.y - 1, () => { set({ flip: false }); go2(); });
   };
   const eatHere = (key) => {
+    wake();
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setHolding(null);
     afterFeed(key, false);
   };
   const doFeed = (key) => {
+    wake();
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setSheet(null); setHolding(null);
     afterFeed(key, true);
@@ -292,10 +311,10 @@ export default function Hamster() {
     if (grab.current && roomRef.current) {
       const g = grab.current;
       if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 8) return;
-      if (night) return;
       const p = pctOf(e);
-      if (!g.moved) { g.moved = true; stop(); petT.current.forEach(clearTimeout); }
-      act('hamster_bothered', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(25, Math.min(98, p.y + 9)), dur: 0, grabbed: true });
+      if (!g.moved) { g.moved = true; stop(); petT.current.forEach(clearTimeout); wake(); }
+      const held = ['hamster_held_1', 'hamster_held_2', 'hamster_held_3'];
+      act('hamster_held_1', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(25, Math.min(98, p.y + 12)), dur: 0, grabbed: true, anim: latestH.current.anim === undefined || latestH.current.anim?.[0] !== held[0] ? held : latestH.current.anim, animMs: 240, loops: 99, flip: false });
       return;
     }
     if (holdDrag.current && roomRef.current) { const p = pctOf(e); setHolding((o) => (o ? { ...o, x: p.x, y: p.y } : o)); return; }
@@ -316,7 +335,7 @@ export default function Hamster() {
       // 放下：落在地板範圍內，愣一下再爬走
       const x = Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x));
       const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y));
-      act('hamster_walk_1', 2500, { x, y, dur: 250, grabbed: false });
+      act('hamster_walk_1', 2500, { x, y, dur: 250, grabbed: false, anim: null });
       save(note(latest.current, today, { grabbed: 1 }));
       return;
     }
@@ -326,7 +345,7 @@ export default function Hamster() {
       if (!p) return;
       const hx = h.x; const hy = h.y - 8;
       const bw = spotOf(latest.current, 'bowl');
-      if (Math.abs(p.x - hx) < 12 && Math.abs(p.y - hy) < 12 && !night) eatHere(p.key);
+      if (Math.abs(p.x - hx) < 12 && Math.abs(p.y - hy) < 12) eatHere(p.key);
       else if (s.placed.bowl && Math.abs(p.x - bw.x) < 12 && Math.abs(p.y - (bw.y - 5)) < 10) doFeed(p.key);
       return;
     }
@@ -335,7 +354,7 @@ export default function Hamster() {
 
   // 躲貓貓
   const startHide = () => {
-    if (night) { toast('牠在睡覺，明天再玩'); return; }
+    wake();
     const spots = hideSpotsOf(latest.current);
     if (spots.length < 2) { toast('要擺 2 個以上能躲的家具（小屋、隧道、床）'); return; }
     const spot = spots[Math.floor(Math.random() * spots.length)];
@@ -372,7 +391,7 @@ export default function Hamster() {
     const g = c.getContext('2d');
     const load = (src) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
     try {
-      g.drawImage(await load(img(night ? 'bg_room_night' : 'bg_room_day')), 0, 0, W, H);
+      g.drawImage(await load(img(bg)), 0, 0, W, H);
       const list = [...things.map((t) => ({ ...t, z: t.z ?? Math.round(t.y) }))];
       if (!h.hidden) list.push(h.onWheel ? { src: img('hamster_walk_1'), x: wheel.x - 1, y: wheel.y - wheel.w * 0.5625 * 0.2, w: wheel.w * 0.5, z: Math.round(wheel.y) + 1 } : { src: img(h.sprite), x: h.x, y: h.y, w: 25, z: Math.round(h.y) + 1, flip: h.flip });
       list.sort((a, b) => a.z - b.z);
@@ -402,8 +421,8 @@ export default function Hamster() {
   const bowl = spotOf(s, 'bowl');
 
   const sc = SCENES[s.scene] ?? SCENES.room;
-  const bg = night && sc.night ? sc.night : sc.day;
-  const dim = night && !sc.night;
+  const bg = dark && sc.night ? sc.night : sc.day;
+  const dim = dark && !sc.night;
   const sceneKeys = Object.keys(SCENES);
   const shiftScene = (d) => {
     const i = sceneKeys.indexOf(s.scene);
@@ -428,7 +447,7 @@ export default function Hamster() {
         </div>
         {!moving && !game && !holding && (
           <div className="ham-side">
-            {[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['diary', 'icon_album', '日記'], ['photo', 'icon_camera', '拍照']].map(([k, ic, l]) => (
+            {[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['diary', 'icon_album', '日記'], ['photo', 'icon_camera', '拍照'], ['scene', sc.day, '場景']].map(([k, ic, l]) => (
               <button key={k} type="button" onClick={() => (k === 'photo' ? photo() : setSheet(k))}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
             ))}
           </div>
@@ -459,7 +478,7 @@ export default function Hamster() {
         {!moving && s.placed.bottle > 0 && (() => { const b = spotOf(s, 'bottle'); const low = needsOf(s, now)[1].value < 40; return (
           <button type="button" className={`ham-bottle${low ? ' low' : ''}`} aria-label="加水"
             style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.w * 0.5625 * 1.0}%` }}
-            onClick={() => tryDo((x) => refill(x), '水加滿了')}>{low && <span>沒水了，點我加水</span>}</button>
+            onClick={() => tryDo((x) => refill(x), '💧')}>{low && <i className="ham-drop-icon" />}</button>
         ); })()}
         {!moving && s.stash.length > 0 && (() => { const hs = spotOf(s, 'house'); return (
           <button type="button" className="ham-stash" style={{ left: `${hs.x + 14}%`, top: `${Math.min(AREA.y1, hs.y + 6)}%`, zIndex: 140 }}
@@ -494,24 +513,24 @@ export default function Hamster() {
             left: `${h.onWheel ? wheel.x - 1 : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * 0.5625 * 0.2 : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
             zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden ? 'hidden' : 'visible',
           }}>
-          <img src={img(h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.sprite)} alt="" draggable="false" style={{ transform: h.flip && !h.onWheel ? 'scaleX(-1)' : 'none' }} />
+          <img src={img(h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false" style={{ transform: h.flip && !h.onWheel ? 'scaleX(-1)' : 'none' }} />
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>z</span>)}
         {!s.intro && <Intro s={s} onDone={(name) => save({ ...latest.current, intro: true, name })} />}
-        {game?.phase === 'hiding' && <div className="ham-cover">倉鼠在找地方躲…</div>}
-        {game?.phase === 'seek' && <div className="ham-note">牠躲起來了，點點看在哪裡 <button type="button" className="link small" onClick={() => reveal(game.spot)}>不玩了</button></div>}
+        {game?.phase === 'hiding' && <div className="ham-cover"><img src={img('hamster_hide')} alt="" style={{ width: '30%' }} /></div>}
+        {game?.phase === 'seek' && <button type="button" className="ham-x" aria-label="不玩了" onClick={() => reveal(game.spot)}><img src={img('icon_close')} alt="" /></button>}
         {holding && (
           <>
             <img className="ham-held" src={img(`food_${holding.key}`)} alt="" draggable="false"
               style={{ left: `${holding.x}%`, top: `${holding.y}%` }}
               onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); holdDrag.current = true; }} />
-            <div className="ham-note">把{FOODS[holding.key].name}拖到倉鼠身上或碗裡 <button type="button" className="link small" onClick={() => setHolding(null)}>不餵了</button></div>
+            <button type="button" className="ham-x" aria-label="不餵了" onClick={() => setHolding(null)}><img src={img('icon_close')} alt="" /></button>
           </>
         )}
-        {moving && <div className="ham-note">拖動家具到想要的位置</div>}
-        {!moving && !game && !holding && night && <div className="ham-note low">牠在睡覺，早上 7 點起床</div>}
-        {!moving && !game && !holding && !night && mood === 'sad' && (() => { const bad = needsOf(s, now).find((n) => n.bad)?.key; return (
-          <div className="ham-note low">{bad === 'full' ? '肚子餓了，餵牠吃點東西' : bad === 'water' ? '沒水了，點水瓶加水' : '便便太多了，點一下清掉'}</div>
+
+        {asleep && !h.grabbed && !moving && <span className="ham-zz" style={{ left: `${h.x + 4}%`, top: `${h.y - 14}%` }}>z<i>z</i></span>}
+        {!moving && !game && !holding && !h.grabbed && !h.hidden && (() => { const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key; return bad && (
+          <span className="ham-bubble" style={{ left: `${h.x + 6}%`, top: `${h.y - 16}%` }}><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>
         ); })()}
 
         <div className="ham-bar">
@@ -527,7 +546,6 @@ export default function Hamster() {
           ))}
         </div>
       </div>
-      <p className="small muted center" style={{ margin: '8px 0 0' }}>{sc.name}・左右箭頭換場景。每天簽到、記帳領瓜子。</p>
 
       {sheet === 'feed' && (
         <Sheet title="餵食" onClose={() => setSheet(null)}>
@@ -566,14 +584,13 @@ export default function Hamster() {
                 : tryDo((x) => claimExtra(x, t.key, txnsToday, today), `瓜子 +${t.reward}`))} />
             ))}
           </div>
-          <p className="small muted" style={{ margin: '6px 4px 12px' }}>今天的兩個小任務都領完，送一張補簽卡（最多存 3 張，現在 {s.signin.cards} 張）。</p>
+          <div style={{ height: 12 }} />
           <div className="small muted" style={{ margin: '0 4px 6px' }}>長期</div>
           <div className="list">
             {tasks.slice(1).filter((t) => !t.claimed).slice(0, 4).map((t) => (
               <TaskRow key={t.id} t={t} onClaim={() => tryDo((x) => claim(x, t.id, days, today), `瓜子 +${t.reward}`)} />
             ))}
           </div>
-          <p className="small muted" style={{ margin: '8px 4px 0' }}>自己記的帳才算（固定收支自動產生、匯入的不算），照新增那天算。</p>
         </Sheet>
       )}
       {sheet === 'signin' && <SignInSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
@@ -581,17 +598,31 @@ export default function Hamster() {
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
-          <div className="list">
-            <button type="button" className="item" onClick={() => startHide()}>
-              <div className="main"><div className="title">躲貓貓</div><div className="sub">找出牠躲在哪，每天前 {HIDE_DAILY} 次有獎勵</div></div>
+          <div className="ham-grid">
+            <button type="button" onClick={() => startHide()}>
+              <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
             </button>
             {Object.entries(GAMES).map(([id, g]) => (
-              <button key={id} type="button" className="item" disabled={gamesLeft(s, today, id) < 1 || night} onClick={() => { setSheet(null); setGame2(id); }}>
-                <div className="main"><div className="title">{g.name}</div><div className="sub">{night ? '牠在睡覺' : `${g.desc}・今天還能玩 ${gamesLeft(s, today, id)} 次`}</div></div>
+              <button key={id} type="button" disabled={gamesLeft(s, today, id) < 1} onClick={() => { setSheet(null); setGame2(id); wake(); }}>
+                <img src={img(GAME_ICON[id])} alt="" /><b>{g.name}</b><span className="ham-dots">{'●'.repeat(gamesLeft(s, today, id))}{'○'.repeat(GAME_DAILY - gamesLeft(s, today, id))}</span>
               </button>
             ))}
           </div>
-          <p className="small muted" style={{ margin: '8px 4px 0' }}>買了盆栽擺出來，可以點盆栽種瓜子：{FARM_COST} 顆種下去，4 小時後收 {FARM_GAIN} 顆。</p>
+        </Sheet>
+      )}
+      {sheet === 'scene' && (
+        <Sheet title="場景" onClose={() => setSheet(null)}>
+          <div className="ham-grid three">
+            {Object.entries(SCENES).map(([k, v]) => {
+              const locked = s.stars < v.stars;
+              return (
+                <button key={k} type="button" className={s.scene === k ? 'own' : ''} disabled={locked} onClick={() => { tryDo((x) => setScene(x, k)); setSheet(null); }}>
+                  <div className="ham-scene" style={{ backgroundImage: `url(${img(v.day)})`, opacity: locked ? 0.45 : 1 }} />
+                  <b>{v.name}</b>{locked ? <span>⭐ {v.stars}</span> : <span> </span>}
+                </button>
+              );
+            })}
+          </div>
         </Sheet>
       )}
       {sheet === 'diary' && (
@@ -601,8 +632,7 @@ export default function Hamster() {
             <div><b>{(s.run.day === today ? s.run.today : 0).toFixed(1)}</b><span>今天跑（公里）</span></div>
             <div><b>{s.run.km.toFixed(1)}</b><span>總共跑（公里）</span></div>
           </div>
-          <div className="card small" style={{ marginBottom: 10 }}>個性：<b>{s.trait}</b>　最愛吃：<b>{s.favKnown ? FOODS[s.fav].name : '？？？（多餵幾種看看）'}</b></div>
-          {!s.placed.wheel && <p className="small muted" style={{ margin: '0 4px 8px' }}>擺了跑輪，牠白天醒著的時候就會跑。</p>}
+          <div className="card small" style={{ marginBottom: 10 }}>個性：<b>{s.trait}</b>　最愛：<b>{s.favKnown ? FOODS[s.fav].name : '？'}</b></div>
           <div className="list">
             {Object.keys(s.diary).sort().reverse().slice(0, 30).map((d) => (
               <div key={d} className="item"><div className="main"><div className="title">{d.slice(5).replace('-', '/')}{d === today ? '（今天）' : ''}</div><div className="sub">{diaryLine(s.diary[d])}</div></div></div>
@@ -665,14 +695,13 @@ function SignInSheet({ s, today, tryDo, onClose }) {
           );
         })}
       </div>
-      {st.done ? <p className="center muted">今天簽過了，明天再來。</p> : (
+      {st.done ? <button className="btn block" disabled style={{ marginTop: 12 }}>已簽到</button> : (
         <div className="form" style={{ marginTop: 12 }}>
-          {st.canPatch && <button className="btn block" onClick={() => tryDo((x) => signIn(x, today, { patch: true }), '補簽成功')}>用補簽卡接上昨天（剩 {s.signin.cards} 張）</button>}
-          {st.broken && !st.canPatch && <p className="small muted center" style={{ margin: 0 }}>斷掉了，從第 1 天重新開始。</p>}
+          {st.canPatch && <button className="btn block" onClick={() => tryDo((x) => signIn(x, today, { patch: true }), '補簽成功')}>補簽（{s.signin.cards}）</button>}
           <button className="btn primary block" onClick={() => tryDo((x) => signIn(x, today), `簽到成功：${rewardText(SIGNIN_REWARDS[st.day - 1])}`)}>簽到</button>
         </div>
       )}
-      <p className="small muted center" style={{ margin: '10px 0 0' }}>累積簽到 {s.signin.total} 天 · 補簽卡 {s.signin.cards} 張</p>
+      <div className="ham-hud-in" style={{ justifyContent: 'center', marginTop: 10 }}>📅 {s.signin.total}　🎫 {s.signin.cards}</div>
     </Sheet>
   );
 }
@@ -710,14 +739,21 @@ function GachaSheet({ s, save, latest, onClose }) {
         <button className="btn primary" disabled={spin || s.seeds < DRAW_COST} onClick={() => go1(false)}>瓜子 {DRAW_COST} 抽一次</button>
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}>用券抽（{s.tickets} 張）</button>
       </div>
-      <p className="small muted" style={{ margin: '10px 4px 0' }}>
-        可能抽到瓜子、點心、補簽卡、裝飾{rareLeft ? `，還有 ${rareLeft} 種稀有家具` : ''}。
-        {rareLeft ? `連續 ${PITY} 抽沒出稀有，下一抽一定出（已經 ${s.stats.sinceRare} 抽）。` : '稀有的全部收集完了！'}
-      </p>
+      <div className="ham-pity"><span>保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
+      <div className="ham-pool">
+        {drawPool(s, ART).map((p, i) => {
+          const src = p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' ? p.key : decoImg(p.key, s.seeds);
+          return <div key={i} className={`ham-pool-item ${p.kind}`}><img src={img(src)} alt="" /><span>{p.label}</span></div>;
+        })}
+        {Object.keys(RARES).filter((k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => (
+          <div key={k} className="ham-pool-item rare got"><img src={img(k)} alt="" /><span>✓ {RARES[k].name}</span></div>
+        ))}
+      </div>
     </Sheet>
   );
 }
 
+const daysLeft = (today, end) => Math.max(1, Math.round((Date.parse(`${end}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 864e5) + 1);
 function LimitedSheet({ s, today, tryDo, onClose }) {
   const { ends, items, week, festival, festEnds } = limitedOfWeek(today);
   const bought = s.limited.week === week ? s.limited.bought : [];
@@ -725,7 +761,7 @@ function LimitedSheet({ s, today, tryDo, onClose }) {
     <Sheet title="限定商店" onClose={onClose}>
       {festival ? (
         <>
-          <div className="small muted" style={{ margin: '0 4px 6px' }}>{festival.name}限定・賣到 {festEnds.slice(5).replace('-', '/')}，錯過要等明年</div>
+          <div className="ham-sec">{festival.name}<span className="ham-timer">⏳ {daysLeft(today, festEnds)} 天</span></div>
           <div className="ham-grid three" style={{ marginBottom: 14 }}>
             {Object.entries(festival.items).map(([k, it]) => {
               const own = !!s.decos[k];
@@ -738,11 +774,12 @@ function LimitedSheet({ s, today, tryDo, onClose }) {
             })}
           </div>
         </>
-      ) : <p className="small muted" style={{ margin: '0 4px 10px' }}>現在沒有節日活動。聖誕節、過年、中秋、萬聖節會有限定裝飾。</p>}
-      <div className="small muted" style={{ margin: '0 4px 6px' }}>本週特賣・{ends.slice(5).replace('-', '/')} 換新，每樣限買一次</div>
+      ) : null}
+      <div className="ham-sec">本週<span className="ham-timer">⏳ {daysLeft(today, ends)} 天</span></div>
       <div className="list">
         {items.map((it) => (
           <div key={it.id} className="item">
+            <img src={img(LIMITED_ICON[it.id] ?? 'gift_closed')} alt="" style={{ width: 44, height: 44, marginRight: 10 }} />
             <div className="main"><div className="title">{it.name}</div><div className="sub">{it.desc}</div></div>
             <button className="btn small primary" disabled={bought.includes(it.id) || s.seeds < it.price} onClick={() => tryDo((x) => buyLimited(x, it.id, today), `買了${it.name}`)}>
               {bought.includes(it.id) ? '已買' : <span className="ham-price" style={{ color: 'inherit' }}><img src={img('icon_coin')} alt="" />{it.price}</span>}
@@ -823,7 +860,7 @@ function Shop({ s, tryDo, onClose }) {
         <div key={label} style={{ marginBottom: 12 }}>
           <div className="small muted" style={{ margin: '0 4px 6px' }}>{label}</div>
           <div className="ham-grid three">
-            {Object.entries(DECOS).filter(([, d]) => !!d.wall === wall).map(([k, d]) => {
+            {Object.entries(DECOS).filter(([, d]) => !!d.wall === wall && !d.basic).map(([k, d]) => {
               const own = !!s.decos[k]; const locked = s.stars < d.stars;
               return (
                 <button key={k} type="button" className={own ? 'own' : ''} disabled={own || locked || s.seeds < d.price} onClick={() => tryDo((x) => buyDeco(x, k), `買了${d.name}`)}>
@@ -926,7 +963,7 @@ function CatchGame({ onEnd, onQuit }) {
       {s.seeds.map((sd) => <img key={sd.id} className="ham-fall" src={img('food_seed')} alt="" style={{ left: `${sd.x}%`, top: `${sd.y}%` }} />)}
       <img className="ham-catcher" src={img(phase === 'play' ? (Math.floor(performance.now() / 300) % 2 ? 'hamster_walk_2' : 'hamster_walk_1') : 'hamster_walk_1')} alt=""
         style={{ left: `${s.hx}%`, transform: `translate(-50%, -100%)${s.flip ? ' scaleX(-1)' : ''}` }} />
-      {phase === 'ready' && <div className="ham-game-msg"><p>左右拖倉鼠，接住掉下來的瓜子</p><button className="btn primary" onClick={() => setPhase('play')}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
+      {phase === 'ready' && <div className="ham-game-msg"><b>接瓜子</b><button className="btn primary" onClick={() => setPhase('play')}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
       {phase === 'done' && <div className="ham-game-msg"><p>接到 {s.caught} 顆！</p><button className="btn primary" onClick={() => onEnd(s.caught)}>收下</button></div>}
     </div>
   );
@@ -939,7 +976,7 @@ function GameShell({ title, hint, phase, onStart, onQuit, result, onCollect, hud
     <div className="ham-game">
       {hud && <div className="ham-game-hud">{hud}</div>}
       {children}
-      {phase === 'ready' && <div className="ham-game-msg"><b>{title}</b><p>{hint}</p><button className="btn primary" onClick={onStart}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
+      {phase === 'ready' && <div className="ham-game-msg"><b>{title}</b>{hint && <p>{hint}</p>}<button className="btn primary" onClick={onStart}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
       {phase === 'done' && <div className="ham-game-msg"><p>{result}</p><button className="btn primary" onClick={onCollect}>收下</button></div>}
     </div>
   );
@@ -963,7 +1000,7 @@ function MemoryGame({ onEnd, onQuit }) {
     }, a.f === b.f ? 250 : 700);
   };
   return (
-    <GameShell title="翻翻看" hint="翻兩張一樣的就配對，步數越少瓜子越多" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
+    <GameShell title="翻翻看" hint="" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`${moves} 步完成！`} onCollect={() => onEnd(moves)} hud={phase === 'play' && <span>步數 {moves}</span>}>
       <div className="ham-cards">
         {cards.map((c) => {
@@ -999,7 +1036,7 @@ function SprintGame({ onEnd, onQuit, s }) {
   const tier = s.placed.wheel || 1;
   const tap = () => { if (phase !== 'play') return; setTaps((n) => n + 1); recent.current.push(Date.now()); };
   return (
-    <GameShell title="跑輪衝刺" hint="10 秒內一直點畫面，讓牠衝刺" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
+    <GameShell title="跑輪衝刺" hint="一直點！" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`跑了 ${(taps * 0.004).toFixed(2)} 公里！`} onCollect={() => onEnd(taps)} hud={phase === 'play' && <><span>⏱ {left}</span><span>{(taps * 0.004).toFixed(2)} km</span></>}>
       <div className="ham-sprint" onPointerDown={tap}>
         <img src={img(`wheel_${tier}`)} alt="" className="wheel" style={{ animationDuration: `${Math.max(0.15, 1.2 - recent.current.length * 0.1)}s` }} />
@@ -1034,7 +1071,7 @@ function PeekGame({ onEnd, onQuit }) {
     if (i === at) { setHits((n) => n + 1); setAt(-1); setFlash(i); setTimeout(() => setFlash(null), 250); }
   };
   return (
-    <GameShell title="哪個洞" hint="牠會從其中一個洞探頭，看到就點！" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
+    <GameShell title="哪個洞" hint="" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`抓到 ${hits} 次！`} onCollect={() => onEnd(hits)} hud={phase === 'play' && <><span>⏱ {left}</span><span>👀 {hits}</span></>}>
       <div className="ham-holes">
         {[0, 1, 2].map((i) => (
@@ -1078,7 +1115,7 @@ function StuffGame({ onEnd, onQuit }) {
     }
   };
   return (
-    <GameShell title="塞頰囊" hint="指針跑到綠色區域時點一下，幫牠塞一顆。點錯 3 次結束" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
+    <GameShell title="塞頰囊" hint="" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`塞了 ${n} 顆瓜子！`} onCollect={() => onEnd(n)} hud={phase === 'play' && <><span>🌻 {n}</span><span>{'✕'.repeat(miss)}{'○'.repeat(3 - miss)}</span></>}>
       <div className="ham-stuff" onPointerDown={tap}>
         <img src={img(n > 0 ? 'hamster_cheeks' : 'hamster_stuff')} alt="" style={{ transform: `scaleX(${1 + Math.min(n, 12) * 0.025})` }} />
@@ -1098,8 +1135,7 @@ function Intro({ s, onDone }) {
     <div className="ham-game" style={{ display: 'grid', placeItems: 'center' }}>
       <div className="ham-game-msg" style={{ position: 'static', transform: 'none', maxWidth: '80%' }}>
         <img src={img('hamster_idle')} alt="" style={{ width: 120 }} />
-        <b>一隻倉鼠搬進你家了</b>
-        <p className="small">牠是{s.trait}的個性，最愛吃什麼要你自己餵餵看。<br />先幫牠取個名字吧。</p>
+        <b>牠叫什麼？</b>
         <input className="input" maxLength={12} value={name} placeholder="牠的名字" onChange={(e) => setName(e.target.value)} />
         <button className="btn primary" onClick={() => onDone(name.trim().slice(0, 12) || '倉鼠')}>就叫這個</button>
       </div>

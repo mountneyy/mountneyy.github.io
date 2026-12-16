@@ -18,11 +18,11 @@ export const FURNITURE = {
 /** 裝飾：wall＝掛在牆上；img 沒寫就是 deco_<key> */
 export const DECOS = {
   rug: { name: '地毯', price: 80, stars: 0 },
-  bedding: { name: '木屑堆', price: 60, stars: 0, img: 'floor_bedding' },
+  bedding: { name: '木屑堆', price: 0, stars: 0, img: 'floor_bedding', basic: true },
   plant: { name: '盆栽', price: 120, stars: 5 },
   blocks: { name: '積木', price: 90, stars: 3, img: 'floor_blocks' },
   jar: { name: '瓜子罐', price: 100, stars: 5, img: 'jar_1' },
-  sandbath: { name: '沙浴盆', price: 150, stars: 8, img: 'floor_sandbath' },
+  sandbath: { name: '沙浴盆', price: 0, stars: 0, img: 'floor_sandbath', basic: true },
   seesaw: { name: '蹺蹺板', price: 160, stars: 10, img: 'floor_seesaw' },
   lamp: { name: '檯燈', price: 200, stars: 15 },
   sofa: { name: '迷你沙發', price: 220, stars: 15, img: 'floor_sofa' },
@@ -186,10 +186,8 @@ export function place(s, slot, tier) {
 }
 export const toggleDeco = (s, key) => ({ ...s, decos: { ...s.decos, [key]: { placed: !s.decos[key]?.placed } } });
 
-/** 心情：睡覺（晚上）／難過（餓、沒水、太髒）／普通 */
+/** 心情：難過（餓、沒水、太髒）／普通。睡不睡覺看有沒有人理牠（畫面那邊決定），不看時間 */
 export function moodOf(s, now = Date.now()) {
-  const h = new Date(now).getHours();
-  if (h >= 23 || h < 7) return 'sleep';
   return needsOf(s, now).some((n) => n.bad) ? 'sad' : 'ok';
 }
 
@@ -205,7 +203,7 @@ export function ensure(s) {
     stats: { feeds: 0, pets: 0, draws: 0, sinceRare: 0, ...(s.stats ?? {}) },
     badges: s.badges ?? [],
     tickets: s.tickets ?? 0,
-    owned: { ...s.owned }, decos: s.decos ?? {},
+    owned: { ...s.owned }, decos: { bedding: { placed: true }, sandbath: { placed: true }, ...(s.decos ?? {}) },
     limited: s.limited ?? { week: null, bought: [] },
     water: s.water ?? 100, waterAt: s.waterAt ?? Date.now(),
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),

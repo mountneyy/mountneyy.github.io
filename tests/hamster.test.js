@@ -38,7 +38,6 @@ test('飽足度隨時間下降，餵食會加回來、上限 100', () => {
   expect(s2.stars).toBe(2);
   expect(() => feed(s2, 'mealworm')).toThrow();
   expect(moodOf({ ...s2, full: 10, fullAt: t0 }, t0)).toBe('sad');
-  expect(moodOf(s2, at('2026-12-16', 2))).toBe('sleep');
 });
 
 test('家具一級一級買、要星星；摸摸每天最多 5 顆星', () => {
