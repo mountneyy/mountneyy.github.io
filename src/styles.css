@@ -831,3 +831,17 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-me { touch-action: none; }
 .ham-note.low { top: auto; bottom: 17%; }
 .ham-poop i { width: 10px; height: 6px; }
+.ham-stash { position: absolute; transform: translate(-50%, -100%); display: flex; width: 8%; padding: 0; border: 0; background: none; }
+.ham-stash img { width: 100%; flex: none; pointer-events: none; }
+.ham-farm { position: absolute; transform: translate(-50%, -100%); z-index: 150; padding: 2px 8px; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 999px; font: inherit; font-size: 11px; font-weight: 700; color: #4a3328; white-space: nowrap; }
+.ham-farm.ready { background: #f6cf5a; animation: ham-bob 1s ease-in-out infinite; }
+.ham-game { position: absolute; inset: 0; z-index: 280; background: rgba(255, 248, 236, .86); touch-action: none; overflow: hidden; }
+.ham-game-hud { position: absolute; top: 3%; left: 0; right: 0; display: flex; justify-content: center; gap: 16px; font-weight: 800; font-size: 18px; color: #4a3328; }
+.ham-fall { position: absolute; width: 8%; transform: translate(-50%, -50%); pointer-events: none; }
+.ham-catcher { position: absolute; top: 92%; width: 24%; pointer-events: none; }
+.ham-game-msg { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 8px; padding: 14px 18px; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 18px; font-weight: 700; color: #4a3328; text-align: center; }
+.ham-game-msg p { margin: 0; }
+.ham-diary-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.ham-diary-top div { display: grid; justify-items: center; padding: 10px 4px; background: var(--surface); border-radius: 14px; }
+.ham-diary-top b { font-size: 22px; }
+.ham-diary-top span { font-size: 11px; color: var(--muted); }

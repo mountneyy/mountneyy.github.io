@@ -103,13 +103,17 @@ export function buyFood(s, key, qty = 1) {
   return { ...s, seeds: s.seeds - cost, food: { ...s.food, [key]: (s.food[key] ?? 0) + qty } };
 }
 
+export const STASH_FULL = 85;  // 這麼飽還餵，牠會塞進頰囊拿去藏
+export const STASH_MAX = 8;
 export function feed(s, key, now = Date.now()) {
   if (!(s.food[key] > 0)) throw new Error('沒有這個食物了');
   const f = FOODS[key];
-  return {
-    ...s, full: Math.min(100, fullNow(s, now) + f.full), fullAt: now, stars: s.stars + f.stars,
-    food: { ...s.food, [key]: s.food[key] - 1 },
-  };
+  const food = { ...s.food, [key]: s.food[key] - 1 };
+  const cur = fullNow(s, now);
+  if (cur >= STASH_FULL && (s.stash ?? []).length < STASH_MAX) {
+    return { ...s, food, full: cur, fullAt: now, stash: [...(s.stash ?? []), key], stashed: true };
+  }
+  return { ...s, full: Math.min(100, cur + f.full), fullAt: now, stars: s.stars + f.stars, food, stashed: false };
 }
 
 /** 摸摸：每天前幾次加一顆星 */
@@ -167,6 +171,12 @@ export function ensure(s) {
     water: s.water ?? 100, waterAt: s.waterAt ?? Date.now(),
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
+    stash: s.stash ?? [],
+    born: s.born ?? dayOf(Date.now()),
+    run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
+    farm: s.farm ?? { at: null },
+    games: s.games?.day ? s.games : { day: null, n: 0 },
+    diary: s.diary ?? {},
   };
 }
 const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return dayOf(d); };
@@ -264,6 +274,7 @@ export const BADGES = [
   { id: 'draw10', title: '抽獎 10 次', test: (s) => s.stats.draws >= 10, reward: { tickets: 1 } },
   { id: 'rare1', title: '抽到稀有', test: (s) => Object.keys(s.decos).some((k) => k.startsWith('rare_')), reward: { stars: 5 } },
   { id: 'days100', title: '記帳 100 天', test: (s, days) => days.size >= 100, reward: { tickets: 2 } },
+  ...[[10, { seeds: 50 }], [50, { seeds: 150, tickets: 1 }], [100, { seeds: 300, tickets: 2 }], [500, { tickets: 5 }]].map(([km, reward]) => ({ id: `km${km}`, title: `跑輪累積 ${km} 公里`, test: (s) => (s.run?.km ?? 0) >= km, reward })),
 ];
 export const badgeList = (s0, days) => { const s = ensure(s0); return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: s.badges.includes(b.id) })); };
 export function claimBadge(s0, id, days) {
@@ -407,4 +418,107 @@ export function cleanPoop(s, now = Date.now()) {
 export function dropSpot(kind, i, at) {
   const h = (str) => { let x = 2166136261; for (const c of str) x = Math.imul(x ^ c.codePointAt(0), 16777619); return (x >>> 0) / 4294967295; };
   return { x: 16 + h(`${kind}${i}${at}x`) * 68, y: 60 + h(`${kind}${i}${at}y`) * 24 };
+}
+
+
+// ---------- 囤糧：太飽還餵會拿去藏；餓了自己去吃；也可以翻出來拿回來 ----------
+/** 餓了（低於 40）而且有存糧：自己吃一個。回傳 { s, ate } */
+export function eatStash(s0, now = Date.now()) {
+  const s = ensure(s0);
+  if (!s.stash.length || fullNow(s, now) >= 40) return { s, ate: null };
+  const [key, ...rest] = s.stash;
+  return { s: { ...s, stash: rest, full: Math.min(100, fullNow(s, now) + FOODS[key].full), fullAt: now }, ate: key };
+}
+export function takeStash(s0) {
+  const s = ensure(s0);
+  if (!s.stash.length) throw new Error('沒有藏東西');
+  const food = { ...s.food };
+  for (const k of s.stash) food[k] = (food[k] ?? 0) + 1;
+  return { ...s, food, stash: [] };
+}
+
+// ---------- 跑輪里程：有跑輪時，醒著的時間每小時跑一段（越高級跑越多），看得到的跑輪也算 ----------
+export const KM_PER_HOUR = [0, 0.25, 0.32, 0.4];
+export const RUN_GOALS = [[10, { seeds: 50 }], [50, { seeds: 150, tickets: 1 }], [100, { seeds: 300, tickets: 2 }], [500, { tickets: 5 }]];
+const awakeHours = (from, to) => {
+  // from～to 之間醒著（7–23 點）的小時數
+  let t = from; let h = 0;
+  while (t < to) {
+    const next = Math.min(to, Math.floor(t / HOUR) * HOUR + HOUR);
+    const hr = new Date(t).getHours();
+    if (hr >= 7 && hr < 23) h += (next - t) / HOUR;
+    t = next;
+  }
+  return h;
+};
+export function runTick(s0, now = Date.now()) {
+  const s = ensure(s0);
+  const tier = s.placed.wheel ?? 0;
+  const from = Math.max(s.run.at ?? now, now - 7 * 24 * HOUR);
+  const km = tier ? Math.round(awakeHours(from, now) * KM_PER_HOUR[tier] * 1000) / 1000 : 0;
+  return addKm({ ...s, run: { ...s.run, at: now } }, km, now);
+}
+export function addKm(s0, km, now = Date.now()) {
+  const s = ensure(s0);
+  const day = dayOf(now);
+  const today = (s.run.day === day ? s.run.today : 0) + km;
+  return { ...s, run: { ...s.run, km: Math.round((s.run.km + km) * 1000) / 1000, day, today: Math.round(today * 1000) / 1000 } };
+}
+
+// ---------- 接瓜子：每天 3 次 ----------
+export const GAME_DAILY = 3;
+export const gamesLeft = (s0, today) => { const s = ensure(s0); return GAME_DAILY - (s.games.day === today ? s.games.n : 0); };
+export function finishGame(s0, caught, today) {
+  const s = ensure(s0);
+  if (gamesLeft(s, today) < 1) throw new Error('今天玩完了');
+  const got = Math.max(0, Math.min(40, Math.round(caught)));
+  return { ...s, seeds: s.seeds + got, games: { day: today, n: (s.games.day === today ? s.games.n : 0) + 1 } };
+}
+
+// ---------- 種瓜子：要有盆栽，種 10 顆、4 小時後收 30 顆 ----------
+export const FARM_COST = 10; export const FARM_GAIN = 30; export const FARM_HOURS = 4;
+export const farmState = (s0, now = Date.now()) => {
+  const s = ensure(s0);
+  if (!s.decos.plant) return { can: false };
+  if (!s.farm.at) return { can: true, growing: false };
+  const left = s.farm.at + FARM_HOURS * HOUR - now;
+  return { can: true, growing: true, ready: left <= 0, left: Math.max(0, left) };
+};
+export function plantSeeds(s0, now = Date.now()) {
+  const s = ensure(s0); const f = farmState(s, now);
+  if (!f.can) throw new Error('要先買盆栽');
+  if (f.growing) throw new Error('已經種了');
+  if (s.seeds < FARM_COST) throw new Error('瓜子不夠');
+  return { ...s, seeds: s.seeds - FARM_COST, farm: { at: now } };
+}
+export function harvest(s0, now = Date.now()) {
+  const s = ensure(s0); const f = farmState(s, now);
+  if (!f.ready) throw new Error('還沒長好');
+  return { ...s, seeds: s.seeds + FARM_GAIN, farm: { at: null } };
+}
+
+// ---------- 日記：每天記一行，留 60 天 ----------
+export function note(s0, today, patch) {
+  const s = ensure(s0);
+  const d = { ...(s.diary[today] ?? {}) };
+  for (const [k, v] of Object.entries(patch)) d[k] = Array.isArray(v) ? [...(d[k] ?? []), ...v] : (d[k] ?? 0) + v;
+  const days = Object.keys({ ...s.diary, [today]: d }).sort().slice(-60);
+  const diary = Object.fromEntries(days.map((k) => [k, k === today ? d : s.diary[k]]));
+  return { ...s, diary };
+}
+export const daysTogether = (s0, today) => {
+  const s = ensure(s0);
+  return Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${s.born}T12:00:00`)) / 864e5) + 1;
+};
+export function diaryLine(d) {
+  const parts = [];
+  if (d.km) parts.push(`跑了 ${d.km.toFixed(1)} 公里`);
+  if (d.ate?.length) parts.push(`吃了${[...new Set(d.ate)].map((k) => FOODS[k]?.name ?? k).join('、')}`);
+  if (d.stashed) parts.push(`藏了 ${d.stashed} 個食物`);
+  if (d.grabbed) parts.push(`被抓起來 ${d.grabbed} 次`);
+  if (d.pets) parts.push(`被摸 ${d.pets} 次`);
+  if (d.found) parts.push(`躲貓貓被找到 ${d.found} 次`);
+  if (d.caught) parts.push(`接了 ${d.caught} 顆瓜子`);
+  if (d.poops) parts.push(`清了 ${d.poops} 坨便便`);
+  return parts.join('，') || '安靜的一天';
 }

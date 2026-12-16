@@ -180,3 +180,43 @@ test('照顧：水會喝完、地上會掉瓜子、會便便；太髒或沒水�
   expect(waterNow(refill(s, t0 + 24 * 3600e3), t0 + 24 * 3600e3)).toBe(100);
   expect(fullNow(s, t0 + 25 * 3600e3)).toBeLessThan(35);
 });
+
+import { STASH_FULL, addKm, daysTogether, diaryLine, eatStash, farmState, finishGame, gamesLeft, harvest, note, plantSeeds, runTick, takeStash } from '../src/lib/hamster.js';
+test('囤糧：太飽還餵會藏起來、餓了自己吃、可以翻出來', () => {
+  const t0 = new Date('2026-12-16T10:00:00').getTime();
+  let s = { ...ensure(initHamster(t0)), full: 95, fullAt: t0, food: { corn: 2 } };
+  s = feed(s, 'corn', t0);
+  expect(s.stash).toEqual(['corn']); expect(s.stashed).toBe(true); expect(s.full).toBe(95);
+  expect(eatStash(s, t0).ate).toBeNull();
+  const hungry = { ...s, full: 30 };
+  const r = eatStash(hungry, t0);
+  expect(r.ate).toBe('corn'); expect(r.s.full).toBe(60); expect(r.s.stash).toEqual([]);
+  expect(takeStash(s).food.corn).toBe(2);
+  expect(STASH_FULL).toBeGreaterThan(50);
+});
+test('跑輪：只算醒著的時間、沒跑輪不算；里程累積', () => {
+  const at = (h) => new Date(`2026-12-16T${String(h).padStart(2, '0')}:00:00`).getTime();
+  let s = { ...ensure(initHamster(at(8))), run: { km: 0, day: null, today: 0, at: at(8) } };
+  expect(runTick(s, at(12)).run.km).toBe(0); // 沒跑輪
+  s = { ...s, placed: { ...s.placed, wheel: 1 } };
+  expect(runTick(s, at(12)).run.km).toBe(1);
+  s = { ...s, run: { ...s.run, at: at(22) } };
+  expect(runTick(s, new Date('2026-12-17T08:00:00').getTime()).run.km).toBeCloseTo(0.5); // 22–23、7–8 點
+  expect(addKm(s, 2.5, at(12)).run.today).toBe(2.5);
+});
+test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
+  let s = ensure(initHamster());
+  for (let i = 0; i < 3; i++) s = finishGame(s, 12, '2026-12-16');
+  expect(gamesLeft(s, '2026-12-16')).toBe(0);
+  expect(() => finishGame(s, 5, '2026-12-16')).toThrow();
+  const t0 = Date.now();
+  expect(() => plantSeeds(s, t0)).toThrow('盆栽');
+  s = { ...s, decos: { plant: { placed: true } }, seeds: 100 };
+  s = plantSeeds(s, t0);
+  expect(farmState(s, t0 + 3600e3)).toMatchObject({ growing: true, ready: false });
+  expect(() => harvest(s, t0 + 3600e3)).toThrow();
+  expect(harvest(s, t0 + 4 * 3600e3).seeds).toBe(90 + 30);
+  s = note(note(s, '2026-12-16', { pets: 2, ate: ['corn'] }), '2026-12-16', { pets: 1, ate: ['corn', 'apple'] });
+  expect(diaryLine(s.diary['2026-12-16'])).toBe('吃了玉米、蘋果，被摸 3 次');
+  expect(daysTogether({ ...s, born: '2026-12-01' }, '2026-12-16')).toBe(16);
+});

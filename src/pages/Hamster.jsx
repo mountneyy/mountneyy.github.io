@@ -7,6 +7,7 @@ import {
   claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
+  eatStash, takeStash, runTick, addKm, gamesLeft, finishGame, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, GAME_DAILY, FARM_COST, FARM_GAIN,
 } from '../lib/hamster.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -34,7 +35,7 @@ const DEFAULT_SPOT = { x: 50, y: 76, w: 26 };
 const spotOf = (s, k) => ({ ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) });
 
 /** 倉鼠在房間裡走來走去 */
-function useHamsterAI(state, mood) {
+function useHamsterAI(state, mood, onRun) {
   const sp = (k) => spotOf(state, k);
   const [h, setH] = useState({ x: 50, y: 78, sprite: 'hamster_idle', flip: false, dur: 0 });
   const pos = useRef({ x: 50, y: 78 });
@@ -87,7 +88,7 @@ function useHamsterAI(state, mood) {
           [5, () => act('hamster_stand', 3000)],
           [4, () => act('hamster_idle', 4000)],
           [2, () => act('hamster_stretch', 2200)],
-          [w ? 10 : 0, () => walkTo(w.x - 4, w.y + 4, () => { act('hamster_wheel', 8000, { onWheel: true }); setTimeout(() => act(rest, 3000, { onWheel: false, x: w.x - 4, y: w.y + 6 }), 8000); })],
+          [w ? 10 : 0, () => walkTo(w.x - 4, w.y + 4, () => { act('hamster_wheel', 8000, { onWheel: true }); onRun?.(0.03); setTimeout(() => act(rest, 3000, { onWheel: false, x: w.x - 4, y: w.y + 6 }), 8000); })],
           [tun ? 5 : 0, () => walkTo(tun.x + 4, tun.y - 1, () => {
             act('hamster_idle', 6200, { inTunnel: 'hamster_hide', hidden: true });
             setTimeout(() => set({ inTunnel: 'hamster_peek' }), 3800);
@@ -109,7 +110,7 @@ function useHamsterAI(state, mood) {
 
 export default function Hamster() {
   const { data, actions } = useLedger();
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
   const [now, setNow] = useState(Date.now());
   const [sheet, setSheet] = useState(null);
@@ -117,6 +118,7 @@ export default function Hamster() {
   const [bowlFood, setBowlFood] = useState(null);
   const [moving, setMoving] = useState(false);
   const [game, setGame] = useState(null); // 躲貓貓
+  const [game2, setGame2] = useState(false); // 接瓜子
   const [holding, setHolding] = useState(null); // 拿著食物
   const holdDrag = useRef(false);
   const roomRef = useRef(null);
@@ -140,6 +142,7 @@ export default function Hamster() {
   const badges = badgeList(s, days);
   const sign = signinState(s, today);
   const dots = {
+    games: gamesLeft(s, today) > 0 || farmState(s, now).ready,
     tasks: tasks.some((t) => t.done && !t.claimed) || extras.some((t) => t.done && !t.claimed),
     signin: !sign.done,
     badges: badges.some((b) => b.done && !b.claimed),
@@ -147,7 +150,7 @@ export default function Hamster() {
   const full = fullNow(s, now);
   const mood = moodOf(s, now);
   const night = mood === 'sleep';
-  const { h, walkTo, act, set, stop } = useHamsterAI(s, mood);
+  const { h, walkTo, act, set, stop } = useHamsterAI(s, mood, (km) => save(note(addKm(latest.current, km), dayOf(Date.now()), { km })));
   const meRef = useRef(null);
   const petT = useRef([]);
   const latestH = useRef(h);
@@ -158,7 +161,7 @@ export default function Hamster() {
   const onPet = () => {
     if (moving || game || holding) return;
     const n = latest.current.pet.day === today ? latest.current.pet.n : 0;
-    save(bump(pet(latest.current, today), 'pets', today));
+    save(note(bump(pet(latest.current, today), 'pets', today), today, { pets: 1 }));
     if (night) {
       const id = Math.random();
       setHearts((x) => [...x, { id, x: h.x + rand(-4, 4), y: h.y - 14 }]);
@@ -182,23 +185,49 @@ export default function Hamster() {
     ];
     if (n < PET_DAILY) toast('⭐ +1');
   };
+  // 太飽還餵：塞頰囊，叼去小屋旁邊藏起來
+  const afterFeed = (key, fromBowl) => {
+    const st = latest.current.stashed;
+    save(note(latest.current, today, st ? { stashed: 1 } : { ate: [key] }));
+    if (fromBowl) setBowlFood(key);
+    const go2 = () => {
+      if (st) {
+        act('hamster_stuff', 2000);
+        const hs = spotOf(latest.current, 'house');
+        setTimeout(() => { setBowlFood(null); walkTo(hs.x + 14, Math.min(AREA.y1, hs.y + 6), () => act('hamster_push', 2500), { carry: true }); }, 2000);
+        toast('太飽了，牠塞進頰囊拿去藏起來');
+        return;
+      }
+      act('hamster_eat', 3500);
+      setTimeout(() => { act('hamster_stuff', 1800); setBowlFood(null); setTimeout(() => act('hamster_cheeks', 2500), 1800); }, 3500);
+    };
+    if (!fromBowl) { go2(); return; }
+    const bw = spotOf(latest.current, 'bowl');
+    walkTo(bw.x + 10, bw.y - 1, () => { set({ flip: false }); go2(); });
+  };
   const eatHere = (key) => {
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setHolding(null);
-    act('hamster_eat', 3500);
-    setTimeout(() => { act('hamster_stuff', 1800); setTimeout(() => act('hamster_cheeks', 2500), 1800); }, 3500);
+    afterFeed(key, false);
   };
   const doFeed = (key) => {
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setSheet(null); setHolding(null);
-    setBowlFood(key);
-    const bw = spotOf(latest.current, 'bowl');
-    walkTo(bw.x + 10, bw.y - 1, () => {
-      set({ flip: false });
-      act('hamster_eat', 3500);
-      setTimeout(() => { act('hamster_stuff', 1800); setBowlFood(null); setTimeout(() => act('hamster_cheeks', 2500), 1800); }, 3500);
-    });
+    afterFeed(key, true);
   };
+
+  // 每分鐘：跑輪里程、餓了自己吃存糧
+  useEffect(() => {
+    // 里程累積到 0.05 公里以上才存，不要每分鐘都寫一次
+    const before = latest.current.run?.km ?? 0;
+    let n = latest.current; let dirty = false;
+    const r = runTick(n, now);
+    const delta = r.run.km - before;
+    if (delta >= 0.05) { n = note(r, today, { km: delta }); dirty = true; }
+    const e = eatStash(n, now);
+    if (e.ate) { n = note(e.s, today, { ate: [e.ate] }); dirty = true; toast(`牠餓了，自己去吃藏起來的${FOODS[e.ate].name}`); }
+    if (dirty) save(n);
+  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 擺放模式：拖家具
   const drag = useRef(null);
@@ -245,6 +274,7 @@ export default function Hamster() {
       const x = Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x));
       const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y));
       act('hamster_walk_1', 2500, { x, y, dur: 250, grabbed: false });
+      save(note(latest.current, today, { grabbed: 1 }));
       return;
     }
     if (holdDrag.current) {
@@ -285,7 +315,7 @@ export default function Hamster() {
     if (game?.phase !== 'seek') return;
     if (key === game.spot) {
       const r = foundHamster(latest.current, today);
-      save(r.s);
+      save(note(r.s, today, { found: 1 }));
       toast(r.reward ? '找到了！瓜子 +5、⭐ +1' : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
       reveal(key);
     } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot); }
@@ -344,7 +374,7 @@ export default function Hamster() {
         </div>
         {!moving && !game && !holding && (
           <div className="ham-side">
-            {[['signin', 'calendar', '簽到'], ['gacha', 'gift', '抽獎'], ['badges', 'star', '成就'], ['hide', 'search', '躲貓貓'], ['photo', 'eye', '拍照']].map(([k, ic, l]) => (
+            {[['signin', 'calendar', '簽到'], ['gacha', 'gift', '抽獎'], ['badges', 'star', '成就'], ['games', 'game', '遊戲'], ['diary', 'book', '日記'], ['photo', 'eye', '拍照']].map(([k, ic, l]) => (
               <button key={k} type="button" onClick={() => (k === 'hide' ? startHide() : k === 'photo' ? photo() : setSheet(k))}><Icon name={ic} /><span>{l}</span>{dots[k] && <em />}</button>
             ))}
           </div>
@@ -363,13 +393,26 @@ export default function Hamster() {
         ); })}
         {!moving && Array.from({ length: poopsNow(s, now) }, (_, i) => { const p = dropSpot('p', i, s.poopsAt); return (
           <button key={`p${i}`} type="button" className="ham-poop" aria-label="清便便" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 150 }}
-            onClick={() => tryDo((x) => cleanPoop(x), '清乾淨了 +1')}><i /><i /></button>
+            onClick={() => tryDo((x) => note(cleanPoop(x), today, { poops: 1 }), '清乾淨了 +1')}><i /><i /></button>
         ); })}
         {!moving && s.placed.bottle > 0 && (() => { const b = spotOf(s, 'bottle'); const low = needsOf(s, now)[1].value < 40; return (
           <button type="button" className={`ham-bottle${low ? ' low' : ''}`} aria-label="加水"
             style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.w * 0.5625 * 1.0}%` }}
             onClick={() => tryDo((x) => refill(x), '水加滿了')}>{low && <span>沒水了，點我加水</span>}</button>
         ); })()}
+        {!moving && s.stash.length > 0 && (() => { const hs = spotOf(s, 'house'); return (
+          <button type="button" className="ham-stash" style={{ left: `${hs.x + 14}%`, top: `${Math.min(AREA.y1, hs.y + 6)}%`, zIndex: 140 }}
+            onClick={async () => { if (await confirm(`牠藏了 ${s.stash.length} 個食物，要拿回來嗎？`, { ok: '拿回來' })) tryDo((x) => takeStash(x), '拿回來了'); }}>
+            {s.stash.slice(0, 3).map((k, i) => <img key={i} src={img(`food_${k}`)} alt="" style={{ marginLeft: i ? '-40%' : 0 }} />)}
+          </button>
+        ); })()}
+        {!moving && s.decos.plant?.placed && (() => { const pl = spotOf(s, 'plant'); const f = farmState(s, now); return (
+          <button type="button" className={`ham-farm${f.ready ? ' ready' : ''}`} style={{ left: `${pl.x}%`, top: `${pl.y - pl.w * 0.5625 - 1}%` }}
+            onClick={() => (f.ready ? tryDo((x) => harvest(x), `收成瓜子 +${FARM_GAIN}`) : f.growing ? toast(`還要 ${Math.ceil(f.left / 60e3)} 分鐘`) : tryDo((x) => plantSeeds(x), `種下 ${FARM_COST} 顆瓜子`))}>
+            {f.ready ? '收成！' : f.growing ? `🌱 ${Math.floor(f.left / 3600e3)}:${String(Math.ceil((f.left % 3600e3) / 60e3) % 60).padStart(2, '0')}` : `種瓜子 ${FARM_COST}`}
+          </button>
+        ); })()}
+        {game2 && <CatchGame onEnd={(n) => { setGame2(false); tryDo((x) => note(finishGame(x, n, today), today, { caught: n }), `接到 ${n} 顆，瓜子 +${Math.min(40, n)}`); }} />}
         {bowlFood && s.placed.bowl > 0 && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '11%', zIndex: 98 }} />}
         <button ref={meRef} type="button" className={`ham-me${h.grabbed ? ' grabbed' : ''}`} onPointerDown={startGrab} aria-label="摸摸倉鼠，或按住拖著走"
           style={{
@@ -447,6 +490,35 @@ export default function Hamster() {
       {sheet === 'signin' && <SignInSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} onClose={() => setSheet(null)} />}
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
+      {sheet === 'games' && (
+        <Sheet title="遊戲" onClose={() => setSheet(null)}>
+          <div className="list">
+            <button type="button" className="item" onClick={() => startHide()}>
+              <div className="main"><div className="title">躲貓貓</div><div className="sub">找出牠躲在哪，每天前 {HIDE_DAILY} 次有獎勵</div></div>
+            </button>
+            <button type="button" className="item" disabled={gamesLeft(s, today) < 1 || night} onClick={() => { setSheet(null); setGame2(true); }}>
+              <div className="main"><div className="title">接瓜子</div><div className="sub">{night ? '牠在睡覺' : `左右拖倉鼠接掉下來的瓜子，今天還能玩 ${gamesLeft(s, today)} / ${GAME_DAILY} 次`}</div></div>
+            </button>
+          </div>
+          <p className="small muted" style={{ margin: '8px 4px 0' }}>買了盆栽擺出來，可以點盆栽種瓜子：{FARM_COST} 顆種下去，4 小時後收 {FARM_GAIN} 顆。</p>
+        </Sheet>
+      )}
+      {sheet === 'diary' && (
+        <Sheet title={`${s.name}的日記`} onClose={() => setSheet(null)}>
+          <div className="ham-diary-top">
+            <div><b>{daysTogether(s, today)}</b><span>一起的天數</span></div>
+            <div><b>{(s.run.day === today ? s.run.today : 0).toFixed(1)}</b><span>今天跑（公里）</span></div>
+            <div><b>{s.run.km.toFixed(1)}</b><span>總共跑（公里）</span></div>
+          </div>
+          {!s.placed.wheel && <p className="small muted" style={{ margin: '0 4px 8px' }}>擺了跑輪，牠白天醒著的時候就會跑。</p>}
+          <div className="list">
+            {Object.keys(s.diary).sort().reverse().slice(0, 30).map((d) => (
+              <div key={d} className="item"><div className="main"><div className="title">{d.slice(5).replace('-', '/')}{d === today ? '（今天）' : ''}</div><div className="sub">{diaryLine(s.diary[d])}</div></div></div>
+            ))}
+            {!Object.keys(s.diary).length && <div className="item"><div className="main"><div className="sub">還沒有紀錄</div></div></div>}
+          </div>
+        </Sheet>
+      )}
       {sheet === 'badges' && (
         <Sheet title="成就" onClose={() => setSheet(null)}>
           <div className="list">
@@ -687,5 +759,60 @@ function NameSheet({ s, onSave, onClose }) {
     <Sheet title="幫牠取名字" onClose={onClose} onSave={() => onSave(name.trim().slice(0, 12) || s.name)}>
       <div className="form"><input className="input" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} /></div>
     </Sheet>
+  );
+}
+
+/** 接瓜子：25 秒，左右拖倉鼠接住掉下來的瓜子 */
+function CatchGame({ onEnd }) {
+  const ref = useRef(null);
+  const st = useRef({ hx: 50, seeds: [], caught: 0, t0: 0, last: 0, spawn: 0, flip: false });
+  const [, force] = useState(0);
+  const [phase, setPhase] = useState('ready');
+  const LEN = 25000;
+  useEffect(() => {
+    if (phase !== 'play') return undefined;
+    let raf;
+    const s = st.current;
+    s.t0 = performance.now(); s.last = s.t0; s.spawn = 0;
+    const loop = (t) => {
+      const dt = Math.min(50, t - s.last); s.last = t;
+      const el = t - s.t0;
+      s.spawn -= dt;
+      if (s.spawn <= 0 && el < LEN - 1200) {
+        s.seeds.push({ id: Math.random(), x: rand(8, 92), y: -5, v: rand(0.022, 0.034) + el / LEN * 0.02 });
+        s.spawn = rand(380, 650) - el / LEN * 180;
+      }
+      for (const sd of s.seeds) sd.y += sd.v * dt;
+      const keep = [];
+      for (const sd of s.seeds) {
+        if (sd.y > 80 && sd.y < 92 && Math.abs(sd.x - s.hx) < 10) s.caught += 1;
+        else if (sd.y < 105) keep.push(sd);
+      }
+      s.seeds = keep;
+      force((n) => n + 1);
+      if (el >= LEN) { setPhase('done'); return; }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
+  const move = (e) => {
+    if (phase !== 'play' || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    const x = Math.max(8, Math.min(92, ((e.clientX - r.left) / r.width) * 100));
+    st.current.flip = x > st.current.hx;
+    st.current.hx = x;
+  };
+  const s = st.current;
+  const left = phase === 'play' ? Math.max(0, Math.ceil((LEN - (performance.now() - s.t0)) / 1000)) : 25;
+  return (
+    <div ref={ref} className="ham-game" onPointerMove={move} onPointerDown={move}>
+      <div className="ham-game-hud"><span>🌻 {s.caught}</span><span>⏱ {left}</span></div>
+      {s.seeds.map((sd) => <img key={sd.id} className="ham-fall" src={img('food_seed')} alt="" style={{ left: `${sd.x}%`, top: `${sd.y}%` }} />)}
+      <img className="ham-catcher" src={img(phase === 'play' ? (Math.floor(performance.now() / 300) % 2 ? 'hamster_walk_2' : 'hamster_walk_1') : 'hamster_walk_1')} alt=""
+        style={{ left: `${s.hx}%`, transform: `translate(-50%, -100%)${s.flip ? ' scaleX(-1)' : ''}` }} />
+      {phase === 'ready' && <div className="ham-game-msg"><p>左右拖倉鼠，接住掉下來的瓜子</p><button className="btn primary" onClick={() => setPhase('play')}>開始</button></div>}
+      {phase === 'done' && <div className="ham-game-msg"><p>接到 {s.caught} 顆！</p><button className="btn primary" onClick={() => onEnd(s.caught)}>收下</button></div>}
+    </div>
   );
 }
