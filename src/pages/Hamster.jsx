@@ -364,7 +364,7 @@ export default function Hamster() {
     let raf;
     const loop = () => {
       const sw = swing.current;
-      sw.v += -sw.a * 0.12; sw.v *= 0.86; sw.a = Math.max(-38, Math.min(38, sw.a + sw.v));
+      sw.v += -sw.a * 0.05; sw.v *= 0.72; sw.a = Math.max(-22, Math.min(22, sw.a + sw.v)); // 重一點、阻尼大：甩一下就慢慢垂回來，不彈
       setTilt(sw.a);
       raf = requestAnimationFrame(loop);
     };
@@ -389,7 +389,7 @@ export default function Hamster() {
       if (!g.moved) { g.moved = true; stop(); petT.current.forEach(clearTimeout); wake(); }
       // 拖著走：往右拉身體被甩向左、往左拉甩向右，停下來會晃幾下再靜止
       const sw = swing.current;
-      if (sw.lastX != null) sw.v += (e.clientX - sw.lastX) * 0.45;
+      if (sw.lastX != null) sw.v += (e.clientX - sw.lastX) * 0.18;
       sw.lastX = e.clientX;
       act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(25, Math.min(98, p.y + 12)), dur: 0, grabbed: true, anim: null, flip: false });
       return;
@@ -592,7 +592,7 @@ export default function Hamster() {
             left: `${h.onWheel ? wheel.x - 1 : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * 0.5625 * 0.2 : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
             zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden ? 'hidden' : 'visible',
           }}>
-          <img src={img(h.grabbed ? (tilt > 9 ? 'hamster_held_1' : tilt < -9 ? 'hamster_held_3' : 'hamster_held_2') : h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false"
+          <img src={img(h.grabbed ? (tilt > 7 ? 'hamster_held_1' : tilt < -7 ? 'hamster_held_3' : 'hamster_held_2') : h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false"
             style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '68% 50%' }} />
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>z</span>)}
