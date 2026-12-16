@@ -207,6 +207,7 @@ export default function Hamster() {
   const { h, walkTo, act, set, stop } = useHamsterAI(s, mood, (km) => save(note(addKm(latest.current, km), dayOf(Date.now()), { km })));
   const meRef = useRef(null);
   const petT = useRef([]);
+  const petHist = useRef([]);
   const latestH = useRef(h);
   latestH.current = h;
   // 多格動畫（被摸、被抓）：h.anim 是圖片清單
@@ -218,7 +219,7 @@ export default function Hamster() {
 
   const tryDo = (fn, ok) => { try { save(fn(latest.current)); if (ok) toast(ok); return true; } catch (e) { toast(e.message); return false; } };
 
-  const onPet = () => {
+  const onPet = (ev) => {
     if (moving || game || holding) return;
     const n = latest.current.pet.day === today ? latest.current.pet.n : 0;
     save(note(bump(pet(latest.current, today), 'pets', today), today, { pets: 1 }));
@@ -233,15 +234,37 @@ export default function Hamster() {
       x = ((m.left + m.width / 2 - r.left) / r.width) * 100; y = ((m.bottom - r.top) / r.height) * 100;
     }
     const away = x > 50 ? -10 : 10;
-    // 被摸頭：三格（耳朵一格一格往後壓）
     const wasAsleep = asleep;
+    // 摸哪裡、摸多快，反應不一樣
+    const now = Date.now();
+    petHist.current = [...petHist.current.filter((t) => now - t < 8000), now];
+    const hist = petHist.current;
+    const fast = hist.filter((t) => now - t < 2500).length >= 4; // 連點太快
+    const stroke = hist.length >= 3 && now - hist[hist.length - 3] > 1500; // 慢慢連摸三下以上
+    let rx = 0.5; let ry = 0.3;
+    if (ev && meRef.current) { const m = meRef.current.getBoundingClientRect(); rx = (ev.clientX - m.left) / m.width; ry = (ev.clientY - m.top) / m.height; }
+    const dx = Math.abs(rx - 0.5);
+    const playSeq = (frames, step, tail) => {
+      const total = step * frames.length;
+      act(frames[0], 8000, { x, y, dur: 0, anim: frames, animMs: step, loops: 1, flip: false });
+      petT.current = [
+        setTimeout(() => act(frames[frames.length - 1], 4000, { anim: null }), total),
+        setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), total + tail),
+        setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), total + tail + 1800),
+      ];
+    };
+    if (fast) { playSeq(['hamster_t_back', 'hamster_t_back', 'hamster_t_look'], 900, 800); return; }
+    if (stroke && ry < 0.55) { petHist.current = []; playSeq(['hamster_t_low', 'hamster_t_flat', 'hamster_t_melt'], 900, 2600); return; }
+    if (ry < 0.45 && dx > 0.18) { playSeq(['hamster_t_ear', 'hamster_t_scratch', 'hamster_t_scratch'], 700, 600); return; }
+    if (ry >= 0.45 && dx > 0.2) { playSeq(['hamster_t_cheek', 'hamster_t_cheek'], 900, 700); return; }
+    if (ry >= 0.45) { playSeq(Math.random() < 0.7 ? ['hamster_t_nose', 'hamster_t_nose'] : ['hamster_t_cover', 'hamster_t_cover'], 800, 600); return; }
+    // 摸頭：三格（耳朵一格一格往後壓）
     act('hamster_pet_1', 6000, { x, y, dur: 0, anim: ['hamster_pet_1', 'hamster_pet_2', 'hamster_pet_3'], animMs: 260, loops: 1, flip: false });
     petT.current = [
       setTimeout(() => act('hamster_pet_3', 3500, { anim: null }), 900),
       setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), 1800),
       setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), 3600),
     ];
-
   };
   // 太飽還餵：塞頰囊，叼去小屋旁邊藏起來
   const afterFeed = (key, fromBowl) => {
@@ -414,7 +437,7 @@ export default function Hamster() {
   const onUp = (e) => {
     if (grab.current) {
       const g = grab.current; grab.current = null;
-      if (!g.moved) { onPet(); return; }
+      if (!g.moved) { onPet(e); return; }
       save(note(latest.current, today, { grabbed: 1 }));
       // 放到東西上：做那個東西的事（沙浴盆就滾沙、跑輪就跑、床就睡…）
       if (dropOn(latestH.current.x, latestH.current.y - 4)) return;
