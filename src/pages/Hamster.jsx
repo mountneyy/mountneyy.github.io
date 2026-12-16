@@ -752,6 +752,7 @@ function TaskRow({ t, onClaim }) {
     <div className="item">
       <div className="main"><div className="title">{t.title}</div><div className="sub">{t.sub || ' '}</div></div>
       {t.reward > 0 && <span className="ham-price"><img src={img('icon_coin')} alt="" />{t.reward}</span>}
+      {t.stars > 0 && <span className="ham-price" style={{ marginLeft: 6 }}><img src={img('icon_star')} alt="" />{t.stars}</span>}
       <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed || t.reward <= 0} onClick={onClaim}>
         {t.claimed ? '已領' : t.done ? '領取' : '未完成'}
       </button>
