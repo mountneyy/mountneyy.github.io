@@ -19,10 +19,10 @@ test('每日任務：記了才能領、領一次；連續越久給越多', () =>
   expect(() => claim(s, 'daily', days, '2026-12-16')).toThrow();
   days.add('2026-12-16');
   const t = tasksOf(s, days, '2026-12-16');
-  expect(t[0].reward).toBe(26); // 20 + (3-1)*3
-  expect(tasksOf(s, days, '2026-12-16', 4).find((x) => x.id === 'entries').reward).toBe(20);
+  expect(t[0].reward).toBe(36); // 30 + (3-1)*3
+  expect(tasksOf(s, days, '2026-12-16', 4).some((x) => x.id === 'entries')).toBe(false);
   const s2 = claim(s, 'daily', days, '2026-12-16');
-  expect(s2.seeds).toBe(s.seeds + 26);
+  expect(s2.seeds).toBe(s.seeds + 36);
   expect(s2.stars).toBe(s.stars + 1);
   expect(() => claim(s2, 'daily', days, '2026-12-16')).toThrow();
   const s3 = claim(s2, 'streak:3', days, '2026-12-16');
@@ -98,6 +98,8 @@ test('每日小任務：每天固定抽 2 個、兩個都領完送補簽卡', ()
     { created_at: iso, source: 'recurring' },
   ], today);
   expect(txns.length).toBe(5);
+  const all = extraTasks(ensure(initHamster()), txns, today, 0);
+  expect(all.every((t) => t.key !== 'note')).toBe(true);
   let s = ensure(initHamster());
   for (let i = 0; i < 3; i++) s = bump(s, 'pets', today);
   s = bump(s, 'feeds', today);
@@ -270,15 +272,16 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(FESTIVALS.length).toBe(4); expect(Object.keys(SCENES).length).toBe(5);
 });
 
-test('記帳獎勵：每一筆都有（一天最多 10 筆）、週／月目標', () => {
+test('記帳獎勵：週／月目標；待確認清空的小任務', () => {
   let s = ensure(initHamster());
   const days = new Set(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']);
-  s = claim(s, 'entries', days, '2026-12-18', 4);
-  const seeds1 = s.seeds;
-  expect(() => claim(s, 'entries', days, '2026-12-18', 4)).toThrow();
-  s = claim(s, 'entries', days, '2026-12-18', 15); // 再記到 15 筆，只多算到第 10 筆
-  expect(s.seeds).toBe(seeds1 + 6 * 5);
+  const stars0 = s.stars;
   s = claim(s, 'week', days, '2026-12-18');
+  expect(s.stars).toBe(stars0 + 3);
   expect(() => claim(s, 'week', days, '2026-12-20')).toThrow(); // 同一週
   expect(() => claim(s, 'month', days, '2026-12-18')).toThrow();
+  const iso = new Date('2026-12-18T10:00:00').toISOString();
+  const tx = [{ created_at: iso, source: 'manual' }];
+  const clear = (n) => extraTasks(s, tx, '2026-12-18', n).find((t) => t.key === 'clear');
+  if (clear(0)) { expect(clear(0).done).toBe(true); expect(clear(2).done).toBe(false); }
 });

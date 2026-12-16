@@ -177,7 +177,7 @@ export default function Hamster() {
   const txnsToday = useMemo(() => todayTxns(data.transactions, today), [data.transactions, today]);
   const tasks = tasksOf(s, days, today, txnsToday.length);
   const recordedToday = days.has(today);
-  const extras = extraTasks(s, txnsToday, today);
+  const extras = extraTasks(s, txnsToday, today, data.pending.length);
   const badges = badgeList(s, days);
   const sign = signinState(s, today);
   const dots = {
@@ -659,16 +659,16 @@ export default function Hamster() {
           )}
           <div className="small muted" style={{ margin: '0 4px 6px' }}>今天</div>
           <div className="list">
-            {[...tasks.filter((t) => t.id === 'daily' || t.id === 'entries'), ...extras].map((t) => (
+            {[...tasks.filter((t) => t.id === 'daily'), ...extras].map((t) => (
               <TaskRow key={t.id} t={t} onClaim={() => (t.key
-                ? tryDo((x) => claimExtra(x, t.key, txnsToday, today), `瓜子 +${t.reward}`)
+                ? tryDo((x) => claimExtra(x, t.key, txnsToday, today, data.pending.length), `瓜子 +${t.reward}`)
                 : tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`))} />
             ))}
           </div>
           <div style={{ height: 12 }} />
           <div className="small muted" style={{ margin: '0 4px 6px' }}>長期</div>
           <div className="list">
-            {tasks.filter((t) => t.id !== 'daily' && t.id !== 'entries' && !t.claimed).slice(0, 5).map((t) => (
+            {tasks.filter((t) => t.id !== 'daily' && !t.claimed).slice(0, 5).map((t) => (
               <TaskRow key={t.id} t={t} onClaim={() => tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`)} />
             ))}
           </div>

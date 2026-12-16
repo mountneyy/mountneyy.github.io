@@ -65,7 +65,7 @@ export const FOODS = {
 /** 一次性的里程碑任務 */
 export const STREAK_GOALS = [[3, 40], [7, 100], [14, 200], [30, 500]];
 export const TOTAL_GOALS = [[10, 80], [30, 200], [100, 600], [365, 2000]];
-export const DAILY_RECORD = 20;   // 今天有記帳
+export const DAILY_RECORD = 30;   // 今天有記帳
 export const DAILY_STREAK_BONUS = 3; // 連續每多一天 +3，最多 +30
 
 const AUTO_SOURCES = new Set(['recurring', 'dividend', 'stock', 'cw_import', 'moneyplus_import']);
@@ -124,7 +124,6 @@ export function tasksOf(s, days, today, entriesToday = 0) {
   const monthDays = [...days].filter((d) => d.startsWith(ms)).length;
   const list = [
     { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, stars: 1, done: days.has(today), claimed: s.claimed.day === today },
-    { id: 'entries', title: `每記一筆 +${PER_ENTRY}`, sub: `${counted}/${ENTRY_CAP}`, reward: Math.max(0, counted - paid) * PER_ENTRY, done: counted > paid, claimed: paid >= ENTRY_CAP },
     { id: 'week', title: `這週記帳 ${WEEK_DAYS} 天`, sub: `${Math.min(weekDays, WEEK_DAYS)}/${WEEK_DAYS}`, reward: WEEK_REWARD, stars: 3, done: weekDays >= WEEK_DAYS, claimed: s.claimed.week === ws },
     { id: 'month', title: `這個月記帳 ${MONTH_DAYS} 天`, sub: `${Math.min(monthDays, MONTH_DAYS)}/${MONTH_DAYS}`, reward: MONTH_REWARD, stars: 10, done: monthDays >= MONTH_DAYS, claimed: s.claimed.month === ms },
   ];
@@ -275,11 +274,10 @@ export function signIn(s0, today, { patch = false } = {}) {
 // ---------- 每日小任務：每天抽 2 個 ----------
 export const EXTRA_TASKS = {
   three: { title: '今天記 3 筆帳', reward: 25 },
-  note: { title: '今天記的帳有一筆寫備註', reward: 15 },
   cats: { title: '今天記到 2 種分類', reward: 20 },
   confirm: { title: '確認一筆待確認', reward: 20 },
   morning: { title: '中午前記一筆', reward: 20 },
-  five: { title: '今天記 5 筆帳', reward: 30 },
+  clear: { title: '待確認全部處理完', reward: 25 },
 };
 const hash = (str) => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
 export function extraOfDay(today) {
@@ -293,23 +291,22 @@ export function extraOfDay(today) {
 export function todayTxns(transactions, today) {
   return transactions.filter((t) => t.created_at && dayOf(t.created_at) === today && !['recurring', 'dividend', 'stock', 'cw_import', 'moneyplus_import'].includes(t.source));
 }
-export function extraTasks(s0, txns, today) {
+/** pendingLeft：還沒處理的待確認筆數 */
+export function extraTasks(s0, txns, today, pendingLeft = 0) {
   const s = ensure(s0);
-  const log = s.log.day === today ? s.log : { feeds: 0, pets: 0 };
   const done = {
     three: txns.length >= 3,
-    note: txns.some((t) => (t.note ?? '').trim()),
     cats: new Set(txns.map((t) => t.category_id).filter(Boolean)).size >= 2,
     confirm: txns.some((t) => t.pending_item_id),
     morning: txns.some((t) => new Date(t.created_at).getHours() < 12),
-    five: txns.length >= 5,
+    clear: pendingLeft === 0 && txns.length > 0,
   };
   const claimed = s.extra.day === today ? s.extra.ids : [];
   return extraOfDay(today).map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
 }
-export function claimExtra(s0, key, txns, today) {
+export function claimExtra(s0, key, txns, today, pendingLeft = 0) {
   const s = ensure(s0);
-  const t = extraTasks(s, txns, today).find((x) => x.key === key);
+  const t = extraTasks(s, txns, today, pendingLeft).find((x) => x.key === key);
   if (!t || !t.done || t.claimed) throw new Error('還不能領');
   const ids = s.extra.day === today ? [...s.extra.ids, key] : [key];
   // 兩個都領完送一張補簽卡（最多存 3 張）
