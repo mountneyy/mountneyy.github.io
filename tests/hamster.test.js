@@ -285,3 +285,17 @@ test('記帳獎勵：週／月目標；待確認清空的小任務', () => {
   const clear = (n) => extraTasks(s, tx, '2026-12-18', n).find((t) => t.key === 'clear');
   if (clear(0)) { expect(clear(0).done).toBe(true); expect(clear(2).done).toBe(false); }
 });
+
+import { autoCollect } from '../src/lib/hamster.js';
+test('記帳獎勵自動入帳：忘記領的前幾天也會補，領過不會重複', () => {
+  const iso = (d, h = 10) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`).toISOString();
+  const txs = ['2026-12-14', '2026-12-15', '2026-12-16'].flatMap((d) => [1, 2, 3].map(() => ({ created_at: iso(d), source: 'manual', category_id: 'a' })));
+  const days = recordDays(txs);
+  let s = ensure(initHamster());
+  const r = autoCollect(s, days, txs, '2026-12-16', 0);
+  // 三天的「今天記帳」：30、33、36，每天 1 顆星；連續 3 天里程碑 40 + 2 星
+  expect(r.seeds).toBeGreaterThanOrEqual(30 + 33 + 36 + 40);
+  expect(r.stars).toBeGreaterThanOrEqual(3 + 2);
+  const again = autoCollect(r.s, days, txs, '2026-12-16', 0);
+  expect(again.seeds).toBe(0); expect(again.stars).toBe(0);
+});

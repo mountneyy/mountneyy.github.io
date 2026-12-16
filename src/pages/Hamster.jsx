@@ -4,7 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
   drawPool, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
-  claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
+  autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, gamesLeft, finishGame, GAMES, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, GAME_DAILY, FARM_COST, FARM_GAIN,
@@ -177,6 +177,11 @@ export default function Hamster() {
   const txnsToday = useMemo(() => todayTxns(data.transactions, today), [data.transactions, today]);
   const tasks = tasksOf(s, days, today, txnsToday.length);
   const recordedToday = days.has(today);
+  // 記帳的獎勵自動入帳（不用按領取，忘記也不會不見）
+  useEffect(() => {
+    const r = dailyAuto(latest.current, days, data.transactions, today, data.pending.length);
+    if (r.msg) { save(r.s); toast(r.msg); }
+  }, [days, data.transactions.length, data.pending.length, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const extras = extraTasks(s, txnsToday, today, data.pending.length);
   const badges = badgeList(s, days);
   const sign = signinState(s, today);
@@ -184,8 +189,8 @@ export default function Hamster() {
     games: anyGameLeft(s, today) || farmState(s, now).ready,
     limited: false,
     quests: questList(s).some((q) => q.done && !q.claimed),
-    tasks: tasks.some((t) => t.done && !t.claimed) || extras.some((t) => t.done && !t.claimed) || questList(s).some((q) => q.done && !q.claimed),
-    signin: !sign.done,
+    tasks: questList(s).some((q) => q.done && !q.claimed),
+    signin: false,
     badges: badges.some((b) => b.done && !b.claimed),
   };
   const full = fullNow(s, now);
@@ -660,16 +665,14 @@ export default function Hamster() {
           <div className="small muted" style={{ margin: '0 4px 6px' }}>今天</div>
           <div className="list">
             {[...tasks.filter((t) => t.id === 'daily'), ...extras].map((t) => (
-              <TaskRow key={t.id} t={t} onClaim={() => (t.key
-                ? tryDo((x) => claimExtra(x, t.key, txnsToday, today, data.pending.length), `瓜子 +${t.reward}`)
-                : tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`))} />
+              <TaskRow key={t.id} t={t} auto />
             ))}
           </div>
           <div style={{ height: 12 }} />
           <div className="small muted" style={{ margin: '0 4px 6px' }}>長期</div>
           <div className="list">
             {tasks.filter((t) => t.id !== 'daily' && !t.claimed).slice(0, 5).map((t) => (
-              <TaskRow key={t.id} t={t} onClaim={() => tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`)} />
+              <TaskRow key={t.id} t={t} auto />
             ))}
           </div>
         </Sheet>
@@ -747,15 +750,17 @@ export default function Hamster() {
 const rewardText = (r) => [r.seeds && `瓜子 ${r.seeds}`, r.stars && `⭐ ${r.stars}`, r.tickets && `抽獎券 ${r.tickets}`,
   r.food && `${FOODS[r.food[0]].name} ×${r.food[1]}`].filter(Boolean).join('、');
 
-function TaskRow({ t, onClaim }) {
+function TaskRow({ t, onClaim, auto }) {
   return (
     <div className="item">
       <div className="main"><div className="title">{t.title}</div><div className="sub">{t.sub || ' '}</div></div>
       {t.reward > 0 && <span className="ham-price"><img src={img('icon_coin')} alt="" />{t.reward}</span>}
       {t.stars > 0 && <span className="ham-price" style={{ marginLeft: 6 }}><img src={img('icon_star')} alt="" />{t.stars}</span>}
-      <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed || t.reward <= 0} onClick={onClaim}>
-        {t.claimed ? '已領' : t.done ? '領取' : '未完成'}
-      </button>
+      {auto ? <span className={`ham-state${t.claimed ? ' ok' : ''}`}>{t.claimed ? '✓' : '—'}</span> : (
+        <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed || t.reward <= 0} onClick={onClaim}>
+          {t.claimed ? '已領' : t.done ? '領取' : '未完成'}
+        </button>
+      )}
     </div>
   );
 }
@@ -778,12 +783,6 @@ function SignInSheet({ s, today, tryDo, onClose }) {
           );
         })}
       </div>
-      {st.done ? <button className="btn block" disabled style={{ marginTop: 12 }}>已簽到</button> : (
-        <div className="form" style={{ marginTop: 12 }}>
-          {st.canPatch && <button className="btn block" onClick={() => tryDo((x) => signIn(x, today, { patch: true }), '補簽成功')}>補簽（{s.signin.cards}）</button>}
-          <button className="btn primary block" onClick={() => tryDo((x) => signIn(x, today), `簽到成功：${rewardText(SIGNIN_REWARDS[st.day - 1])}`)}>簽到</button>
-        </div>
-      )}
       <div className="ham-hud-in" style={{ justifyContent: 'center', marginTop: 10 }}>📅 {s.signin.total}　🎫 {s.signin.cards}</div>
     </Sheet>
   );
@@ -885,7 +884,7 @@ export function HomeHamster() {
   const sad = moodOf(s, now) === 'sad';
   const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key;
   // 首頁只放一隻倉鼠：平常在睡；餓了、沒水冒泡泡；有東西可以領亮紅點
-  const todo = !signinState(s, today).done || dropsNow(s, now) > 0 || sad;
+  const todo = dropsNow(s, now) > 0 || sad;
   return (
     <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
       <img src={img(sad ? 'hamster_sad' : 'hamster_sleep')} alt="" />
@@ -1217,4 +1216,45 @@ function Intro({ s, onDone }) {
       </div>
     </div>
   );
+}
+
+
+/**
+ * 不用進倉鼠頁也會發生的事：打開 app 自動簽到、記帳獎勵自動入帳。
+ * 在倉鼠頁時不做（那頁自己會做，避免兩邊同時寫存檔互相蓋掉）。
+ */
+export function HamsterAuto({ route }) {
+  const { data, actions } = useLedger();
+  const { toast } = useUI();
+  const raw = data.settings.hamster;
+  const today = dayOf(Date.now());
+  const days = useMemo(() => recordDays(data.transactions), [data.transactions]);
+  const ref = useRef(null);
+  ref.current = { data, days, today };
+  useEffect(() => {
+    if (!raw || route === 'hamster') return undefined;
+    // 等一下再做：剛離開倉鼠頁時，那頁的存檔可能還在路上，用最新的資料算才不會蓋掉
+    const t = setTimeout(() => {
+      const { data: d, days: ds, today: td } = ref.current;
+      if (!d.settings.hamster) return;
+      const r = dailyAuto(ensure(d.settings.hamster), ds, d.transactions, td, d.pending.length);
+      if (r.msg) actions.updateSettings({ hamster: r.s }).then(() => toast(r.msg)).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [!!raw, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+/** 自動簽到（斷一天有補簽卡就自動補）＋記帳獎勵入帳；回傳 { s, msg } */
+function dailyAuto(s0, days, transactions, today, pendingLeft) {
+  let s = s0; const parts = [];
+  const st = signinState(s, today);
+  if (!st.done) {
+    const before = s.seeds;
+    s = signIn(s, today, { patch: st.canPatch });
+    parts.push(`簽到 +${s.seeds - before}`);
+  }
+  const r = autoCollect(s, days, transactions, today, pendingLeft);
+  if (r.seeds > 0 || r.stars > 0) { s = r.s; parts.push(`記帳 +${r.seeds}${r.stars ? ` ⭐+${r.stars}` : ''}`); }
+  return { s, msg: parts.length ? `🐹 ${parts.join('　')}` : '' };
 }

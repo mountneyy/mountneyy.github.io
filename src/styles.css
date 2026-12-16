@@ -912,3 +912,5 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-pet-bubble img { width: 70%; }
 .ham-pet-z { position: absolute; top: -6px; left: 6px; font-weight: 800; color: #6b4a3a; font-size: 14px; animation: ham-float 2.4s ease-in-out infinite; }
 .pink-app .ham-pet { right: auto; left: max(14px, calc((100vw - 560px) / 2 + 14px)); bottom: calc(env(safe-area-inset-bottom) + 72px); }
+.ham-state { margin-left: 10px; width: 28px; text-align: center; font-weight: 800; color: var(--muted); }
+.ham-state.ok { color: var(--income); }

@@ -20,7 +20,7 @@ import CardCapture from './pages/CardCapture.jsx';
 import Friends from './pages/Friends.jsx';
 import Groups, { GroupDetail, SplitRoute } from './pages/Groups.jsx';
 import { GuestSplit } from './pages/SplitBook.jsx';
-import Hamster from './pages/Hamster.jsx';
+import Hamster, { HamsterAuto } from './pages/Hamster.jsx';
 import Worth from './pages/Worth.jsx';
 import Goals from './pages/Goals.jsx';
 import Year from './pages/Year.jsx';
@@ -170,6 +170,7 @@ function Shell({ openEntry }) {
         {page}
         <RouteTip route={route.name || 'home'} />
         <Onboarding />
+        <HamsterAuto route={route.name} />
         {onHome && (
           <button type="button" className="pink-fab" aria-label="記一筆" onClick={() => openEntry({})}><Cute name="pencil" /></button>
         )}
@@ -189,6 +190,7 @@ function Shell({ openEntry }) {
       {page}
       <RouteTip route={route.name || 'home'} />
       <Onboarding />
+      <HamsterAuto route={route.name} />
       <div className="tabbar">
         <nav aria-label="主選單">
           {TABS.map((t) => (t.name === 'add' ? (

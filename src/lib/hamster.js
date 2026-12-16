@@ -123,7 +123,7 @@ export function tasksOf(s, days, today, entriesToday = 0) {
   const weekDays = [...days].filter((d) => d >= ws && d <= today).length;
   const monthDays = [...days].filter((d) => d.startsWith(ms)).length;
   const list = [
-    { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, stars: 1, done: days.has(today), claimed: s.claimed.day === today },
+    { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, stars: 1, done: days.has(today), claimed: s.claimed.day === today || (s.claimed.days ?? []).includes(today) },
     { id: 'week', title: `這週記帳 ${WEEK_DAYS} 天`, sub: `${Math.min(weekDays, WEEK_DAYS)}/${WEEK_DAYS}`, reward: WEEK_REWARD, stars: 3, done: weekDays >= WEEK_DAYS, claimed: s.claimed.week === ws },
     { id: 'month', title: `這個月記帳 ${MONTH_DAYS} 天`, sub: `${Math.min(monthDays, MONTH_DAYS)}/${MONTH_DAYS}`, reward: MONTH_REWARD, stars: 10, done: monthDays >= MONTH_DAYS, claimed: s.claimed.month === ms },
   ];
@@ -137,7 +137,7 @@ export function claim(s, id, days, today, entriesToday = 0) {
   const t = tasksOf(s, days, today, entriesToday).find((x) => x.id === id);
   if (!t || !t.done || t.claimed || t.reward <= 0) throw new Error('還不能領');
   const claimed = { ...s.claimed, streak: [...s.claimed.streak], total: [...s.claimed.total] };
-  if (id === 'daily') claimed.day = today;
+  if (id === 'daily') { claimed.day = today; claimed.days = [...(s.claimed.days ?? []), today].slice(-14); }
   else if (id === 'entries') claimed.entries = { day: today, n: Math.min(ENTRY_CAP, entriesToday) };
   else if (id === 'week') claimed.week = weekStart(today);
   else if (id === 'month') claimed.month = today.slice(0, 7);
@@ -301,17 +301,19 @@ export function extraTasks(s0, txns, today, pendingLeft = 0) {
     morning: txns.some((t) => new Date(t.created_at).getHours() < 12),
     clear: pendingLeft === 0 && txns.length > 0,
   };
-  const claimed = s.extra.day === today ? s.extra.ids : [];
+  const claimed = s.extraDays?.[today] ?? (s.extra.day === today ? s.extra.ids : []);
   return extraOfDay(today).map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
 }
 export function claimExtra(s0, key, txns, today, pendingLeft = 0) {
   const s = ensure(s0);
   const t = extraTasks(s, txns, today, pendingLeft).find((x) => x.key === key);
   if (!t || !t.done || t.claimed) throw new Error('還不能領');
-  const ids = s.extra.day === today ? [...s.extra.ids, key] : [key];
-  // 兩個都領完送一張補簽卡（最多存 3 張）
+  const prev = s.extraDays?.[today] ?? (s.extra.day === today ? s.extra.ids : []);
+  const ids = [...prev, key];
+  // 兩個都完成送一張補簽卡（最多存 3 張）
   const both = ids.length >= 2;
-  return { ...s, seeds: s.seeds + t.reward, extra: { day: today, ids }, signin: { ...s.signin, cards: Math.min(3, s.signin.cards + (both ? 1 : 0)) } };
+  const keep = Object.fromEntries(Object.entries({ ...(s.extraDays ?? {}), [today]: ids }).sort().slice(-10));
+  return { ...s, seeds: s.seeds + t.reward, extra: { day: today, ids }, extraDays: keep, signin: { ...s.signin, cards: Math.min(3, s.signin.cards + (both ? 1 : 0)) } };
 }
 /** 記一次今天做了什麼（餵食、摸摸） */
 export function bump(s0, key, today) {
@@ -641,4 +643,28 @@ export function diaryLine(d) {
   if (d.caught) parts.push(`接了 ${d.caught} 顆瓜子`);
   if (d.poops) parts.push(`清了 ${d.poops} 坨便便`);
   return parts.join('，') || '安靜的一天';
+}
+
+
+// ---------- 記帳的獎勵自動入帳：忘記領也不會不見（今天和前 7 天） ----------
+/** 回傳 { s, seeds, stars }；transactions 是全部交易，pendingLeft 是現在還沒處理的待確認 */
+export function autoCollect(s0, days, transactions, today, pendingLeft = 0) {
+  let s = ensure(s0);
+  const seeds0 = s.seeds; const stars0 = s.stars;
+  for (let i = 7; i >= 0; i -= 1) {
+    const d = addDays(today, -i);
+    if (!days.has(d)) continue;
+    // 那天的「今天記帳」：連續天數算到那天為止
+    const t = tasksOf(s, days, d).find((x) => x.id === 'daily');
+    if (t.done && !t.claimed) s = claim(s, 'daily', days, d);
+    // 那天的兩個小任務（「待確認全部處理完」只能看今天）
+    const tx = todayTxns(transactions, d);
+    for (const e of extraTasks(s, tx, d, d === today ? pendingLeft : 1)) {
+      if (e.done && !e.claimed) s = claimExtra(s, e.key, tx, d, d === today ? pendingLeft : 1);
+    }
+  }
+  for (const t of tasksOf(s, days, today)) {
+    if (t.id !== 'daily' && t.done && !t.claimed && t.reward > 0) s = claim(s, t.id, days, today);
+  }
+  return { s, seeds: s.seeds - seeds0, stars: s.stars - stars0 };
 }
