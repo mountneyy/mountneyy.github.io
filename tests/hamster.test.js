@@ -269,7 +269,7 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(place(r.s, 'wheel', 'r').placed.wheel).toBe('r');
   expect(() => place(s, 'wheel', 'r')).toThrow();
   expect(jarImg(10)).toBe('jar_1'); expect(jarImg(600)).toBe('jar_3');
-  expect(FESTIVALS.length).toBe(4); expect(Object.keys(SCENES).length).toBe(5);
+  expect(FESTIVALS.length).toBe(4); expect(Object.keys(SCENES).length).toBe(9);
 });
 
 test('記帳獎勵：週／月目標；待確認清空的小任務', () => {
@@ -298,4 +298,21 @@ test('記帳獎勵自動入帳：忘記領的前幾天也會補，領過不會�
   expect(r.stars).toBeGreaterThanOrEqual(3 + 2);
   const again = autoCollect(r.s, days, txs, '2026-12-16', 0);
   expect(again.seeds).toBe(0); expect(again.stars).toBe(0);
+});
+
+import { buyThemed, placeTheme, setSkin, THEMES } from '../src/lib/hamster.js';
+test('主題款：星星夠才買得到；買了直接擺上；整套換上；砂盆換外觀', () => {
+  let s = { ...ensure(initHamster(0)), seeds: 5000, stars: 0 };
+  expect(() => buyThemed(s, 'house', 'berry')).toThrow();
+  s = { ...s, stars: THEMES.berry.stars };
+  s = buyThemed(s, 'house', 'berry');
+  expect(s.placed.house).toBe('berry');
+  expect(() => buyThemed(s, 'house', 'berry')).toThrow();
+  s = buyThemed(s, 'sandbath', 'berry'); expect(s.skins.sandbath).toBe('berry');
+  s = buyThemed(s, 'lamp', 'berry'); expect(s.decos.lamp_berry.placed).toBe(true);
+  s = place(s, 'house', 1); expect(s.placed.house).toBe(1);
+  s = setSkin(s, 'sandbath', null); expect(s.skins.sandbath).toBe(null);
+  s = placeTheme(s, 'berry'); expect(s.placed.house).toBe('berry'); expect(s.skins.sandbath).toBe('berry');
+  expect(() => place(s, 'wheel', 'moon')).toThrow();
+  expect(() => placeTheme(s, 'moon')).toThrow();
 });

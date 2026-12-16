@@ -15,6 +15,47 @@ export const FURNITURE = {
   bed:    { name: '床', tiers: [[50, 0], [200, 10], [550, 30]] },
   tunnel: { name: '隧道', tiers: [[40, 0], [160, 8], [500, 25]] },
 };
+/** 主題款：一套 8 件（6 種家具＋砂盆＋夜燈），每件單買；星星夠了才開放那一套 */
+export const THEMES = {
+  berry: { name: '草莓牛奶', stars: 10 },
+  moon: { name: '月光藍莓', stars: 20 },
+  acorn: { name: '橡果森林', stars: 30 },
+};
+export const THEME_PRICE = { house: 400, bowl: 250, bottle: 220, wheel: 450, bed: 380, tunnel: 330, sandbath: 200, lamp: 220 };
+const PIECE_NAME = { house: '小屋', bowl: '食碗', bottle: '水瓶', wheel: '跑輪', bed: '床窩', tunnel: '隧道', sandbath: '砂盆', lamp: '夜燈' };
+export const themedName = (piece, theme) => `${THEMES[theme].name}${PIECE_NAME[piece]}`;
+/** 主題夜燈是裝飾（lamp_berry…） */
+export const isThemeLamp = (k) => /^lamp_(berry|moon|acorn)$/.test(k);
+export function buyThemed(s0, piece, theme) {
+  const s = ensure(s0);
+  const key = `${piece}_${theme}`;
+  if (s.themed[key]) throw new Error('已經有了');
+  if (s.stars < THEMES[theme].stars) throw new Error(`需要 ${THEMES[theme].stars} 顆星`);
+  const price = THEME_PRICE[piece];
+  if (s.seeds < price) throw new Error('瓜子不夠');
+  const n = { ...s, seeds: s.seeds - price, themed: { ...s.themed, [key]: true } };
+  return putThemed(n, piece, theme);
+}
+/** 把一件主題款擺上去（家具換掉同一格、砂盆換外觀、夜燈擺出來） */
+function putThemed(s, piece, theme) {
+  if (FURNITURE[piece]) return { ...s, placed: { ...s.placed, [piece]: theme } };
+  if (piece === 'sandbath') return { ...s, skins: { ...s.skins, sandbath: theme }, decos: { ...s.decos, sandbath: { placed: true } } };
+  return { ...s, decos: { ...s.decos, [`lamp_${theme}`]: { placed: true } } };
+}
+/** 整套換上：有的那幾件全部擺上 */
+export function placeTheme(s0, theme) {
+  let s = ensure(s0);
+  const owned = Object.keys(THEME_PRICE).filter((p) => s.themed[`${p}_${theme}`]);
+  if (!owned.length) throw new Error('這套還沒有東西');
+  for (const p of owned) s = putThemed(s, p, theme);
+  return s;
+}
+/** 砂盆外觀：null＝原本的綠色 */
+export function setSkin(s0, piece, theme) {
+  const s = ensure(s0);
+  if (theme && !s.themed[`${piece}_${theme}`]) throw new Error('還沒有這個');
+  return { ...s, skins: { ...s.skins, [piece]: theme } };
+}
 /** 裝飾：wall＝掛在牆上；img 沒寫就是 deco_<key> */
 export const DECOS = {
   rug: { name: '地毯', price: 80, stars: 0 },
@@ -46,11 +87,15 @@ export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.f
 export const SCENES = {
   room: { name: '房間', stars: 0, day: 'bg_room_day', night: 'bg_room_night' },
   kitchen: { name: '廚房', stars: 10, day: 'bg_kitchen' },
+  jam: { name: '草莓果醬舖', stars: 15, day: 'bg_jam' },
   garden: { name: '花園', stars: 20, day: 'bg_garden_day', night: 'bg_garden_night' },
+  maple: { name: '楓葉林地', stars: 25, day: 'bg_maple' },
   beach: { name: '海邊', stars: 30, day: 'bg_beach' },
+  observatory: { name: '月光閣樓', stars: 35, day: 'bg_observatory', night: 'bg_observatory' },
   snow: { name: '雪地', stars: 40, day: 'bg_snow' },
+  sakura: { name: '櫻花湖畔', stars: 45, day: 'bg_sakura' },
 };
-export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? { name: k };
+export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
 /** 瓜子罐：瓜子越多罐子越滿 */
 export const jarImg = (seeds) => (seeds >= 500 ? 'jar_3' : seeds >= 150 ? 'jar_2' : 'jar_1');
 /** 食物：價格、加多少飽足度、加星星 */
@@ -60,6 +105,18 @@ export const FOODS = {
   apple: { name: '蘋果', price: 8, full: 18, stars: 0 },
   corn: { name: '玉米', price: 12, full: 30, stars: 0 },
   mealworm: { name: '麵包蟲', price: 20, full: 40, stars: 0 },
+  oat: { name: '燕麥', price: 4, full: 12, stars: 0 },
+  peanut: { name: '花生', price: 6, full: 15, stars: 0 },
+  cucumber: { name: '小黃瓜', price: 6, full: 14, stars: 0 },
+  broccoli: { name: '花椰菜', price: 8, full: 18, stars: 0 },
+  blueberry: { name: '藍莓', price: 9, full: 18, stars: 0 },
+  pear: { name: '西洋梨', price: 9, full: 20, stars: 0 },
+  strawberry: { name: '草莓', price: 10, full: 22, stars: 0 },
+  pumpkin: { name: '南瓜', price: 11, full: 25, stars: 0 },
+  walnut: { name: '核桃', price: 14, full: 30, stars: 0 },
+  egg: { name: '水煮蛋', price: 18, full: 36, stars: 0 },
+  shrimp: { name: '蝦仁', price: 22, full: 40, stars: 0 },
+  chicken: { name: '雞胸肉', price: 25, full: 45, stars: 0 },
 };
 
 /** 一次性的里程碑任務 */
@@ -198,7 +255,8 @@ export function buyDeco(s, key) {
 
 /** 布置：家具換成已經有的某一級，或收起來（0） */
 export function place(s, slot, tier) {
-  if (tier === 'r' ? !s.rares?.[slot] : tier > (s.owned[slot] ?? 0)) throw new Error('還沒有這個');
+  const ok = tier === 'r' ? !!s.rares?.[slot] : THEMES[tier] ? !!s.themed?.[`${slot}_${tier}`] : tier <= (s.owned[slot] ?? 0);
+  if (!ok) throw new Error('還沒有這個');
   return { ...s, placed: { ...s.placed, [slot]: tier } };
 }
 export const toggleDeco = (s, key) => ({ ...s, decos: { ...s.decos, [key]: { placed: !s.decos[key]?.placed } } });
@@ -238,6 +296,8 @@ export function ensure(s) {
     scene: SCENES[s.scene] ? s.scene : 'room',
     rares: s.rares ?? {},
     diary: s.diary ?? {},
+    themed: s.themed ?? {},
+    skins: s.skins ?? {},
   };
 }
 const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return dayOf(d); };

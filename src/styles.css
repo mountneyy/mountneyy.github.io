@@ -918,3 +918,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-state.ok { color: var(--income); }
 
 .ham-pee { width: 6%; height: 1.6%; min-width: 20px; min-height: 9px; border-radius: 50%; background: radial-gradient(ellipse at 50% 50%, rgba(150, 108, 45, .55), rgba(150, 108, 45, .35) 65%, transparent 72%); }
+
+.ham-me { overflow: visible; }
+.ham-held-food { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
