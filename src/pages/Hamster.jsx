@@ -175,7 +175,8 @@ export default function Hamster() {
   const today = dayOf(now);
   const days = useMemo(() => recordDays(data.transactions), [data.transactions]);
   const txnsToday = useMemo(() => todayTxns(data.transactions, today), [data.transactions, today]);
-  const tasks = tasksOf(s, days, today);
+  const tasks = tasksOf(s, days, today, txnsToday.length);
+  const recordedToday = days.has(today);
   const extras = extraTasks(s, txnsToday, today);
   const badges = badgeList(s, days);
   const sign = signinState(s, today);
@@ -577,12 +578,12 @@ export default function Hamster() {
             const id = game2; setGame2(null);
             let got = 0;
             tryDo((x) => {
-              let n = finishGame(x, score, today, id); got = n.lastReward;
+              let n = finishGame(x, score, today, id, recordedToday); got = n.lastReward;
               if (id === 'catch') n = note(n, today, { caught: score });
               if (id === 'sprint') n = note(addKm(n, score * 0.004), today, { km: score * 0.004 });
               return n;
             });
-            toast(`瓜子 +${got}`);
+            toast(recordedToday ? `瓜子 +${got}` : '📒 今天還沒記帳，沒有瓜子');
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
         })()}
@@ -658,17 +659,17 @@ export default function Hamster() {
           )}
           <div className="small muted" style={{ margin: '0 4px 6px' }}>今天</div>
           <div className="list">
-            {[tasks[0], ...extras].map((t) => (
-              <TaskRow key={t.id} t={t} onClaim={() => (t.id === 'daily'
-                ? tryDo((x) => claim(x, 'daily', days, today), `瓜子 +${t.reward}`)
-                : tryDo((x) => claimExtra(x, t.key, txnsToday, today), `瓜子 +${t.reward}`))} />
+            {[...tasks.filter((t) => t.id === 'daily' || t.id === 'entries'), ...extras].map((t) => (
+              <TaskRow key={t.id} t={t} onClaim={() => (t.key
+                ? tryDo((x) => claimExtra(x, t.key, txnsToday, today), `瓜子 +${t.reward}`)
+                : tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`))} />
             ))}
           </div>
           <div style={{ height: 12 }} />
           <div className="small muted" style={{ margin: '0 4px 6px' }}>長期</div>
           <div className="list">
-            {tasks.slice(1).filter((t) => !t.claimed).slice(0, 4).map((t) => (
-              <TaskRow key={t.id} t={t} onClaim={() => tryDo((x) => claim(x, t.id, days, today), `瓜子 +${t.reward}`)} />
+            {tasks.filter((t) => t.id !== 'daily' && t.id !== 'entries' && !t.claimed).slice(0, 5).map((t) => (
+              <TaskRow key={t.id} t={t} onClaim={() => tryDo((x) => claim(x, t.id, days, today, txnsToday.length), `瓜子 +${t.reward}`)} />
             ))}
           </div>
         </Sheet>
@@ -678,6 +679,7 @@ export default function Hamster() {
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
+          {!recordedToday && <div className="ham-sec"><span className="ham-timer">📒 記帳後才有瓜子</span></div>}
           <div className="ham-grid">
             <button type="button" onClick={() => startHide()}>
               <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
@@ -749,8 +751,8 @@ function TaskRow({ t, onClaim }) {
   return (
     <div className="item">
       <div className="main"><div className="title">{t.title}</div><div className="sub">{t.sub || ' '}</div></div>
-      <span className="ham-price"><img src={img('icon_coin')} alt="" />{t.reward}</span>
-      <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed} onClick={onClaim}>
+      {t.reward > 0 && <span className="ham-price"><img src={img('icon_coin')} alt="" />{t.reward}</span>}
+      <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed || t.reward <= 0} onClick={onClaim}>
         {t.claimed ? '已領' : t.done ? '領取' : '未完成'}
       </button>
     </div>

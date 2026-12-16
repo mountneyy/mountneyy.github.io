@@ -109,21 +109,39 @@ export function streakOf(days, today) {
 }
 
 /** 任務清單：[{ id, title, reward, done(可以領), claimed }] */
-export function tasksOf(s, days, today) {
+export const PER_ENTRY = 3;      // 今天每記一筆 3 顆
+export const ENTRY_CAP = 10;     // 一天最多算 10 筆
+export const WEEK_DAYS = 5; export const WEEK_REWARD = 50;     // 這週記滿 5 天
+export const MONTH_DAYS = 20; export const MONTH_REWARD = 150; // 這個月記滿 20 天
+const weekStart = (today) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayOf(d); };
+export function tasksOf(s, days, today, entriesToday = 0) {
   const streak = streakOf(days, today);
   const daily = DAILY_RECORD + Math.min(20, Math.max(0, streak - 1) * DAILY_STREAK_BONUS);
-  const list = [{ id: 'daily', title: '今天記一筆帳', sub: streak > 1 ? `連續 ${streak} 天，多 ${daily - DAILY_RECORD} 顆` : '', reward: daily, done: days.has(today), claimed: s.claimed.day === today }];
+  const counted = Math.min(ENTRY_CAP, entriesToday);
+  const paid = s.claimed.entries?.day === today ? s.claimed.entries.n : 0;
+  const ws = weekStart(today); const ms = today.slice(0, 7);
+  const weekDays = [...days].filter((d) => d >= ws && d <= today).length;
+  const monthDays = [...days].filter((d) => d.startsWith(ms)).length;
+  const list = [
+    { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, done: days.has(today), claimed: s.claimed.day === today },
+    { id: 'entries', title: `每記一筆 +${PER_ENTRY}`, sub: `${counted}/${ENTRY_CAP}`, reward: Math.max(0, counted - paid) * PER_ENTRY, done: counted > paid, claimed: paid >= ENTRY_CAP },
+    { id: 'week', title: `這週記帳 ${WEEK_DAYS} 天`, sub: `${Math.min(weekDays, WEEK_DAYS)}/${WEEK_DAYS}`, reward: WEEK_REWARD, done: weekDays >= WEEK_DAYS, claimed: s.claimed.week === ws },
+    { id: 'month', title: `這個月記帳 ${MONTH_DAYS} 天`, sub: `${Math.min(monthDays, MONTH_DAYS)}/${MONTH_DAYS}`, reward: MONTH_REWARD, done: monthDays >= MONTH_DAYS, claimed: s.claimed.month === ms },
+  ];
   for (const [n, r] of STREAK_GOALS) list.push({ id: `streak:${n}`, title: `連續記帳 ${n} 天`, sub: `目前 ${streak} 天`, reward: r, done: streak >= n, claimed: s.claimed.streak.includes(n) });
   for (const [n, r] of TOTAL_GOALS) list.push({ id: `total:${n}`, title: `累積記帳 ${n} 天`, sub: `目前 ${days.size} 天`, reward: r, done: days.size >= n, claimed: s.claimed.total.includes(n) });
   return list;
 }
 
 /** 領任務獎勵 */
-export function claim(s, id, days, today) {
-  const t = tasksOf(s, days, today).find((x) => x.id === id);
-  if (!t || !t.done || t.claimed) throw new Error('還不能領');
+export function claim(s, id, days, today, entriesToday = 0) {
+  const t = tasksOf(s, days, today, entriesToday).find((x) => x.id === id);
+  if (!t || !t.done || t.claimed || t.reward <= 0) throw new Error('還不能領');
   const claimed = { ...s.claimed, streak: [...s.claimed.streak], total: [...s.claimed.total] };
   if (id === 'daily') claimed.day = today;
+  else if (id === 'entries') claimed.entries = { day: today, n: Math.min(ENTRY_CAP, entriesToday) };
+  else if (id === 'week') claimed.week = weekStart(today);
+  else if (id === 'month') claimed.month = today.slice(0, 7);
   else if (id.startsWith('streak:')) claimed.streak.push(Number(id.split(':')[1]));
   else claimed.total.push(Number(id.split(':')[1]));
   return { ...s, seeds: s.seeds + t.reward, claimed };
@@ -212,7 +230,7 @@ export function ensure(s) {
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
     farm: s.farm ?? { at: null },
-    games: s.games?.day ? { day: s.games.day, n: typeof s.games.n === 'number' ? { catch: s.games.n } : s.games.n } : { day: null, n: {} },
+    games: s.games?.day ? { day: s.games.day, seeds: s.games.seeds ?? 0, n: typeof s.games.n === 'number' ? { catch: s.games.n } : s.games.n } : { day: null, n: {}, seeds: 0 },
     intro: s.intro ?? false,
     fav: s.fav ?? Object.keys(FOODS)[Math.floor(Math.random() * Object.keys(FOODS).length)],
     favKnown: s.favKnown ?? false,
@@ -227,8 +245,8 @@ const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d
 
 // ---------- 簽到：7 天一輪，第 7 天大獎；斷一天可以用補簽卡接上 ----------
 export const SIGNIN_REWARDS = [
-  { seeds: 10 }, { seeds: 15 }, { seeds: 20, food: ['corn', 1] }, { seeds: 25 }, { seeds: 30, food: ['apple', 2] }, { seeds: 40 },
-  { seeds: 80, tickets: 1, food: ['mealworm', 2] },
+  { seeds: 5 }, { seeds: 6 }, { seeds: 8, food: ['corn', 1] }, { seeds: 10 }, { seeds: 12, food: ['apple', 2] }, { seeds: 15 },
+  { seeds: 30, tickets: 1, food: ['mealworm', 2] },
 ];
 /** 今天簽到的狀況：{ done, day（今天是第幾天 1–7）, broken（斷了）, canPatch（可以用補簽卡） } */
 export function signinState(s, today) {
@@ -260,8 +278,8 @@ export const EXTRA_TASKS = {
   note: { title: '今天記的帳有一筆寫備註', reward: 8 },
   cats: { title: '今天記到 2 種分類', reward: 10 },
   confirm: { title: '確認一筆待確認', reward: 10 },
-  feed: { title: '餵倉鼠吃東西', reward: 6 },
-  pet: { title: '摸摸倉鼠 3 次', reward: 6 },
+  morning: { title: '中午前記一筆', reward: 10 },
+  five: { title: '今天記 5 筆帳', reward: 15 },
 };
 const hash = (str) => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };
 export function extraOfDay(today) {
@@ -283,8 +301,8 @@ export function extraTasks(s0, txns, today) {
     note: txns.some((t) => (t.note ?? '').trim()),
     cats: new Set(txns.map((t) => t.category_id).filter(Boolean)).size >= 2,
     confirm: txns.some((t) => t.pending_item_id),
-    feed: log.feeds >= 1,
-    pet: log.pets >= 3,
+    morning: txns.some((t) => new Date(t.created_at).getHours() < 12),
+    five: txns.length >= 5,
   };
   const claimed = s.extra.day === today ? s.extra.ids : [];
   return extraOfDay(today).map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
@@ -343,8 +361,8 @@ export function drawPool(s0, availableArt) {
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k]);
   return [
-    { w: 30, kind: 'seeds', n: 20, label: '瓜子 ×20' },
-    { w: 10, kind: 'seeds', n: 80, label: '瓜子 ×80' },
+    { w: 30, kind: 'seeds', n: 15, label: '瓜子 ×15' },
+    { w: 10, kind: 'seeds', n: 60, label: '瓜子 ×60' },
     { w: 22, kind: 'food', key: 'corn', n: 3, label: '玉米 ×3' },
     { w: 15, kind: 'food', key: 'mealworm', n: 2, label: '麵包蟲 ×2' },
     { w: 8, kind: 'card', n: 1, label: '補簽卡' },
@@ -434,14 +452,14 @@ export function foundHamster(s0, today) {
   const s = bump(s0, 'hides', today);
   const n = s.log.hides;
   if (n > HIDE_DAILY) return { s, reward: null };
-  return { s: { ...s, seeds: s.seeds + 5, stars: s.stars + 1 }, reward: { seeds: 5, stars: 1 } };
+  return { s: { ...s, seeds: s.seeds + 2, stars: s.stars + 1 }, reward: { seeds: 2, stars: 1 } };
 }
 
 
 // ---------- 照顧：水會喝完、會便便、地上會掉瓜子（每次打開都有事做） ----------
 export const WATER_HOURS = 0.24;      // 每 0.24 小時水 -1，加滿大約一天喝完
-export const DROP_MIN = 35;           // 每 35 分鐘地上多一顆瓜子
-export const DROP_MAX = 6;
+export const DROP_MIN = 60;           // 每 60 分鐘地上多一顆瓜子
+export const DROP_MAX = 3;
 export const POOP_MIN = 100;          // 每 100 分鐘便便一次
 export const POOP_MAX = 5;
 export const POOP_BAD = 4;            // 4 坨以上就不開心
@@ -467,14 +485,14 @@ export function pickDrop(s, now = Date.now(), rnd = Math.random()) {
   const n = dropsNow(s, now);
   if (n < 1) throw new Error('沒有了');
   const base = n >= DROP_MAX ? now - (DROP_MAX - 1) * DROP_MIN * MIN : (s.dropsAt ?? now) + DROP_MIN * MIN;
-  return { ...s, seeds: s.seeds + 1 + Math.floor(rnd * 3), dropsAt: base };
+  return { ...s, seeds: s.seeds + 1 + (rnd < 0.2 ? 1 : 0), dropsAt: base };
 }
 /** 清一坨便便：+1 瓜子 */
 export function cleanPoop(s, now = Date.now()) {
   const n = poopsNow(s, now);
   if (n < 1) throw new Error('很乾淨');
   const base = n >= POOP_MAX ? now - (POOP_MAX - 1) * POOP_MIN * MIN : (s.poopsAt ?? now) + POOP_MIN * MIN;
-  return { ...s, seeds: s.seeds + 1, poopsAt: base, stats: { ...(s.stats ?? {}), cleans: (s.stats?.cleans ?? 0) + 1 } };
+  return { ...s, poopsAt: base, stats: { ...(s.stats ?? {}), cleans: (s.stats?.cleans ?? 0) + 1 } };
 }
 /** 第 i 個掉落物的位置（固定，不會每次重畫都跳） */
 export function dropSpot(kind, i, at) {
@@ -531,20 +549,23 @@ export function addKm(s0, km, now = Date.now()) {
 export const GAME_DAILY = 3;
 /** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
 export const GAMES = {
-  catch: { name: '接瓜子', desc: '左右拖倉鼠，接住掉下來的瓜子', reward: (n) => Math.min(40, n) },
-  memory: { name: '翻翻看', desc: '翻牌配對，步數越少拿越多', reward: (moves) => Math.max(8, Math.min(30, 42 - moves * 2)) },
-  sprint: { name: '跑輪衝刺', desc: '10 秒內一直點，讓牠在跑輪上衝刺', reward: (taps) => Math.min(35, Math.round(taps / 2)) },
-  peek: { name: '哪個洞', desc: '牠會從洞口探頭，看到就點', reward: (hits) => Math.min(35, hits * 3) },
-  stuff: { name: '塞頰囊', desc: '指針到綠色區域時點，幫牠把瓜子塞進頰囊', reward: (n) => Math.min(35, n * 3) },
+  catch: { name: '接瓜子', reward: (n) => Math.min(5, Math.floor(n / 6)) },
+  memory: { name: '翻翻看', reward: (moves) => (moves <= 8 ? 5 : moves <= 12 ? 3 : 1) },
+  sprint: { name: '跑輪衝刺', reward: (taps) => Math.min(5, Math.floor(taps / 12)) },
+  peek: { name: '哪個洞', reward: (hits) => Math.min(5, Math.floor(hits / 3)) },
+  stuff: { name: '塞頰囊', reward: (n) => Math.min(5, Math.floor(n / 2)) },
 };
+export const GAME_SEEDS_DAILY = 15;
 const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
 export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
-export function finishGame(s0, score, today, id = 'catch') {
+/** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */
+export function finishGame(s0, score, today, id = 'catch', recorded = true) {
   const s = ensure(s0);
   if (gamesLeft(s, today, id) < 1) throw new Error('今天玩完了');
-  const got = Math.max(0, Math.round(GAMES[id].reward(score)));
+  const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
+  const got = recorded ? Math.max(0, Math.min(GAME_SEEDS_DAILY - earned, Math.round(GAMES[id].reward(score)))) : 0;
   const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
-  return { ...s, seeds: s.seeds + got, games: { day: today, n }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got };
+  return { ...s, seeds: s.seeds + got, games: { day: today, n, seeds: earned + got }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got };
 }
 export const anyGameLeft = (s, today) => Object.keys(GAMES).some((id) => gamesLeft(s, today, id) > 0);
 
@@ -578,7 +599,7 @@ export function claimQuest(s0, id) {
 }
 
 // ---------- 種瓜子：要有盆栽，種 10 顆、4 小時後收 30 顆 ----------
-export const FARM_COST = 10; export const FARM_GAIN = 30; export const FARM_HOURS = 4;
+export const FARM_COST = 10; export const FARM_GAIN = 18; export const FARM_HOURS = 6;
 export const farmState = (s0, now = Date.now()) => {
   const s = ensure(s0);
   if (!s.decos.plant) return { can: false };

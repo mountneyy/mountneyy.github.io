@@ -20,6 +20,7 @@ test('每日任務：記了才能領、領一次；連續越久給越多', () =>
   days.add('2026-12-16');
   const t = tasksOf(s, days, '2026-12-16');
   expect(t[0].reward).toBe(14); // 10 + (3-1)*2
+  expect(tasksOf(s, days, '2026-12-16', 4).find((x) => x.id === 'entries').reward).toBe(12);
   const s2 = claim(s, 'daily', days, '2026-12-16');
   expect(s2.seeds).toBe(s.seeds + 14);
   expect(() => claim(s2, 'daily', days, '2026-12-16')).toThrow();
@@ -68,7 +69,7 @@ test('簽到：連續 7 天一輪、第 7 天給券；斷一天可以補簽', ()
   for (const d of days) s = signIn(s, d);
   expect(s.signin.day).toBe(7);
   expect(s.tickets).toBe(1);
-  expect(s.seeds).toBe(seeds0 + 10 + 15 + 20 + 25 + 30 + 40 + 80);
+  expect(s.seeds).toBe(seeds0 + 5 + 6 + 8 + 10 + 12 + 15 + 30);
   expect(() => signIn(s, '2026-12-07')).toThrow('簽過');
   s = signIn(s, '2026-12-08');
   expect(s.signin.day).toBe(1);
@@ -92,9 +93,10 @@ test('每日小任務：每天固定抽 2 個、兩個都領完送補簽卡', ()
     { created_at: iso, source: 'manual', note: '午餐', category_id: 'a', pending_item_id: 'p' },
     { created_at: iso, source: 'manual', note: '', category_id: 'b' },
     { created_at: iso, source: 'card', note: '', category_id: 'b' },
+    { created_at: iso, source: 'manual' }, { created_at: iso, source: 'manual' },
     { created_at: iso, source: 'recurring' },
   ], today);
-  expect(txns.length).toBe(3);
+  expect(txns.length).toBe(5);
   let s = ensure(initHamster());
   for (let i = 0; i < 3; i++) s = bump(s, 'pets', today);
   s = bump(s, 'feeds', today);
@@ -130,7 +132,7 @@ test('抽獎：扣瓜子或券；沒有圖的稀有款不會出；保底第 30 �
   expect(() => draw({ ...s, tickets: 0 }, { useTicket: true })).toThrow('券');
   const t = draw({ ...s, tickets: 1 }, { useTicket: true, rnd: 0 });
   expect(t.s.tickets).toBe(0);
-  expect(t.s.seeds).toBe(s.seeds + 20); // 抽到瓜子 ×20、沒扣瓜子
+  expect(t.s.seeds).toBe(s.seeds + 15); // 抽到瓜子 ×15、沒扣瓜子
 });
 
 test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以再買', () => {
@@ -155,25 +157,26 @@ test('躲貓貓：要有 2 個以上能躲的地方；每天前 3 次有獎勵',
   expect(hideSpotsOf(s)).toEqual(['house', 'tunnel']);
   const seeds0 = s.seeds;
   for (let i = 0; i < HIDE_DAILY + 2; i++) s = foundHamster(s, '2026-12-16').s;
-  expect(s.seeds).toBe(seeds0 + 5 * HIDE_DAILY);
-  expect(foundHamster(s, '2026-12-17').reward).toEqual({ seeds: 5, stars: 1 });
+  expect(s.seeds).toBe(seeds0 + 2 * HIDE_DAILY);
+  expect(foundHamster(s, '2026-12-17').reward).toEqual({ seeds: 2, stars: 1 });
 });
 
 import { DROP_MAX, DROP_MIN, POOP_MIN, cleanPoop, dropsNow, needsOf, pickDrop, poopsNow, refill, waterNow } from '../src/lib/hamster.js';
 test('照顧：水會喝完、地上會掉瓜子、會便便；太髒或沒水會不開心', () => {
   const t0 = new Date('2026-12-16T10:00:00').getTime(); const M = 60e3;
   let s = { ...ensure(initHamster(t0)), full: 100, fullAt: t0, water: 100, waterAt: t0, dropsAt: t0, poopsAt: t0 };
-  expect(dropsNow(s, t0 + DROP_MIN * 3 * M)).toBe(3);
+  expect(dropsNow(s, t0 + DROP_MIN * 2 * M)).toBe(2);
   expect(dropsNow(s, t0 + 1000 * 60 * M)).toBe(DROP_MAX);
-  const s1 = pickDrop(s, t0 + DROP_MIN * 3 * M, 0);
+  const s1 = pickDrop(s, t0 + DROP_MIN * 2 * M, 0.5);
   expect(s1.seeds).toBe(s.seeds + 1);
-  expect(dropsNow(s1, t0 + DROP_MIN * 3 * M)).toBe(2);
+  expect(dropsNow(s1, t0 + DROP_MIN * 2 * M)).toBe(1);
   expect(() => pickDrop(s, t0)).toThrow();
   const late = t0 + POOP_MIN * 4 * M;
   expect(poopsNow(s, late)).toBe(4);
   expect(needsOf(s, late).find((n) => n.key === 'clean').bad).toBe(true);
   expect(moodOf(s, late)).toBe('sad');
   const s2 = cleanPoop(s, late);
+  expect(s2.seeds).toBe(s.seeds);
   expect(poopsNow(s2, late)).toBe(3);
   expect(moodOf(s2, late)).toBe('ok');
   expect(waterNow(s, t0 + 24 * 3600e3)).toBe(0);
@@ -211,8 +214,9 @@ test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   expect(() => finishGame(s, 5, '2026-12-16')).toThrow();
   expect(gamesLeft(s, '2026-12-16', 'memory')).toBe(3); // 每個遊戲分開算
   const m = finishGame(s, 6, '2026-12-16', 'memory');
-  expect(m.lastReward).toBe(30);
-  expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(8);
+  expect(m.lastReward).toBe(5);
+  expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(1);
+  expect(finishGame(s, 6, '2026-12-16', 'memory', false).lastReward).toBe(0); // 沒記帳沒瓜子
   expect(gamesLeft({ ...s, games: { day: '2026-12-16', n: 2 } }, '2026-12-16')).toBe(1); // 舊存檔
   const t0 = Date.now();
   expect(() => plantSeeds(s, t0)).toThrow('盆栽');
@@ -220,7 +224,8 @@ test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   s = plantSeeds(s, t0);
   expect(farmState(s, t0 + 3600e3)).toMatchObject({ growing: true, ready: false });
   expect(() => harvest(s, t0 + 3600e3)).toThrow();
-  expect(harvest(s, t0 + 4 * 3600e3).seeds).toBe(90 + 30);
+  expect(() => harvest(s, t0 + 4 * 3600e3)).toThrow();
+  expect(harvest(s, t0 + 6 * 3600e3).seeds).toBe(90 + 18);
   s = note(note(s, '2026-12-16', { pets: 2, ate: ['corn'] }), '2026-12-16', { pets: 1, ate: ['corn', 'apple'] });
   expect(diaryLine(s.diary['2026-12-16'])).toBe('吃了玉米、蘋果，被摸 3 次');
   expect(daysTogether({ ...s, born: '2026-12-01' }, '2026-12-16')).toBe(16);
@@ -261,4 +266,17 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(() => place(s, 'wheel', 'r')).toThrow();
   expect(jarImg(10)).toBe('jar_1'); expect(jarImg(600)).toBe('jar_3');
   expect(FESTIVALS.length).toBe(4); expect(Object.keys(SCENES).length).toBe(5);
+});
+
+test('記帳獎勵：每一筆都有（一天最多 10 筆）、週／月目標', () => {
+  let s = ensure(initHamster());
+  const days = new Set(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']);
+  s = claim(s, 'entries', days, '2026-12-18', 4);
+  const seeds1 = s.seeds;
+  expect(() => claim(s, 'entries', days, '2026-12-18', 4)).toThrow();
+  s = claim(s, 'entries', days, '2026-12-18', 15); // 再記到 15 筆，只多算到第 10 筆
+  expect(s.seeds).toBe(seeds1 + 6 * 3);
+  s = claim(s, 'week', days, '2026-12-18');
+  expect(() => claim(s, 'week', days, '2026-12-20')).toThrow(); // 同一週
+  expect(() => claim(s, 'month', days, '2026-12-18')).toThrow();
 });
