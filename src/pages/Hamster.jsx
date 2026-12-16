@@ -22,6 +22,33 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
+// 阿山的動作：每個動作 3 格，播 1-2-3-2（a_<動作>_<格>.webp）
+const ACT_MS = {
+  eat: [320, 155, 240, 160], cheeks: [340, 240, 650, 210], nibble: [250, 140, 220, 150], stuff: [330, 200, 490, 180],
+  walk: [160, 130, 160, 130], stand: [340, 240, 630, 230], stretch: [360, 610, 460, 230], sad: [460, 320, 680, 310],
+  dig: [310, 190, 430, 170], push: [300, 200, 350, 200], carry: [220, 155, 205, 155], picked_up: [370, 270, 370, 270],
+  groom: [320, 190, 310, 180], sleep: [610, 420, 1250, 490], idle: [1330, 500, 540, 470], wash: [370, 225, 220, 180],
+};
+// 程式裡的姿勢名 → 動作（停著的時候是趴著）
+const ACT_OF = {
+  walk: 'walk', hamster_walk_1: 'idle', hamster_walk_2: 'idle', hamster_idle: 'idle', hamster_sleep: 'sleep', hamster_sad: 'sad',
+  hamster_groom: 'groom', hamster_wash: 'wash', hamster_stand: 'stand', hamster_stretch: 'stretch', hamster_push: 'push', hamster_dig: 'dig',
+  hamster_carry: 'carry', hamster_eat: 'eat', hamster_cheeks: 'cheeks', hamster_stuff: 'stuff', hamster_nibble: 'nibble', grabbed: 'picked_up',
+};
+/** 依時間走 1-2-3-2 的循環，回傳現在是第幾步（0–3） */
+function useLoop(key) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const ms = OV_MS[key] ?? ACT_MS[key];
+    setStep(0);
+    if (!ms) return undefined;
+    let i = 0; let t;
+    const next = () => { t = setTimeout(() => { i = (i + 1) % ms.length; setStep(i); next(); }, ms[i]); };
+    next();
+    return () => clearTimeout(t);
+  }, [key]);
+  return step;
+}
 // 便便、尿尿都在砂盆的沙面上（沒擺砂盆才落在地上）
 const messSpot = (s, i) => {
   if (!s.decos?.sandbath?.placed) return dropSpot('p', i, s.poopsAt);
@@ -92,9 +119,9 @@ function useHamsterAI(state, mood, onRun) {
     const dur = Math.max(400, Math.hypot(x - o.x, (y - o.y) * 0.6) * (carry ? 110 : 95));
     stopWalk();
     let f = 0;
-    walkT.current = setInterval(() => { f ^= 1; if (!carry) setH((v) => ({ ...v, sprite: f ? 'hamster_walk_2' : 'hamster_walk_1' })); }, 320);
+    walkT.current = setInterval(() => { f ^= 1; }, 1000); // 走路中的記號；畫面由 walk 動作循環
     doneT.current = setTimeout(() => { stopWalk(); then?.(); }, dur);
-    set({ x, y, dur, flip: x > o.x, sprite: carry ? 'hamster_carry' : 'hamster_walk_1' });
+    set({ x, y, dur, flip: x > o.x, sprite: carry ? 'hamster_carry' : 'walk' });
   }, []);
   const act = useCallback((sprite, ms, extra = {}) => {
     busy.current = Date.now() + ms;
@@ -228,14 +255,13 @@ export default function Hamster() {
   useEffect(() => { if (!h.anim) return undefined; setAnimFrame(0); const t = setInterval(() => setAnimFrame((f) => f + 1), h.animMs ?? 220); return () => clearInterval(t); }, [h.anim, h.animMs]);
   // 在跑輪上：原地快速踩步
   const ovAct = h.grabbed ? null : h.onWheel ? 'wheel' : h.inSand ? 'sandbath' : h.inTunnel === 'hamster_hide' ? 'hide' : h.inTunnel === 'hamster_peek' ? 'peek' : null;
-  const [ovStep, setOvStep] = useState(0);
-  useEffect(() => {
-    if (!ovAct) return undefined;
-    let i = 0; let t;
-    const next = () => { t = setTimeout(() => { i = (i + 1) % 4; setOvStep(i); next(); }, OV_MS[ovAct][i]); };
-    setOvStep(0); next();
-    return () => clearTimeout(t);
-  }, [ovAct]);
+  const ovStep = useLoop(ovAct);
+  const meAct = h.grabbed ? 'picked_up' : h.anim ? null : ACT_OF[h.sprite] ?? null;
+  const meStep = useLoop(meAct);
+  useEffect(() => { // 先載好這個動作的三格，第一輪才不會閃
+    for (const k of new Set([meAct, 'walk', 'idle'])) if (k) for (const n of [1, 2, 3]) { const im = new Image(); im.src = img(`a_${k}_${n}`); }
+  }, [meAct]);
+  const meSrc = (sprite = h.sprite) => (meAct ? img(`a_${meAct}_${OV_ORDER[meStep]}`) : img(sprite));
 
   const tryDo = (fn, ok) => { try { save(fn(latest.current)); if (ok) toast(ok); return true; } catch (e) { toast(e.message); return false; } };
 
@@ -279,9 +305,9 @@ export default function Hamster() {
     if (ry >= 0.45 && dx > 0.2) { playSeq(['hamster_t_cheek', 'hamster_t_cheek'], 900, 700); return; }
     if (ry >= 0.45) { playSeq(Math.random() < 0.7 ? ['hamster_t_nose', 'hamster_t_nose'] : ['hamster_t_cover', 'hamster_t_cover'], 800, 600); return; }
     // 摸頭：三格（耳朵一格一格往後壓）
-    act('hamster_pet_1', 6000, { x, y, dur: 0, anim: ['hamster_pet_1', 'hamster_pet_2', 'hamster_pet_3'], animMs: 260, loops: 1, flip: false });
+    act('hamster_t_low', 6000, { x, y, dur: 0, anim: ['hamster_t_idle', 'hamster_t_low', 'hamster_t_flat'], animMs: 300, loops: 1, flip: false });
     petT.current = [
-      setTimeout(() => act('hamster_pet_3', 3500, { anim: null }), 900),
+      setTimeout(() => act('hamster_t_low', 3500, { anim: null }), 900),
       setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), 1800),
       setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), 3600),
     ];
@@ -521,7 +547,7 @@ export default function Hamster() {
       g.drawImage(await load(img(bg)), 0, 0, W, H);
       const list = [...things.map((t) => ({ ...t, z: t.z ?? Math.round(t.y) }))];
       if (overlay) list.push(overlay);
-      else if (!h.hidden) list.push({ src: img(h.sprite), x: h.x, y: h.y, w: 25, z: Math.round(h.y) + 1, flip: h.flip });
+      else if (!h.hidden) list.push({ src: meSrc(), x: h.x, y: h.y, w: 25, z: Math.round(h.y) + 1, flip: h.flip });
       list.sort((a, b) => a.z - b.z);
       for (const t of list) {
         const im = await load(t.src); const w = (t.w / 100) * W; const x = (t.x / 100) * W; const y = (t.y / 100) * H;
@@ -655,7 +681,7 @@ export default function Hamster() {
             left: `${h.onWheel ? wheel.x - 1 : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * 0.5625 * 0.2 : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
             zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
           }}>
-          <img src={img(h.grabbed ? (tilt > 7 ? 'hamster_held_1' : tilt < -7 ? 'hamster_held_3' : 'hamster_held_2') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false"
+          <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" draggable="false"
             style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '68% 50%' }} />
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>z</span>)}
