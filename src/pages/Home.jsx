@@ -257,6 +257,7 @@ export default function Home() {
 
   return (
     <Page title={<>{y} 年 {m} 月{user.demo && <span className="small muted">（試用）</span>}</>} right={<>
+      <HomeHamster />
       <label className="iconbtn" aria-label="選日期" style={{ position: 'relative', overflow: 'hidden' }}>
         <Icon name="calendar" />
         <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', minWidth: 0, opacity: 0, WebkitAppearance: 'none', appearance: 'none' }} aria-label="選日期" />
@@ -299,7 +300,6 @@ export default function Home() {
 
       {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
-      <HomeHamster />
 
       <button className="btn primary block" style={{ minHeight: 52, fontSize: 17 }} onClick={add}>
         <Icon name="plus" className="chev" />記一筆{day !== today ? `（${dayLabel(day)}）` : ''}

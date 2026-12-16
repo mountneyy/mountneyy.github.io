@@ -1006,7 +1006,6 @@ export function HomeHamster() {
     <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
       <img src={img(sad ? 'hamster_sad' : 'hamster_sleep')} alt="" />
       {bad && <span className="ham-pet-bubble"><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>}
-      {!bad && !sad && <span className="ham-pet-z">z</span>}
       {todo && <em />}
     </button>
   );

@@ -117,6 +117,7 @@ export function PinkHome() {
         <div className="pk-toprow">
           <button className="pk-ibtn" aria-label="搜尋明細" onClick={() => go('transactions')}><Icon name="search" /></button>
           <span className="grow" />
+          <HomeHamster />
           <div className="pk-mode" role="group" aria-label="顯示方式">
             <button type="button" aria-label="詳情" aria-pressed={mode === 'list'} onClick={() => setMode('list')}><Cute name="list" />{mode === 'list' && '詳情'}</button>
             <button type="button" aria-label="日曆" aria-pressed={mode === 'cal'} onClick={() => setMode('cal')}><Cute name="calendar" />{mode === 'cal' && '日曆'}</button>
@@ -163,7 +164,6 @@ export function PinkHome() {
         {homeShowWorth && <WorthCard eye={false} />}
         {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
-      <HomeHamster />
 
         {mode === 'cal' ? (
           <>

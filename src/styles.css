@@ -921,3 +921,8 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 
 .ham-me { overflow: visible; }
 .ham-held-food { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+
+/* 首頁倉鼠放在最上面那排，不擋內容 */
+.ham-pet, .pink-app .ham-pet { position: relative; left: auto; right: auto; bottom: auto; top: auto; width: 46px; height: 46px; flex: none; z-index: 1; }
+.ham-pet-bubble { top: -8px; left: -10px; width: 24px; height: 24px; }
+.ham-pet em { top: 2px; right: 2px; }
