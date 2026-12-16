@@ -761,7 +761,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-bar button { position: relative; display: grid; justify-items: center; padding: 2px 0 4px; background: none; border: 0; font: inherit; font-size: 12px; font-weight: 700; color: #4a3328; }
 .ham-bar img { width: 54px; height: 54px; }
 .ham-bar em { position: absolute; top: 2px; right: 18%; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
-.ham-heart { position: absolute; z-index: 150; color: #e46c7c; font-size: 22px; font-weight: 700; pointer-events: none; animation: ham-up 1.2s ease-out forwards; }
+.ham-heart { position: absolute; z-index: 150; color: #6b4a3a; font-size: 22px; font-weight: 700; pointer-events: none; animation: ham-up 1.2s ease-out forwards; }
 @keyframes ham-up { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, -40px); opacity: 0; } }
 .ham-note { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); z-index: 200; padding: 4px 12px; background: rgba(255, 248, 236, .92); border: 2px solid #6b4a3a; border-radius: 999px; font-size: 12px; font-weight: 700; color: #4a3328; white-space: nowrap; }
 .ham-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
