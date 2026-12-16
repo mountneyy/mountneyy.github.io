@@ -814,3 +814,20 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-held { position: absolute; width: 16%; transform: translate(-50%, -50%); z-index: 300; touch-action: none; cursor: grab; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); animation: ham-bob 1s ease-in-out infinite; }
 @keyframes ham-bob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
 .ham-cover { position: absolute; inset: 0; z-index: 250; display: grid; place-items: center; background: rgba(40, 28, 20, .82); color: #fff8ec; font-weight: 700; }
+.ham-needs { gap: 6px; padding: 3px 8px; }
+.ham-need { display: flex; align-items: center; gap: 3px; font-size: 11px; }
+.ham-need i { display: block; width: 26px; height: 6px; border-radius: 3px; background: #e8dccb; overflow: hidden; }
+.ham-need b { display: block; height: 100%; }
+.ham-drop, .ham-poop { position: absolute; transform: translate(-50%, -100%); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.ham-drop { width: 7%; animation: ham-glint 2.4s ease-in-out infinite; }
+.ham-drop img { width: 100%; display: block; pointer-events: none; }
+@keyframes ham-glint { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 230, 140, 0)); } 50% { filter: drop-shadow(0 0 5px rgba(255, 230, 140, .95)); } }
+.ham-poop { display: flex; gap: 1px; width: 5%; height: 2.2%; min-width: 16px; min-height: 12px; align-items: flex-end; }
+.ham-poop i { display: block; width: 7px; height: 4px; border-radius: 50%; background: #6b4a3a; }
+.ham-poop i:last-child { transform: translate(-2px, -3px) rotate(-25deg); }
+.ham-bottle { position: absolute; transform: translate(-50%, -100%); padding: 0; border: 0; background: none; z-index: 60; }
+.ham-bottle span { position: absolute; left: 50%; bottom: 105%; transform: translateX(-50%); white-space: nowrap; padding: 3px 8px; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 999px; font-size: 11px; font-weight: 700; color: #4a3328; }
+.ham-me.grabbed img { transform: rotate(-8deg) !important; }
+.ham-me { touch-action: none; }
+.ham-note.low { top: auto; bottom: 17%; }
+.ham-poop i { width: 10px; height: 6px; }

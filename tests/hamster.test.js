@@ -31,9 +31,9 @@ test('每日任務：記了才能領、領一次；連續越久給越多', () =>
 test('飽足度隨時間下降，餵食會加回來、上限 100', () => {
   const t0 = at('2026-12-16', 8);
   const s = { ...initHamster(t0), full: 50 };
-  expect(fullNow(s, t0 + 15 * HOUR)).toBeCloseTo(40);
+  expect(fullNow(s, t0 + 3.6 * HOUR)).toBeCloseTo(40);
   expect(fullNow(s, t0 + 1000 * HOUR)).toBe(0);
-  const s2 = feed(buyFood(s, 'mealworm'), 'mealworm', t0 + 15 * HOUR);
+  const s2 = feed(buyFood(s, 'mealworm'), 'mealworm', t0 + 3.6 * HOUR);
   expect(s2.full).toBe(75);
   expect(s2.stars).toBe(2);
   expect(() => feed(s2, 'mealworm')).toThrow();
@@ -157,4 +157,26 @@ test('躲貓貓：要有 2 個以上能躲的地方；每天前 3 次有獎勵',
   for (let i = 0; i < HIDE_DAILY + 2; i++) s = foundHamster(s, '2026-12-16').s;
   expect(s.seeds).toBe(seeds0 + 5 * HIDE_DAILY);
   expect(foundHamster(s, '2026-12-17').reward).toEqual({ seeds: 5, stars: 1 });
+});
+
+import { DROP_MAX, DROP_MIN, POOP_MIN, cleanPoop, dropsNow, needsOf, pickDrop, poopsNow, refill, waterNow } from '../src/lib/hamster.js';
+test('照顧：水會喝完、地上會掉瓜子、會便便；太髒或沒水會不開心', () => {
+  const t0 = new Date('2026-12-16T10:00:00').getTime(); const M = 60e3;
+  let s = { ...ensure(initHamster(t0)), full: 100, fullAt: t0, water: 100, waterAt: t0, dropsAt: t0, poopsAt: t0 };
+  expect(dropsNow(s, t0 + DROP_MIN * 3 * M)).toBe(3);
+  expect(dropsNow(s, t0 + 1000 * 60 * M)).toBe(DROP_MAX);
+  const s1 = pickDrop(s, t0 + DROP_MIN * 3 * M, 0);
+  expect(s1.seeds).toBe(s.seeds + 1);
+  expect(dropsNow(s1, t0 + DROP_MIN * 3 * M)).toBe(2);
+  expect(() => pickDrop(s, t0)).toThrow();
+  const late = t0 + POOP_MIN * 4 * M;
+  expect(poopsNow(s, late)).toBe(4);
+  expect(needsOf(s, late).find((n) => n.key === 'clean').bad).toBe(true);
+  expect(moodOf(s, late)).toBe('sad');
+  const s2 = cleanPoop(s, late);
+  expect(poopsNow(s2, late)).toBe(3);
+  expect(moodOf(s2, late)).toBe('ok');
+  expect(waterNow(s, t0 + 24 * 3600e3)).toBe(0);
+  expect(waterNow(refill(s, t0 + 24 * 3600e3), t0 + 24 * 3600e3)).toBe(100);
+  expect(fullNow(s, t0 + 25 * 3600e3)).toBeLessThan(35);
 });

@@ -2,7 +2,7 @@
 // 狀態存在 settings.hamster（跟著帳號走、朋友的會加密）。這裡只讀記帳資料，不會改帳。
 
 export const HOUR = 3600e3;
-export const DECAY_HOURS = 1.5;      // 每 1.5 小時飽足度 -1，滿的放著大約 6 天才會到 0
+export const DECAY_HOURS = 0.36;     // 每 0.36 小時飽足度 -1：吃飽到會餓（30）大約一天，一天要餵 2～3 次
 export const HUNGRY = 30;            // 低於這個就難過
 export const PET_DAILY = 5;          // 每天摸摸最多加幾顆星
 
@@ -143,11 +143,11 @@ export function place(s, slot, tier) {
 }
 export const toggleDeco = (s, key) => ({ ...s, decos: { ...s.decos, [key]: { placed: !s.decos[key]?.placed } } });
 
-/** 心情：睡覺（晚上）／餓／普通 */
+/** 心情：睡覺（晚上）／難過（餓、沒水、太髒）／普通 */
 export function moodOf(s, now = Date.now()) {
   const h = new Date(now).getHours();
   if (h >= 23 || h < 7) return 'sleep';
-  return fullNow(s, now) < HUNGRY ? 'sad' : 'ok';
+  return needsOf(s, now).some((n) => n.bad) ? 'sad' : 'ok';
 }
 
 // ======================= 第一批：簽到、每日任務、成就、抽獎、限定商店 =======================
@@ -164,6 +164,8 @@ export function ensure(s) {
     tickets: s.tickets ?? 0,
     owned: { ...s.owned }, decos: s.decos ?? {},
     limited: s.limited ?? { week: null, bought: [] },
+    water: s.water ?? 100, waterAt: s.waterAt ?? Date.now(),
+    dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
   };
 }
@@ -360,4 +362,49 @@ export function foundHamster(s0, today) {
   const n = s.log.hides;
   if (n > HIDE_DAILY) return { s, reward: null };
   return { s: { ...s, seeds: s.seeds + 5, stars: s.stars + 1 }, reward: { seeds: 5, stars: 1 } };
+}
+
+
+// ---------- 照顧：水會喝完、會便便、地上會掉瓜子（每次打開都有事做） ----------
+export const WATER_HOURS = 0.24;      // 每 0.24 小時水 -1，加滿大約一天喝完
+export const DROP_MIN = 35;           // 每 35 分鐘地上多一顆瓜子
+export const DROP_MAX = 6;
+export const POOP_MIN = 100;          // 每 100 分鐘便便一次
+export const POOP_MAX = 5;
+export const POOP_BAD = 4;            // 4 坨以上就不開心
+const MIN = 60e3;
+
+export const waterNow = (s, now = Date.now()) => Math.max(0, Math.min(100, (s.water ?? 100) - (now - (s.waterAt ?? now)) / (WATER_HOURS * HOUR)));
+/** 地上現在有幾個（瓜子／便便）：從上次清到現在經過的時間算，有上限；晚上睡覺不會便便 */
+const countOf = (at, every, max, now) => (at == null ? 0 : Math.max(0, Math.min(max, Math.floor((now - at) / (every * MIN)))));
+export const dropsNow = (s, now = Date.now()) => countOf(s.dropsAt ?? now, DROP_MIN, DROP_MAX, now);
+export const poopsNow = (s, now = Date.now()) => countOf(s.poopsAt ?? now, POOP_MIN, POOP_MAX, now);
+
+export function needsOf(s, now = Date.now()) {
+  const full = fullNow(s, now); const water = waterNow(s, now); const poops = poopsNow(s, now);
+  return [
+    { key: 'full', label: '飽', value: full, bad: full < HUNGRY },
+    { key: 'water', label: '水', value: water, bad: water < 15 },
+    { key: 'clean', label: '乾淨', value: 100 - (poops / POOP_MAX) * 100, bad: poops >= POOP_BAD },
+  ];
+}
+export const refill = (s, now = Date.now()) => ({ ...s, water: 100, waterAt: now });
+/** 撿一顆瓜子：+1～3 */
+export function pickDrop(s, now = Date.now(), rnd = Math.random()) {
+  const n = dropsNow(s, now);
+  if (n < 1) throw new Error('沒有了');
+  const base = n >= DROP_MAX ? now - (DROP_MAX - 1) * DROP_MIN * MIN : (s.dropsAt ?? now) + DROP_MIN * MIN;
+  return { ...s, seeds: s.seeds + 1 + Math.floor(rnd * 3), dropsAt: base };
+}
+/** 清一坨便便：+1 瓜子 */
+export function cleanPoop(s, now = Date.now()) {
+  const n = poopsNow(s, now);
+  if (n < 1) throw new Error('很乾淨');
+  const base = n >= POOP_MAX ? now - (POOP_MAX - 1) * POOP_MIN * MIN : (s.poopsAt ?? now) + POOP_MIN * MIN;
+  return { ...s, seeds: s.seeds + 1, poopsAt: base };
+}
+/** 第 i 個掉落物的位置（固定，不會每次重畫都跳） */
+export function dropSpot(kind, i, at) {
+  const h = (str) => { let x = 2166136261; for (const c of str) x = Math.imul(x ^ c.codePointAt(0), 16777619); return (x >>> 0) / 4294967295; };
+  return { x: 16 + h(`${kind}${i}${at}x`) * 68, y: 60 + h(`${kind}${i}${at}y`) * 24 };
 }
