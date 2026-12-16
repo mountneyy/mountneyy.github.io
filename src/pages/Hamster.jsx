@@ -103,7 +103,7 @@ function useHamsterAI(state, mood) {
     return () => { alive = false; clearTimeout(t); stopWalk(); };
   }, [mood, state.placed.wheel, state.placed.bed, JSON.stringify(state.pos), walkTo, act]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { h, walkTo, act, set };
+  return { h, walkTo, act, set, stop: stopWalk };
 }
 
 export default function Hamster() {
@@ -146,7 +146,9 @@ export default function Hamster() {
   const full = fullNow(s, now);
   const mood = moodOf(s, now);
   const night = mood === 'sleep';
-  const { h, walkTo, act, set } = useHamsterAI(s, mood);
+  const { h, walkTo, act, set, stop } = useHamsterAI(s, mood);
+  const meRef = useRef(null);
+  const petT = useRef([]);
   const latestH = useRef(h);
   latestH.current = h;
 
@@ -163,10 +165,20 @@ export default function Hamster() {
       toast('噓，牠在睡覺'); return;
     }
     if (h.hidden || h.onWheel) return;
-    // 被摸：縮一下（偶爾一臉不爽），然後走開整理毛
-    const away = h.x > 50 ? -7 : 7;
-    act(Math.random() < 0.3 ? 'hamster_bothered_2' : 'hamster_bothered', 1800);
-    setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x + away * 1.5)), latestH.current.y, () => act('hamster_walk_1', 3000)), 1400);
+    // 被摸：先停在原地（走到一半就停在當下的位置），縮一下（偶爾一臉不爽），停一會兒才慢慢爬走
+    stop();
+    petT.current.forEach(clearTimeout);
+    let x = h.x; let y = h.y;
+    if (meRef.current && roomRef.current) {
+      const r = roomRef.current.getBoundingClientRect(); const m = meRef.current.getBoundingClientRect();
+      x = ((m.left + m.width / 2 - r.left) / r.width) * 100; y = ((m.bottom - r.top) / r.height) * 100;
+    }
+    const away = x > 50 ? -10 : 10;
+    act(Math.random() < 0.3 ? 'hamster_bothered_2' : 'hamster_bothered', 6000, { x, y, dur: 0 });
+    petT.current = [
+      setTimeout(() => act('hamster_walk_1', 3500), 2600),
+      setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), 3800),
+    ];
     if (n < PET_DAILY) toast('⭐ +1');
   };
   const eatHere = (key) => {
@@ -315,7 +327,7 @@ export default function Hamster() {
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z ?? Math.round(t.y) }} />
         ))}
         {bowlFood && s.placed.bowl > 0 && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '11%', zIndex: 98 }} />}
-        <button type="button" className="ham-me" onClick={onPet} aria-label="摸摸倉鼠"
+        <button ref={meRef} type="button" className="ham-me" onClick={onPet} aria-label="摸摸倉鼠"
           style={{
             left: `${h.onWheel ? wheel.x : h.x}%`, top: `${h.onWheel ? wheel.y : h.y}%`, width: h.onWheel ? `${wheel.w}%` : '25%',
             zIndex: Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden ? 'hidden' : 'visible',
