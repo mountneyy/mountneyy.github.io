@@ -89,9 +89,9 @@ function NewBookSheet({ onClose }) {
   return (
     <Sheet title="建立分帳本" onClose={onClose} onSave={save} saving={busy} saveLabel="建立">
       <div className="form">
-        <Field label="名稱"><input className="input" maxLength={30} value={name} placeholder="例如：東京五日遊、寶子" onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="你的名字" hint="其他人會看到這個名字"><input className="input" maxLength={20} value={me} placeholder="例如：子宸" onChange={(e) => setMe(e.target.value)} /></Field>
-        <Field label="結算幣別" hint="大家欠多少用這個算；每筆可以用不同幣別記（例如日圓）">
+        <Field label="名稱"><input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="你的名字" hint="其他人會看到這個名字"><input className="input" maxLength={20} value={me} onChange={(e) => setMe(e.target.value)} /></Field>
+        <Field label="結算幣別" hint="大家欠多少用這個算；每筆可以用不同幣別記">
           <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
       </div>
@@ -166,7 +166,7 @@ function GroupSheet({ original, onClose }) {
   return (
     <Sheet title={original ? '編輯群組' : '新增群組'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <Field label="群組名稱"><input className="input" maxLength={30} value={name} placeholder="例如：東京五日遊" onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="群組名稱"><input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="成員" hint="「我」已經在裡面了，填其他人的名字">
           <div style={{ display: 'grid', gap: 8 }}>
             {members.map((m, i) => (
@@ -297,7 +297,7 @@ function ExpenseSheet({ group, original, onClose }) {
   return (
     <Sheet title={original ? '修改花費' : '記一筆花費'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <Field label="買了什麼"><input className="input" maxLength={60} value={desc} placeholder="例如：晚餐、車票" onChange={(e) => setDesc(e.target.value)} /></Field>
+        <Field label="買了什麼"><input className="input" maxLength={60} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
         <Field label="總額"><input className="input num" inputMode="decimal" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="誰付的">

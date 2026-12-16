@@ -255,7 +255,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
           <div className="card center"><b>{nameOf(original.payer)} → {nameOf(Object.keys(original.shares)[0])}</b></div>
         ) : (
           <>
-            <Field label="買了什麼"><input className="input" maxLength={60} value={title} placeholder="例如：壽喜燒、車票" onChange={(e) => setTitle(e.target.value)} /></Field>
+            <Field label="買了什麼"><input className="input" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
             <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
           </>
         )}
