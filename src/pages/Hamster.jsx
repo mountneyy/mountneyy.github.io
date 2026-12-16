@@ -882,23 +882,16 @@ export function HomeHamster() {
   const s = ensure(raw);
   const now = Date.now();
   const today = dayOf(now);
-  const mood = moodOf(s, now);
-  const full = fullNow(s, now);
-  const sprite = mood === 'sleep' ? 'hamster_sleep' : mood === 'sad' ? 'hamster_sad' : 'hamster_idle';
-  const sign = signinState(s, today);
-  const bad = needsOf(s, now).find((n) => n.bad)?.key;
-  const drops = dropsNow(s, now); const poops = poopsNow(s, now);
-  const text = mood === 'sleep' ? `${s.name}在睡覺` : bad === 'full' ? `${s.name}肚子餓了` : bad === 'water' ? `${s.name}沒水喝了` : bad === 'clean' ? '籠子該清了'
-    : !sign.done ? '今天還沒簽到' : drops ? `地上有 ${drops} 顆瓜子` : poops ? `有 ${poops} 坨便便` : `${s.name}很好`;
+  const sad = moodOf(s, now) === 'sad';
+  const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key;
+  // 首頁只放一隻倉鼠：平常在睡；餓了、沒水冒泡泡；有東西可以領亮紅點
+  const todo = !signinState(s, today).done || dropsNow(s, now) > 0 || sad;
   return (
-    <button type="button" className="card ham-home" onClick={() => go('hamster')}>
-      <img src={img(sprite)} alt="" />
-      <div className="main">
-        <div className="title">{text}</div>
-        <div className="sub">飽足度 {Math.round(full)} · 瓜子 {s.seeds.toLocaleString()}</div>
-      </div>
-      {(!sign.done || mood === 'sad' || drops > 0) && <em />}
-      <Icon name="chev" />
+    <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
+      <img src={img(sad ? 'hamster_sad' : 'hamster_sleep')} alt="" />
+      {bad && <span className="ham-pet-bubble"><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>}
+      {!bad && !sad && <span className="ham-pet-z">z</span>}
+      {todo && <em />}
     </button>
   );
 }

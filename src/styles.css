@@ -799,8 +799,8 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-prize { display: grid; justify-items: center; gap: 4px; padding: 10px; text-align: center; animation: ham-pop .35s ease-out; }
 .ham-prize img { width: 110px; height: 110px; }
 @keyframes ham-pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-.ham-home { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 8px; border: 0; font: inherit; color: inherit; text-align: left; }
-.ham-home img { width: 56px; height: 56px; }
+
+
 .ham-home .main { flex: 1; }
 .ham-home .title { font-weight: 700; }
 .ham-home .sub { font-size: 13px; color: var(--muted); }
@@ -904,3 +904,11 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-pool-item.rare { border-color: #e0a23a; background: #fff8e4; }
 .ham-pool-item.got { opacity: .45; }
 .ham-side button img[src*="bg_"] { border-radius: 8px; object-fit: cover; }
+/* 首頁右下角的倉鼠 */
+.ham-pet { position: fixed; right: max(18px, calc(50vw - 252px)); bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + 18px); z-index: 30; width: 64px; height: 64px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.ham-pet > img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .12)); }
+.ham-pet em { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
+.ham-pet-bubble { position: absolute; top: -14px; left: -6px; width: 28px; height: 28px; display: grid; place-items: center; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 50% 50% 8% 50%; animation: ham-bob 1.4s ease-in-out infinite; }
+.ham-pet-bubble img { width: 70%; }
+.ham-pet-z { position: absolute; top: -6px; left: 6px; font-weight: 800; color: #6b4a3a; font-size: 14px; animation: ham-float 2.4s ease-in-out infinite; }
+.pink-app .ham-pet { right: auto; left: max(14px, calc((100vw - 560px) / 2 + 14px)); bottom: calc(env(safe-area-inset-bottom) + 72px); }
