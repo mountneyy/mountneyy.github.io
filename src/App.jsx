@@ -20,6 +20,7 @@ import CardCapture from './pages/CardCapture.jsx';
 import Friends from './pages/Friends.jsx';
 import Groups, { GroupDetail, SplitRoute } from './pages/Groups.jsx';
 import { GuestSplit } from './pages/SplitBook.jsx';
+import Hamster from './pages/Hamster.jsx';
 import Worth from './pages/Worth.jsx';
 import Goals from './pages/Goals.jsx';
 import Year from './pages/Year.jsx';
@@ -83,7 +84,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -139,6 +140,7 @@ function Shell({ openEntry }) {
     case 'groups': page = <Groups />; break;
     case 'group': page = <GroupDetail id={route.arg} key={route.arg} />; break;
     case 'split': page = <SplitRoute token={route.arg} key={route.arg} />; break;
+    case 'hamster': page = <Hamster />; break;
     case 'worth': page = <Worth />; break;
     case 'goals': page = <Goals />; break;
     case 'year': page = <Year />; break;
