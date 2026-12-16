@@ -779,7 +779,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-none { width: 72px; height: 72px; display: grid; place-items: center; color: var(--muted); }
 .ham-room.moving { touch-action: none; }
 .ham-room.moving .ham-thing { pointer-events: auto; cursor: grab; touch-action: none; filter: drop-shadow(0 0 4px rgba(255, 255, 255, .9)); }
-.ham-side { position: absolute; top: 9%; left: 3%; display: grid; grid-template-columns: repeat(2, 42px); gap: 6px; z-index: 200; }
+.ham-side { position: absolute; top: 9%; left: 3%; display: grid; grid-template-columns: repeat(3, 42px); gap: 6px; z-index: 200; }
 .ham-side button { position: relative; display: grid; justify-items: center; gap: 0; width: 42px; padding: 4px 0 3px; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 14px; font: inherit; font-size: 11px; font-weight: 700; color: #4a3328; }
 .ham-side svg { width: 18px; height: 18px; }
 .ham-side em, .ham-home em { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
@@ -807,3 +807,10 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-home em { top: 8px; right: 8px; }
 .ham-home > svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .ham-home img { flex: none; }
+.ham-room.holding { touch-action: none; }
+.ham-thing.seek { pointer-events: auto; cursor: pointer; animation: ham-wiggle 1.2s ease-in-out infinite; }
+.ham-thing.wrong { animation: none; opacity: .5; }
+@keyframes ham-wiggle { 0%, 100% { transform: translate(-50%, -100%) rotate(0); } 25% { transform: translate(-50%, -100%) rotate(-2deg); } 75% { transform: translate(-50%, -100%) rotate(2deg); } }
+.ham-held { position: absolute; width: 16%; transform: translate(-50%, -50%); z-index: 300; touch-action: none; cursor: grab; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); animation: ham-bob 1s ease-in-out infinite; }
+@keyframes ham-bob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
+.ham-cover { position: absolute; inset: 0; z-index: 250; display: grid; place-items: center; background: rgba(40, 28, 20, .82); color: #fff8ec; font-weight: 700; }

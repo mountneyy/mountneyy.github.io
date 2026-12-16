@@ -5,7 +5,7 @@ import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
   BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
-  signIn, signinState, tasksOf, todayTxns, toggleDeco,
+  signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
 } from '../lib/hamster.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -93,6 +93,9 @@ export default function Hamster() {
   const [hearts, setHearts] = useState([]);
   const [bowlFood, setBowlFood] = useState(null);
   const [moving, setMoving] = useState(false);
+  const [game, setGame] = useState(null); // 躲貓貓
+  const [holding, setHolding] = useState(null); // 拿著食物
+  const holdDrag = useRef(false);
   const roomRef = useRef(null);
   const saveT = useRef(null);
   const latest = useRef(s);
@@ -126,7 +129,7 @@ export default function Hamster() {
   const tryDo = (fn, ok) => { try { save(fn(latest.current)); if (ok) toast(ok); return true; } catch (e) { toast(e.message); return false; } };
 
   const onPet = () => {
-    if (moving) return;
+    if (moving || game || holding) return;
     const n = latest.current.pet.day === today ? latest.current.pet.n : 0;
     save(bump(pet(latest.current, today), 'pets', today));
     const id = Math.random();
@@ -136,9 +139,15 @@ export default function Hamster() {
     act('hamster_happy', 1800);
     if (n < PET_DAILY) toast('⭐ +1');
   };
+  const eatHere = (key) => {
+    if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
+    setHolding(null);
+    act('hamster_eat', 3000);
+    setTimeout(() => act('hamster_cheeks', 2000), 3000);
+  };
   const doFeed = (key) => {
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
-    setSheet(null);
+    setSheet(null); setHolding(null);
     setBowlFood(key);
     const bw = spotOf(latest.current, 'bowl');
     walkTo(bw.x + 10, bw.y - 1, () => {
@@ -156,7 +165,9 @@ export default function Hamster() {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drag.current = key;
   };
+  const pctOf = (e) => { const r = roomRef.current.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }; };
   const onMove = (e) => {
+    if (holdDrag.current && roomRef.current) { const p = pctOf(e); setHolding((o) => (o ? { ...o, x: p.x, y: p.y } : o)); return; }
     if (!drag.current || !roomRef.current) return;
     const r = roomRef.current.getBoundingClientRect();
     const sp0 = spotOf(latest.current, drag.current);
@@ -166,7 +177,71 @@ export default function Hamster() {
     latest.current = { ...cur, pos: { ...cur.pos, [drag.current]: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 } } };
     setS(latest.current);
   };
-  const onUp = () => { if (drag.current) { drag.current = null; save(latest.current); } };
+  const onUp = (e) => {
+    if (holdDrag.current) {
+      holdDrag.current = false;
+      const p = holding;
+      if (!p) return;
+      const hx = h.x; const hy = h.y - 8;
+      const bw = spotOf(latest.current, 'bowl');
+      if (Math.abs(p.x - hx) < 12 && Math.abs(p.y - hy) < 12 && !night) eatHere(p.key);
+      else if (s.placed.bowl && Math.abs(p.x - bw.x) < 12 && Math.abs(p.y - (bw.y - 5)) < 10) doFeed(p.key);
+      return;
+    }
+    if (drag.current) { drag.current = null; save(latest.current); }
+  };
+
+  // 躲貓貓
+  const startHide = () => {
+    if (night) { toast('牠在睡覺，明天再玩'); return; }
+    const spots = hideSpotsOf(latest.current);
+    if (spots.length < 2) { toast('要擺 2 個以上能躲的家具（小屋、隧道、床）'); return; }
+    const spot = spots[Math.floor(Math.random() * spots.length)];
+    setSheet(null);
+    setGame({ phase: 'hiding', spot, tries: 0 });
+    act('hamster_idle', 120000, { hidden: true });
+    setTimeout(() => setGame((g) => (g ? { ...g, phase: 'seek' } : g)), 1600);
+  };
+  const reveal = (spot, good) => {
+    const sp0 = spotOf(latest.current, spot);
+    act(good ? 'hamster_happy' : 'hamster_idle', 2200, { hidden: false, x: sp0.x + 6, y: Math.min(95, sp0.y + 3), dur: 0 });
+    setGame(null);
+  };
+  const guess = (key) => {
+    if (game?.phase !== 'seek') return;
+    if (key === game.spot) {
+      const r = foundHamster(latest.current, today);
+      save(r.s);
+      toast(r.reward ? '找到了！瓜子 +5、⭐ +1' : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
+      reveal(key, true);
+    } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot, false); }
+    else { setGame({ ...game, tries: game.tries + 1, wrong: key }); toast('不在這裡，再猜一次'); }
+  };
+
+  // 拍照：把房間畫成一張圖
+  const photo = async () => {
+    const W = 720; const H = 1280;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const load = (src) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+    try {
+      g.drawImage(await load(img(night ? 'bg_room_night' : 'bg_room_day')), 0, 0, W, H);
+      const list = [...things.map((t) => ({ ...t, z: t.z ?? Math.round(t.y) }))];
+      if (!h.hidden) list.push({ src: img(h.sprite), x: h.onWheel ? wheel.x : h.x, y: h.onWheel ? wheel.y : h.y, w: h.onWheel ? wheel.w : 25, z: Math.round(h.y) + 1, flip: h.flip });
+      list.sort((a, b) => a.z - b.z);
+      for (const t of list) {
+        const im = await load(t.src); const w = (t.w / 100) * W; const x = (t.x / 100) * W; const y = (t.y / 100) * H;
+        g.save(); g.translate(x, y - w);
+        if (t.flip) { g.scale(-1, 1); g.drawImage(im, -w / 2, 0, w, w); } else g.drawImage(im, -w / 2, 0, w, w);
+        g.restore();
+      }
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+      const file = new File([blob], `${latest.current.name}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }).catch(() => {}); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { toast(`拍照失敗：${e.message}`); }
+  };
 
   const things = [];
   for (const slot of Object.keys(FURNITURE)) {
@@ -180,7 +255,7 @@ export default function Hamster() {
 
   return (
     <Page title={s.name} onBack={() => back('more')} right={<button className="link" onClick={() => setSheet('name')}>改名</button>}>
-      <div ref={roomRef} className={`ham-room${moving ? ' moving' : ''}`} style={{ backgroundImage: `url(${img(night ? 'bg_room_night' : 'bg_room_day')})` }}
+      <div ref={roomRef} className={`ham-room${moving ? ' moving' : ''}${holding ? ' holding' : ''}`} style={{ backgroundImage: `url(${img(night ? 'bg_room_night' : 'bg_room_day')})` }}
         onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="ham-hud">
           <div className="ham-pill"><img src={img('icon_coin')} alt="" />{s.seeds.toLocaleString()}</div>
@@ -190,30 +265,41 @@ export default function Hamster() {
             <span>飽</span><i><b style={{ width: `${full}%`, background: full < 30 ? 'var(--expense)' : 'var(--income)' }} /></i>
           </div>
         </div>
-        {!moving && (
+        {!moving && !game && !holding && (
           <div className="ham-side">
-            {[['signin', 'calendar', '簽到'], ['gacha', 'gift', '抽獎'], ['limited', 'clock', '限定'], ['badges', 'star', '成就']].map(([k, ic, l]) => (
-              <button key={k} type="button" onClick={() => setSheet(k)}><Icon name={ic} /><span>{l}</span>{dots[k] && <em />}</button>
+            {[['signin', 'calendar', '簽到'], ['gacha', 'gift', '抽獎'], ['limited', 'clock', '限定'], ['badges', 'star', '成就'], ['hide', 'search', '躲貓貓'], ['photo', 'eye', '拍照']].map(([k, ic, l]) => (
+              <button key={k} type="button" onClick={() => (k === 'hide' ? startHide() : k === 'photo' ? photo() : setSheet(k))}><Icon name={ic} /><span>{l}</span>{dots[k] && <em />}</button>
             ))}
           </div>
         )}
 
         {things.map((t) => (
-          <img key={t.key} className="ham-thing" src={t.src} alt="" draggable="false" onPointerDown={onDown(t.key)}
+          <img key={t.key} className={`ham-thing${game?.phase === 'seek' && hideSpotsOf(s).includes(t.key) ? ' seek' : ''}${game?.wrong === t.key ? ' wrong' : ''}`} src={t.src} alt="" draggable="false"
+            onPointerDown={onDown(t.key)} onClick={() => guess(t.key)}
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z ?? Math.round(t.y) }} />
         ))}
         {bowlFood && s.placed.bowl > 0 && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '11%', zIndex: 98 }} />}
         <button type="button" className="ham-me" onClick={onPet} aria-label="摸摸倉鼠"
           style={{
             left: `${h.onWheel ? wheel.x : h.x}%`, top: `${h.onWheel ? wheel.y : h.y}%`, width: h.onWheel ? `${wheel.w}%` : '25%',
-            zIndex: Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1,
+            zIndex: Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden ? 'hidden' : 'visible',
           }}>
           <img src={img(h.sprite)} alt="" draggable="false" style={{ transform: h.flip ? 'scaleX(-1)' : 'none' }} />
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>{night ? 'z' : '♥'}</span>)}
+        {game?.phase === 'hiding' && <div className="ham-cover">倉鼠在找地方躲…</div>}
+        {game?.phase === 'seek' && <div className="ham-note">牠躲起來了，點點看在哪裡 <button type="button" className="link small" onClick={() => reveal(game.spot, false)}>不玩了</button></div>}
+        {holding && (
+          <>
+            <img className="ham-held" src={img(`food_${holding.key}`)} alt="" draggable="false"
+              style={{ left: `${holding.x}%`, top: `${holding.y}%` }}
+              onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); holdDrag.current = true; }} />
+            <div className="ham-note">把{FOODS[holding.key].name}拖到倉鼠身上或碗裡 <button type="button" className="link small" onClick={() => setHolding(null)}>不餵了</button></div>
+          </>
+        )}
         {moving && <div className="ham-note">拖動家具到想要的位置</div>}
-        {!moving && night && <div className="ham-note">牠在睡覺，早上 7 點起床</div>}
-        {!moving && !night && mood === 'sad' && <div className="ham-note">肚子餓了，餵牠吃點東西</div>}
+        {!moving && !game && !holding && night && <div className="ham-note">牠在睡覺，早上 7 點起床</div>}
+        {!moving && !game && !holding && !night && mood === 'sad' && <div className="ham-note">肚子餓了，餵牠吃點東西</div>}
 
         <div className="ham-bar">
           {moving ? (
@@ -234,7 +320,7 @@ export default function Hamster() {
         <Sheet title="餵食" onClose={() => setSheet(null)}>
           <div className="ham-grid">
             {Object.entries(FOODS).map(([k, f]) => (
-              <button key={k} type="button" disabled={!(s.food[k] > 0)} onClick={() => doFeed(k)}>
+              <button key={k} type="button" disabled={!(s.food[k] > 0)} onClick={() => { setSheet(null); setHolding({ key: k, x: 50, y: 82 }); }}>
                 <img src={img(`food_${k}`)} alt="" /><b>{f.name}</b><span>有 {s.food[k] ?? 0} 個 · 飽 +{f.full}{f.stars ? ` · ⭐+${f.stars}` : ''}</span>
               </button>
             ))}

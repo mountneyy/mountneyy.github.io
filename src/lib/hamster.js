@@ -350,3 +350,14 @@ export function buyLimited(s0, id, today) {
   if (it.give.cards) n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + it.give.cards) };
   return n;
 }
+
+// ---------- 躲貓貓：每天前 3 次找到有獎勵 ----------
+export const HIDE_DAILY = 3;
+export const HIDE_SPOTS = ['house', 'tunnel', 'bed'];
+export const hideSpotsOf = (s) => HIDE_SPOTS.filter((k) => (s.placed?.[k] ?? 0) > 0);
+export function foundHamster(s0, today) {
+  const s = bump(s0, 'hides', today);
+  const n = s.log.hides;
+  if (n > HIDE_DAILY) return { s, reward: null };
+  return { s: { ...s, seeds: s.seeds + 5, stars: s.stars + 1 }, reward: { seeds: 5, stars: 1 } };
+}
