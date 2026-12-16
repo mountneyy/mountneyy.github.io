@@ -549,13 +549,13 @@ export function addKm(s0, km, now = Date.now()) {
 export const GAME_DAILY = 3;
 /** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
 export const GAMES = {
-  catch: { name: '接瓜子', reward: (n) => Math.min(5, Math.floor(n / 6)) },
-  memory: { name: '翻翻看', reward: (moves) => (moves <= 8 ? 5 : moves <= 12 ? 3 : 1) },
-  sprint: { name: '跑輪衝刺', reward: (taps) => Math.min(5, Math.floor(taps / 12)) },
-  peek: { name: '哪個洞', reward: (hits) => Math.min(5, Math.floor(hits / 3)) },
-  stuff: { name: '塞頰囊', reward: (n) => Math.min(5, Math.floor(n / 2)) },
+  catch: { name: '接瓜子', reward: (n) => Math.min(12, Math.floor(n / 3)) },
+  memory: { name: '翻翻看', reward: (moves) => (moves <= 8 ? 12 : moves <= 12 ? 8 : 4) },
+  sprint: { name: '跑輪衝刺', reward: (taps) => Math.min(12, Math.floor(taps / 5)) },
+  peek: { name: '哪個洞', reward: (hits) => Math.min(12, hits) },
+  stuff: { name: '塞頰囊', reward: (n) => Math.min(12, n) },
 };
-export const GAME_SEEDS_DAILY = 15;
+export const GAME_SEEDS_DAILY = 50; // 每次最多 12，一天全部遊戲加起來最多 50（大約一抽）
 const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
 export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
 /** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */

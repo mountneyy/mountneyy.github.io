@@ -215,8 +215,8 @@ test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   expect(() => finishGame(s, 5, '2026-12-16')).toThrow();
   expect(gamesLeft(s, '2026-12-16', 'memory')).toBe(3); // 每個遊戲分開算
   const m = finishGame(s, 6, '2026-12-16', 'memory');
-  expect(m.lastReward).toBe(5);
-  expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(1);
+  expect(m.lastReward).toBe(12);
+  expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(4);
   expect(finishGame(s, 6, '2026-12-16', 'memory', false).lastReward).toBe(0); // 沒記帳沒瓜子
   expect(gamesLeft({ ...s, games: { day: '2026-12-16', n: 2 } }, '2026-12-16')).toBe(1); // 舊存檔
   const t0 = Date.now();
