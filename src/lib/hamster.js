@@ -175,7 +175,12 @@ export function ensure(s) {
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
     farm: s.farm ?? { at: null },
-    games: s.games?.day ? s.games : { day: null, n: 0 },
+    games: s.games?.day ? { day: s.games.day, n: typeof s.games.n === 'number' ? { catch: s.games.n } : s.games.n } : { day: null, n: {} },
+    intro: s.intro ?? false,
+    fav: s.fav ?? Object.keys(FOODS)[Math.floor(Math.random() * Object.keys(FOODS).length)],
+    favKnown: s.favKnown ?? false,
+    trait: s.trait ?? TRAITS[Math.floor(Math.random() * TRAITS.length)],
+    quests: s.quests ?? [],
     diary: s.diary ?? {},
   };
 }
@@ -412,7 +417,7 @@ export function cleanPoop(s, now = Date.now()) {
   const n = poopsNow(s, now);
   if (n < 1) throw new Error('很乾淨');
   const base = n >= POOP_MAX ? now - (POOP_MAX - 1) * POOP_MIN * MIN : (s.poopsAt ?? now) + POOP_MIN * MIN;
-  return { ...s, seeds: s.seeds + 1, poopsAt: base };
+  return { ...s, seeds: s.seeds + 1, poopsAt: base, stats: { ...(s.stats ?? {}), cleans: (s.stats?.cleans ?? 0) + 1 } };
 }
 /** 第 i 個掉落物的位置（固定，不會每次重畫都跳） */
 export function dropSpot(kind, i, at) {
@@ -467,12 +472,52 @@ export function addKm(s0, km, now = Date.now()) {
 
 // ---------- 接瓜子：每天 3 次 ----------
 export const GAME_DAILY = 3;
-export const gamesLeft = (s0, today) => { const s = ensure(s0); return GAME_DAILY - (s.games.day === today ? s.games.n : 0); };
-export function finishGame(s0, caught, today) {
+/** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
+export const GAMES = {
+  catch: { name: '接瓜子', desc: '左右拖倉鼠，接住掉下來的瓜子', reward: (n) => Math.min(40, n) },
+  memory: { name: '翻翻看', desc: '翻牌配對，步數越少拿越多', reward: (moves) => Math.max(8, Math.min(30, 42 - moves * 2)) },
+  sprint: { name: '跑輪衝刺', desc: '10 秒內一直點，讓牠在跑輪上衝刺', reward: (taps) => Math.min(35, Math.round(taps / 2)) },
+  peek: { name: '哪個洞', desc: '牠會從洞口探頭，看到就點', reward: (hits) => Math.min(35, hits * 3) },
+  stuff: { name: '塞頰囊', desc: '指針到綠色區域時點，幫牠把瓜子塞進頰囊', reward: (n) => Math.min(35, n * 3) },
+};
+const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
+export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
+export function finishGame(s0, score, today, id = 'catch') {
   const s = ensure(s0);
-  if (gamesLeft(s, today) < 1) throw new Error('今天玩完了');
-  const got = Math.max(0, Math.min(40, Math.round(caught)));
-  return { ...s, seeds: s.seeds + got, games: { day: today, n: (s.games.day === today ? s.games.n : 0) + 1 } };
+  if (gamesLeft(s, today, id) < 1) throw new Error('今天玩完了');
+  const got = Math.max(0, Math.round(GAMES[id].reward(score)));
+  const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
+  return { ...s, seeds: s.seeds + got, games: { day: today, n }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got };
+}
+export const anyGameLeft = (s, today) => Object.keys(GAMES).some((id) => gamesLeft(s, today, id) > 0);
+
+// ---------- 個性、最愛的食物（要自己餵出來才知道） ----------
+export const TRAITS = ['貪吃', '愛跑', '膽小', '好奇'];
+/** 餵食後：是最愛就加星星；第一次發現會提示 */
+export function favCheck(s0, key) {
+  const s = ensure(s0);
+  if (key !== s.fav) return { s, found: false, fav: false };
+  return { s: { ...s, stars: s.stars + (s.favKnown ? 1 : 3), favKnown: true }, found: !s.favKnown, fav: true };
+}
+
+// ---------- 新手任務：一步一步認識牠 ----------
+export const QUESTS = [
+  { id: 'name', title: '幫牠取名字', test: (s) => s.name !== '倉鼠', reward: { seeds: 20 } },
+  { id: 'feed', title: '餵牠吃東西', test: (s) => s.stats.feeds >= 1, reward: { seeds: 15 } },
+  { id: 'pet', title: '摸摸牠', test: (s) => s.stats.pets >= 1, reward: { seeds: 10 } },
+  { id: 'clean', title: '清一次便便', test: (s) => (s.stats.cleans ?? 0) >= 1, reward: { seeds: 10 } },
+  { id: 'wheel', title: '買一個跑輪給牠', test: (s) => (s.owned.wheel ?? 0) >= 1, reward: { seeds: 40 } },
+  { id: 'game', title: '玩一次小遊戲', test: (s) => (s.stats.games ?? 0) >= 1, reward: { seeds: 20 } },
+  { id: 'hide', title: '找到躲起來的牠', test: (s) => (s.stats.hides ?? 0) >= 1, reward: { seeds: 20 } },
+  { id: 'fav', title: '找出牠最愛吃什麼', test: (s) => s.favKnown, reward: { stars: 5 } },
+  { id: 'sign3', title: '簽到 3 天', test: (s) => s.signin.total >= 3, reward: { seeds: 50, tickets: 1 } },
+];
+export const questList = (s0) => { const s = ensure(s0); return QUESTS.map((q) => ({ ...q, done: q.test(s), claimed: s.quests.includes(q.id) })); };
+export function claimQuest(s0, id) {
+  const s = ensure(s0);
+  const q = QUESTS.find((x) => x.id === id);
+  if (!q || !q.test(s) || s.quests.includes(id)) throw new Error('還不能領');
+  return { ...s, seeds: s.seeds + (q.reward.seeds ?? 0), stars: s.stars + (q.reward.stars ?? 0), tickets: s.tickets + (q.reward.tickets ?? 0), quests: [...s.quests, id] };
 }
 
 // ---------- 種瓜子：要有盆栽，種 10 顆、4 小時後收 30 顆 ----------

@@ -209,6 +209,11 @@ test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   for (let i = 0; i < 3; i++) s = finishGame(s, 12, '2026-12-16');
   expect(gamesLeft(s, '2026-12-16')).toBe(0);
   expect(() => finishGame(s, 5, '2026-12-16')).toThrow();
+  expect(gamesLeft(s, '2026-12-16', 'memory')).toBe(3); // 每個遊戲分開算
+  const m = finishGame(s, 6, '2026-12-16', 'memory');
+  expect(m.lastReward).toBe(30);
+  expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(8);
+  expect(gamesLeft({ ...s, games: { day: '2026-12-16', n: 2 } }, '2026-12-16')).toBe(1); // 舊存檔
   const t0 = Date.now();
   expect(() => plantSeeds(s, t0)).toThrow('盆栽');
   s = { ...s, decos: { plant: { placed: true } }, seeds: 100 };
@@ -219,4 +224,19 @@ test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   s = note(note(s, '2026-12-16', { pets: 2, ate: ['corn'] }), '2026-12-16', { pets: 1, ate: ['corn', 'apple'] });
   expect(diaryLine(s.diary['2026-12-16'])).toBe('吃了玉米、蘋果，被摸 3 次');
   expect(daysTogether({ ...s, born: '2026-12-01' }, '2026-12-16')).toBe(16);
+});
+
+import { QUESTS, claimQuest, favCheck, questList } from '../src/lib/hamster.js';
+test('最愛的食物要餵出來；新手任務一步一步領', () => {
+  let s = { ...ensure(initHamster()), fav: 'corn', favKnown: false };
+  expect(favCheck(s, 'apple').fav).toBe(false);
+  const r = favCheck(s, 'corn');
+  expect(r).toMatchObject({ found: true, fav: true }); expect(r.s.stars).toBe(s.stars + 3);
+  expect(favCheck(r.s, 'corn').found).toBe(false);
+  expect(questList(s).every((q) => !q.done || q.id === 'x')).toBe(true);
+  s = { ...s, name: '小灰' };
+  s = claimQuest(s, 'name');
+  expect(() => claimQuest(s, 'name')).toThrow();
+  expect(() => claimQuest(s, 'wheel')).toThrow();
+  expect(QUESTS.length).toBeGreaterThan(6);
 });
