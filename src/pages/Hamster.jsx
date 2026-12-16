@@ -22,6 +22,15 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
+// 便便、尿尿都在砂盆的沙面上（沒擺砂盆才落在地上）
+const messSpot = (s, i) => {
+  if (!s.decos?.sandbath?.placed) return dropSpot('p', i, s.poopsAt);
+  const sp = spotOf(s, 'sandbath');
+  // 沙面上分散的 5 個位置（圖上的比例），每輪換一個起點，不會疊在一起
+  const SLOTS = [[0.33, 0.44], [0.6, 0.41], [0.47, 0.465], [0.7, 0.455], [0.4, 0.405]];
+  const [fx, fy] = SLOTS[(i + Math.floor((s.poopsAt ?? 0) / 60000)) % SLOTS.length];
+  return { x: sp.x + (fx - 0.5) * sp.w, y: sp.y - (1 - fy) * sp.w * 0.5625 };
+};
 
 const img = (n) => `./hamster/${n}.webp`;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -604,9 +613,9 @@ export default function Hamster() {
             <img src={img('food_seed')} alt="瓜子" draggable="false" />
           </button>
         ); })}
-        {!moving && Array.from({ length: poopsNow(s, now) }, (_, i) => { const p = dropSpot('p', i, s.poopsAt); return (
-          <button key={`p${i}`} type="button" className="ham-poop" aria-label="清便便" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 150 }}
-            onClick={() => tryDo((x) => note(cleanPoop(x), today, { poops: 1 }), '清乾淨了 +1')}><i /><i /></button>
+        {!moving && Array.from({ length: poopsNow(s, now) }, (_, i) => { const p = messSpot(s, i); const pee = i % 3 === 1; return (
+          <button key={`p${i}`} type="button" className={pee ? 'ham-pee' : 'ham-poop'} aria-label={pee ? '清尿尿' : '清便便'} style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 150 }}
+            onClick={() => tryDo((x) => note(cleanPoop(x), today, { poops: 1 }), '清乾淨了 +1')}>{pee ? null : <><i /><i /></>}</button>
         ); })}
         {!moving && s.placed.bottle > 0 && (() => { const b = spotOf(s, 'bottle'); const low = needsOf(s, now)[1].value < 40; return (
           <button type="button" className={`ham-bottle${low ? ' low' : ''}`} aria-label="加水"
