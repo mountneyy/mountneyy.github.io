@@ -26,7 +26,7 @@ export const APP_ICONS = [
   { key: 'dog-fluffy', label: '毛毛狗' },
 ];
 export const iconKeyOf = (settings = {}) => (APP_ICONS.some((i) => i.key === settings.appIcon) ? settings.appIcon : 'hamster');
-export const iconSrc = (key, size = 192) => `icons/icon-${key}-${size}.png${key === 'hamster' ? '?v=2' : ''}`;
+export const iconSrc = (key, size = 192) => `icons/icon-${key}-${size}.png${key === 'hamster' ? '?v=3' : ''}`;
 
 /** 把網頁的圖示、加入主畫面用的圖示、manifest 換成選的那個 */
 export function applyAppIcon(key) {
