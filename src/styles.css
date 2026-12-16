@@ -873,6 +873,11 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-side { grid-template-columns: repeat(4, 46px) !important; }
 .ham-side button { width: 46px !important; padding: 2px 0 3px !important; }
 .ham-side img { width: 30px; height: 30px; }
+.ham-side button.ham-fold { align-content: center; min-height: 46px; color: #6b4a3a; }
+.ham-side:not(.shut) { grid-template-columns: repeat(5, 46px) !important; }
+.ham-side:not(.shut) .ham-fold { grid-row: span 2; }
+.ham-side.shut { grid-template-columns: 46px !important; }
+.ham-side .ham-fold svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ham-arrow { position: absolute; top: 46%; z-index: 190; width: 9%; padding: 0; border: 0; background: none; opacity: .85; }
 .ham-arrow.left { left: 1%; } .ham-arrow.right { right: 1%; }
 .ham-arrow img { width: 100%; display: block; }

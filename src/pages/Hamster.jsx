@@ -211,6 +211,7 @@ export default function Hamster() {
   const meRef = useRef(null);
   const petT = useRef([]);
   const petHist = useRef([]);
+  const [sideOpen, setSideOpen] = useState(false);
   const latestH = useRef(h);
   latestH.current = h;
   // 多格動畫（被摸、被抓）：h.anim 是圖片清單
@@ -571,9 +572,15 @@ export default function Hamster() {
           </div>
         </div>
         {!moving && !game && !holding && (
-          <div className="ham-side">
-            {[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['diary', 'icon_album', '日記'], ['photo', 'icon_camera', '拍照'], ['scene', sc.day, '場景']].map(([k, ic, l]) => (
-              <button key={k} type="button" onClick={() => (k === 'photo' ? photo() : setSheet(k))}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
+          <div className={`ham-side${sideOpen ? '' : ' shut'}`}>
+            <button type="button" className="ham-fold" aria-label={sideOpen ? '收起' : '展開'} aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>
+              {sideOpen
+                ? <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+                : <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><rect x="14" y="14" width="6" height="6" rx="1.5" /></svg>}
+              {!sideOpen && Object.values(dots).some(Boolean) && <em />}
+            </button>
+            {sideOpen && [['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['diary', 'icon_album', '日記'], ['photo', 'icon_camera', '拍照'], ['scene', sc.day, '場景']].map(([k, ic, l]) => (
+              <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
             ))}
           </div>
         )}
