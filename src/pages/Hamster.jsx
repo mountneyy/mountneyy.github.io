@@ -299,6 +299,80 @@ export default function Hamster() {
     drag.current = key;
   };
   const pctOf = (e) => { const r = roomRef.current.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }; };
+  /** 把倉鼠放在某個東西上：回傳 true 表示有對應的行為 */
+  const dropOn = (px, py) => {
+    const cur = latest.current;
+    const cands = [];
+    const add = (key, ok) => {
+      if (!ok) return;
+      const sp = spotOf(cur, key); const hgt = sp.w * 0.5625;
+      if (Math.abs(px - sp.x) <= sp.w / 2 + 2 && py <= sp.y + 4 && py >= sp.y - hgt - 2) cands.push({ key, sp, d: Math.hypot(px - sp.x, py - (sp.y - hgt / 2)) });
+    };
+    add('sandbath', cur.decos.sandbath?.placed); add('bedding', cur.decos.bedding?.placed);
+    add('wheel', cur.placed.wheel); add('tunnel', cur.placed.tunnel); add('house', cur.placed.house);
+    add('bed', cur.placed.bed); add('bowl', cur.placed.bowl); add('bottle', cur.placed.bottle);
+    if (!cands.length) return false;
+    const { key, sp } = cands.sort((a, b) => a.d - b.d)[0];
+    const done = (x, y) => act('hamster_walk_1', 2500, { x, y, dur: 0, anim: null, hidden: false, inTunnel: null, onWheel: false });
+    const base = { dur: 0, grabbed: false, anim: null, flip: false };
+    switch (key) {
+      case 'sandbath':
+        act('hamster_sandbath', 5000, { ...base, x: sp.x, y: sp.y - 1 });
+        setTimeout(() => act('hamster_groom', 2500, { x: sp.x + 10, y: Math.min(AREA.y1, sp.y) }), 5000);
+        return true;
+      case 'bedding':
+        act('hamster_dig', 3500, { ...base, x: sp.x, y: Math.min(AREA.y1, sp.y - 1) });
+        setTimeout(() => act('hamster_push', 3000), 3500);
+        return true;
+      case 'wheel':
+        act('hamster_walk_1', 8000, { ...base, x: sp.x - 4, y: sp.y + 4, onWheel: true });
+        save(note(addKm(latest.current, 0.05), today, { km: 0.05 }));
+        setTimeout(() => done(sp.x - 4, Math.min(AREA.y1, sp.y + 6)), 8000);
+        return true;
+      case 'tunnel':
+        if (cur.placed.tunnel !== 1) return false;
+        act('hamster_idle', 5000, { ...base, x: sp.x + 4, y: sp.y - 1, hidden: true, inTunnel: 'hamster_hide' });
+        setTimeout(() => set({ inTunnel: 'hamster_peek' }), 2800);
+        setTimeout(() => done(sp.x + 12, Math.min(AREA.y1, sp.y + 3)), 5000);
+        return true;
+      case 'house':
+        act('hamster_idle', 4000, { ...base, x: sp.x, y: sp.y, hidden: true });
+        setTimeout(() => done(sp.x + 4, Math.min(AREA.y1, sp.y + 4)), 4000);
+        return true;
+      case 'bed':
+        setAwakeUntil(0); // 放到床上就直接睡
+        act('hamster_sleep', 1500, { ...base, x: sp.x, y: Math.min(AREA.y1 + 3, sp.y + 2) });
+        return true;
+      case 'bowl': {
+        const food = Object.keys(FOODS).find((k) => (cur.food[k] ?? 0) > 0);
+        if (food) { eatHere(food); set({ ...base, x: sp.x + 10, y: sp.y - 1 }); return true; }
+        act('hamster_stand', 2500, { ...base, x: sp.x + 10, y: sp.y - 1 }); // 碗是空的：站起來聞一聞
+        return true;
+      }
+      case 'bottle':
+        act('hamster_stand', 3000, { ...base, x: sp.x + 4, y: Math.min(AREA.y1, sp.y + 4) });
+        save(refill(latest.current)); // 喝水順便加滿
+        return true;
+      default: return false;
+    }
+  };
+
+  // 被抓著的擺動（像鐘擺）：a 是角度，順時針為正
+  const swing = useRef({ a: 0, v: 0, lastX: null });
+  const [tilt, setTilt] = useState(0);
+  useEffect(() => {
+    if (!h.grabbed) { setTilt(0); return undefined; }
+    let raf;
+    const loop = () => {
+      const sw = swing.current;
+      sw.v += -sw.a * 0.12; sw.v *= 0.86; sw.a = Math.max(-38, Math.min(38, sw.a + sw.v));
+      setTilt(sw.a);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [h.grabbed]);
+
   // 抓倉鼠：按住拖超過一點點就是抓起來，沒拖就是摸摸
   const grab = useRef(null);
   const startGrab = (e) => {
@@ -306,6 +380,7 @@ export default function Hamster() {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     grab.current = { sx: e.clientX, sy: e.clientY, moved: false };
+    swing.current = { a: 0, v: 0, lastX: null };
   };
   const onMove = (e) => {
     if (grab.current && roomRef.current) {
@@ -313,8 +388,11 @@ export default function Hamster() {
       if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 8) return;
       const p = pctOf(e);
       if (!g.moved) { g.moved = true; stop(); petT.current.forEach(clearTimeout); wake(); }
-      const held = ['hamster_held_1', 'hamster_held_2', 'hamster_held_3'];
-      act('hamster_held_1', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(25, Math.min(98, p.y + 12)), dur: 0, grabbed: true, anim: latestH.current.anim === undefined || latestH.current.anim?.[0] !== held[0] ? held : latestH.current.anim, animMs: 240, loops: 99, flip: false });
+      // 拖著走：往右拉身體被甩向左、往左拉甩向右，停下來會晃幾下再靜止
+      const sw = swing.current;
+      if (sw.lastX != null) sw.v += (e.clientX - sw.lastX) * 0.45;
+      sw.lastX = e.clientX;
+      act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(25, Math.min(98, p.y + 12)), dur: 0, grabbed: true, anim: null, flip: false });
       return;
     }
     if (holdDrag.current && roomRef.current) { const p = pctOf(e); setHolding((o) => (o ? { ...o, x: p.x, y: p.y } : o)); return; }
@@ -332,11 +410,13 @@ export default function Hamster() {
     if (grab.current) {
       const g = grab.current; grab.current = null;
       if (!g.moved) { onPet(); return; }
-      // 放下：落在地板範圍內，愣一下再爬走
+      save(note(latest.current, today, { grabbed: 1 }));
+      // 放到東西上：做那個東西的事（沙浴盆就滾沙、跑輪就跑、床就睡…）
+      if (dropOn(latestH.current.x, latestH.current.y - 4)) return;
+      // 放在空地：落回地板，愣一下再爬走
       const x = Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x));
       const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y));
       act('hamster_walk_1', 2500, { x, y, dur: 250, grabbed: false, anim: null });
-      save(note(latest.current, today, { grabbed: 1 }));
       return;
     }
     if (holdDrag.current) {
@@ -513,7 +593,8 @@ export default function Hamster() {
             left: `${h.onWheel ? wheel.x - 1 : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * 0.5625 * 0.2 : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
             zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : 1, visibility: h.hidden ? 'hidden' : 'visible',
           }}>
-          <img src={img(h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false" style={{ transform: h.flip && !h.onWheel ? 'scaleX(-1)' : 'none' }} />
+          <img src={img(h.grabbed ? (tilt > 9 ? 'hamster_held_1' : tilt < -9 ? 'hamster_held_3' : 'hamster_held_2') : h.onWheel ? (wheelFrame ? 'hamster_walk_2' : 'hamster_walk_1') : h.anim ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : h.sprite)} alt="" draggable="false"
+            style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '68% 50%' }} />
         </button>
         {hearts.map((p) => <span key={p.id} className="ham-heart" style={{ left: `${p.x}%`, top: `${p.y}%` }}>z</span>)}
         {!s.intro && <Intro s={s} onDone={(name) => save({ ...latest.current, intro: true, name })} />}
