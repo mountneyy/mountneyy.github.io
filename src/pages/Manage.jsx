@@ -11,10 +11,9 @@ import { fmt } from '../lib/money.js';
 
 /** 「更多」的項目：[頁面, 圖示, 名稱, 小字] */
 export function useMoreLinks() {
-  const { data, user, backend } = useLedger();
+  const { data, user } = useLedger();
   return [
-    // 倉鼠還在測試：只有不加密的帳號（開發者自己、試用模式）看得到
-    ...(!backend.encrypted ? [['hamster', 'paw', '養倉鼠（beta）', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠']] : []),
+    ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠'],
     ['transactions', 'doc', '明細', ''],
     ['friends', 'people', '應收款', data.friendsOwe && data.balances.get(data.friendsOwe.id) > 0 ? `未收 ${Math.round(data.balances.get(data.friendsOwe.id)).toLocaleString()}` : ''],
     ['groups', 'people', '分帳本', (data.settings.splitBooks ?? []).length ? `${data.settings.splitBooks.length} 本` : '旅行、室友'],

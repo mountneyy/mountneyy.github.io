@@ -867,3 +867,18 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-meter b { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #6b4a3a; border-radius: 2px; }
 .ham-sprint .wheel { animation: ham-rattle 1s linear infinite; }
 @keyframes ham-rattle { 0%, 100% { transform: rotate(-.6deg); } 50% { transform: rotate(.6deg); } }
+.ham-top { position: absolute; top: 2.5%; left: 3%; right: 3%; z-index: 200; display: grid; gap: 6px; justify-items: start; pointer-events: none; }
+.ham-top > * { pointer-events: auto; }
+.ham-top .ham-hud, .ham-top .ham-side { position: static; }
+.ham-side { grid-template-columns: repeat(4, 46px) !important; }
+.ham-side button { width: 46px !important; padding: 2px 0 3px !important; }
+.ham-side img { width: 30px; height: 30px; }
+.ham-arrow { position: absolute; top: 46%; z-index: 190; width: 9%; padding: 0; border: 0; background: none; opacity: .85; }
+.ham-arrow.left { left: 1%; } .ham-arrow.right { right: 1%; }
+.ham-arrow img { width: 100%; display: block; }
+.ham-room.dim::after { content: ''; position: absolute; inset: 0; background: rgba(30, 36, 70, .38); pointer-events: none; z-index: 120; }
+.ham-cap { width: 120px; animation: ham-shake .3s linear infinite; }
+.ham-machine { width: 150px; }
+.ham-prize { position: relative; }
+.ham-cap-open { width: 70px !important; height: 70px !important; opacity: .9; }
+.ham-paw { position: absolute; inset: 15%; width: 70%; height: 70%; opacity: .85; }

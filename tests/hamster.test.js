@@ -127,7 +127,7 @@ test('抽獎：扣瓜子或券；沒有圖的稀有款不會出；保底第 30 �
   const r = draw(s, { availableArt: art, rnd: 0.1 });
   expect(r.prize.kind).toBe('rare');
   expect(r.s.stats.sinceRare).toBe(0);
-  expect(r.s.decos[r.prize.key]).toBeTruthy();
+  expect(r.s.decos[r.prize.key] || Object.keys(r.s.rares).length).toBeTruthy();
   expect(() => draw({ ...s, tickets: 0 }, { useTicket: true })).toThrow('券');
   const t = draw({ ...s, tickets: 1 }, { useTicket: true, rnd: 0 });
   expect(t.s.tickets).toBe(0);
@@ -138,7 +138,8 @@ test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以�
   const a = limitedOfWeek('2026-12-16'); const b = limitedOfWeek('2026-12-20');
   expect(a.week).toBe('2026-12-14');
   expect(a.items.map((x) => x.id)).toEqual(b.items.map((x) => x.id));
-  expect(a.items.length).toBe(3);
+  expect(a.items.length).toBe(2);
+  expect(a.festival.id).toBe('xmas');
   let s = { ...ensure(initHamster()), seeds: 1000 };
   const id = a.items[0].id;
   s = buyLimited(s, id, '2026-12-16');
@@ -239,4 +240,26 @@ test('最愛的食物要餵出來；新手任務一步一步領', () => {
   expect(() => claimQuest(s, 'name')).toThrow();
   expect(() => claimQuest(s, 'wheel')).toThrow();
   expect(QUESTS.length).toBeGreaterThan(6);
+});
+
+import { FESTIVALS, SCENES, buyFestival, festivalOf, jarImg, setScene } from '../src/lib/hamster.js';
+test('節日限定只在那段時間賣；場景要星星；抽到稀有家具可以換上', () => {
+  expect(festivalOf('2026-12-24').id).toBe('xmas');
+  expect(festivalOf('2027-02-06').id).toBe('cny');
+  expect(festivalOf('2026-07-01')).toBeNull();
+  let s = { ...ensure(initHamster()), seeds: 1000 };
+  expect(() => buyFestival(s, 'cny_lantern', '2026-12-24')).toThrow();
+  s = buyFestival(s, 'xmas_tree', '2026-12-24');
+  expect(s.decos.xmas_tree.placed).toBe(true);
+  expect(() => buyFestival(s, 'xmas_tree', '2026-12-24')).toThrow('已經');
+  expect(() => setScene(s, 'snow')).toThrow('星');
+  expect(setScene({ ...s, stars: 50 }, 'snow').scene).toBe('snow');
+  const art = new Set(['rare_wheel']);
+  const r = draw({ ...s, stats: { ...s.stats, sinceRare: 29 } }, { availableArt: art, rnd: 0 });
+  expect(r.prize.key).toBe('rare_wheel');
+  expect(r.s.placed.wheel).toBe('r');
+  expect(place(r.s, 'wheel', 'r').placed.wheel).toBe('r');
+  expect(() => place(s, 'wheel', 'r')).toThrow();
+  expect(jarImg(10)).toBe('jar_1'); expect(jarImg(600)).toBe('jar_3');
+  expect(FESTIVALS.length).toBe(4); expect(Object.keys(SCENES).length).toBe(5);
 });

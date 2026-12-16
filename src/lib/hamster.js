@@ -15,11 +15,44 @@ export const FURNITURE = {
   bed:    { name: '床', tiers: [[50, 0], [200, 10], [550, 30]] },
   tunnel: { name: '隧道', tiers: [[40, 0], [160, 8], [500, 25]] },
 };
+/** 裝飾：wall＝掛在牆上；img 沒寫就是 deco_<key> */
 export const DECOS = {
   rug: { name: '地毯', price: 80, stars: 0 },
+  bedding: { name: '木屑堆', price: 60, stars: 0, img: 'floor_bedding' },
   plant: { name: '盆栽', price: 120, stars: 5 },
+  blocks: { name: '積木', price: 90, stars: 3, img: 'floor_blocks' },
+  jar: { name: '瓜子罐', price: 100, stars: 5, img: 'jar_1' },
+  sandbath: { name: '沙浴盆', price: 150, stars: 8, img: 'floor_sandbath' },
+  seesaw: { name: '蹺蹺板', price: 160, stars: 10, img: 'floor_seesaw' },
   lamp: { name: '檯燈', price: 200, stars: 15 },
+  sofa: { name: '迷你沙發', price: 220, stars: 15, img: 'floor_sofa' },
+  swing: { name: '鞦韆', price: 240, stars: 18, img: 'floor_swing' },
+  frame: { name: '瓜子掛畫', price: 90, stars: 3, img: 'wall_frame', wall: true },
+  garland: { name: '彩旗', price: 110, stars: 6, img: 'wall_garland', wall: true },
+  clock: { name: '時鐘', price: 120, stars: 5, img: 'wall_clock', wall: true },
+  shelf: { name: '層架', price: 140, stars: 10, img: 'wall_shelf', wall: true },
+  curtain: { name: '窗簾', price: 150, stars: 8, img: 'wall_curtain', wall: true },
 };
+/** 節日限定：只有那段時間的限定商店買得到，買了就永遠是你的 */
+export const FESTIVALS = [
+  { id: 'xmas', name: '聖誕節', from: '12-01', to: '12-31', items: { xmas_tree: { name: '聖誕樹', price: 180 }, xmas_wreath: { name: '花圈', price: 120, wall: true }, xmas_stocking: { name: '聖誕襪', price: 100, wall: true } } },
+  { id: 'cny', name: '過年', from: '01-10', to: '02-28', items: { cny_lantern: { name: '紅燈籠', price: 150, wall: true }, cny_orange: { name: '一盤橘子', price: 100 }, cny_envelope: { name: '紅包', price: 88 } } },
+  { id: 'moon', name: '中秋', from: '09-01', to: '10-10', items: { moon_cake: { name: '月餅', price: 100 }, moon_lantern: { name: '兔子燈籠', price: 150 } } },
+  { id: 'halloween', name: '萬聖節', from: '10-11', to: '11-05', items: { halloween_pumpkin: { name: '南瓜燈', price: 150 } } },
+];
+export const FESTIVAL_ITEMS = Object.fromEntries(FESTIVALS.flatMap((f) => Object.entries(f.items)));
+export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.from && today.slice(5) <= f.to) ?? null;
+/** 場景：星星夠了就能切換 */
+export const SCENES = {
+  room: { name: '房間', stars: 0, day: 'bg_room_day', night: 'bg_room_night' },
+  kitchen: { name: '廚房', stars: 10, day: 'bg_kitchen' },
+  garden: { name: '花園', stars: 20, day: 'bg_garden_day', night: 'bg_garden_night' },
+  beach: { name: '海邊', stars: 30, day: 'bg_beach' },
+  snow: { name: '雪地', stars: 40, day: 'bg_snow' },
+};
+export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? { name: k };
+/** 瓜子罐：瓜子越多罐子越滿 */
+export const jarImg = (seeds) => (seeds >= 500 ? 'jar_3' : seeds >= 150 ? 'jar_2' : 'jar_1');
 /** 食物：價格、加多少飽足度、加星星 */
 export const FOODS = {
   seed: { name: '瓜子', price: 3, full: 10, stars: 0 },
@@ -132,6 +165,12 @@ export function buyFurniture(s, slot, tier) {
   return { ...s, seeds: s.seeds - price, owned: { ...s.owned, [slot]: tier }, placed: { ...s.placed, [slot]: tier } };
 }
 
+export function setScene(s, key) {
+  const sc = SCENES[key];
+  if (!sc) throw new Error('沒有這個場景');
+  if (s.stars < sc.stars) throw new Error(`需要 ${sc.stars} 顆星`);
+  return { ...s, scene: key };
+}
 export function buyDeco(s, key) {
   const d = DECOS[key];
   if (s.decos[key]) throw new Error('已經有了');
@@ -142,7 +181,7 @@ export function buyDeco(s, key) {
 
 /** 布置：家具換成已經有的某一級，或收起來（0） */
 export function place(s, slot, tier) {
-  if (tier > (s.owned[slot] ?? 0)) throw new Error('還沒有這個');
+  if (tier === 'r' ? !s.rares?.[slot] : tier > (s.owned[slot] ?? 0)) throw new Error('還沒有這個');
   return { ...s, placed: { ...s.placed, [slot]: tier } };
 }
 export const toggleDeco = (s, key) => ({ ...s, decos: { ...s.decos, [key]: { placed: !s.decos[key]?.placed } } });
@@ -181,6 +220,8 @@ export function ensure(s) {
     favKnown: s.favKnown ?? false,
     trait: s.trait ?? TRAITS[Math.floor(Math.random() * TRAITS.length)],
     quests: s.quests ?? [],
+    scene: SCENES[s.scene] ? s.scene : 'room',
+    rares: s.rares ?? {},
     diary: s.diary ?? {},
   };
 }
@@ -277,7 +318,7 @@ export const BADGES = [
   { id: 'top', title: '第一個最高級家具', test: (s) => Object.keys(FURNITURE).some((k) => (s.owned[k] ?? 0) >= 3), reward: { stars: 5 } },
   { id: 'allTop', title: '全部家具升到最高級', test: (s) => Object.keys(FURNITURE).every((k) => (s.owned[k] ?? 0) >= 3), reward: { tickets: 3 } },
   { id: 'draw10', title: '抽獎 10 次', test: (s) => s.stats.draws >= 10, reward: { tickets: 1 } },
-  { id: 'rare1', title: '抽到稀有', test: (s) => Object.keys(s.decos).some((k) => k.startsWith('rare_')), reward: { stars: 5 } },
+  { id: 'rare1', title: '抽到稀有', test: (s) => Object.keys(s.decos).some((k) => k.startsWith('rare_')) || Object.values(s.rares ?? {}).some(Boolean), reward: { stars: 5 } },
   { id: 'days100', title: '記帳 100 天', test: (s, days) => days.size >= 100, reward: { tickets: 2 } },
   ...[[10, { seeds: 50 }], [50, { seeds: 150, tickets: 1 }], [100, { seeds: 300, tickets: 2 }], [500, { tickets: 5 }]].map(([km, reward]) => ({ id: `km${km}`, title: `跑輪累積 ${km} 公里`, test: (s) => (s.run?.km ?? 0) >= km, reward })),
 ];
@@ -293,13 +334,15 @@ export function claimBadge(s0, id, days) {
 export const DRAW_COST = 50;
 export const PITY = 30;
 /** 獎池。art：圖到了才放進池子（沒有圖的稀有款先不出） */
+/** 稀有：slot 有寫的是家具的特別款（布置時可以換上），沒寫的是裝飾 */
 export const RARES = {
-  rare_wheel: { name: '金色跑輪' }, rare_house: { name: '水晶小屋' }, rare_lamp: { name: '星星燈' },
-  rare_bed: { name: '雲朵床' }, rare_tunnel: { name: '彩虹隧道' },
+  rare_wheel: { name: '金色跑輪', slot: 'wheel' }, rare_house: { name: '水晶小屋', slot: 'house' }, rare_lamp: { name: '星星燈' },
+  rare_bed: { name: '雲朵床', slot: 'bed' }, rare_tunnel: { name: '彩虹隧道', slot: 'tunnel' },
 };
+const hasRare = (s, k) => (RARES[k].slot ? !!s.rares?.[RARES[k].slot] : !!s.decos[k]);
 export function drawPool(s0, availableArt) {
   const s = ensure(s0);
-  const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !s.decos[k]);
+  const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k]);
   return [
     { w: 30, kind: 'seeds', n: 20, label: '瓜子 ×20' },
@@ -328,7 +371,12 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'seeds') n.seeds += pick.n;
   if (pick.kind === 'food') n.food[pick.key] = (n.food[pick.key] ?? 0) + pick.n;
   if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
-  if (pick.kind === 'deco' || pick.kind === 'rare') n.decos[pick.key] = { placed: true };
+  if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: true };
+  if (pick.kind === 'rare' && RARES[pick.key].slot) {
+    const slot = RARES[pick.key].slot;
+    n.rares = { ...(s.rares ?? {}), [slot]: true };
+    n.placed = { ...s.placed, [slot]: 'r' };
+  }
   n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1 };
   return { s: n, prize: pick };
 }
@@ -350,8 +398,19 @@ export const LIMITED_POOL = [
 /** 這週的限定商品（3 樣） */
 export function limitedOfWeek(today) {
   const w = weekOf(today);
-  const idx = LIMITED_POOL.map((p, i) => [hash(`${w}:${p.id}`), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, i]) => i);
-  return { week: w, ends: addDays(w, 6), items: idx.map((i) => LIMITED_POOL[i]) };
+  const idx = LIMITED_POOL.map((p, i) => [hash(`${w}:${p.id}`), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, i]) => i);
+  const fest = festivalOf(today);
+  return { week: w, ends: addDays(w, 6), items: idx.map((i) => LIMITED_POOL[i]), festival: fest, festEnds: fest ? `${today.slice(0, 4)}-${fest.to}` : null };
+}
+/** 買節日限定裝飾 */
+export function buyFestival(s0, key, today) {
+  const s = ensure(s0);
+  const f = festivalOf(today);
+  const it = f?.items[key];
+  if (!it) throw new Error('現在沒有賣這個');
+  if (s.decos[key]) throw new Error('已經有了');
+  if (s.seeds < it.price) throw new Error('瓜子不夠');
+  return { ...s, seeds: s.seeds - it.price, decos: { ...s.decos, [key]: { placed: true } } };
 }
 export function buyLimited(s0, id, today) {
   const s = ensure(s0);
