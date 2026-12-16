@@ -227,14 +227,13 @@ export default function Hamster() {
       x = ((m.left + m.width / 2 - r.left) / r.width) * 100; y = ((m.bottom - r.top) / r.height) * 100;
     }
     const away = x > 50 ? -10 : 10;
-    // 被摸頭：三格（耳朵一格一格往後壓），偶爾最後擺一張臭臉
+    // 被摸頭：三格（耳朵一格一格往後壓）
     const wasAsleep = asleep;
     act('hamster_pet_1', 6000, { x, y, dur: 0, anim: ['hamster_pet_1', 'hamster_pet_2', 'hamster_pet_3'], animMs: 260, loops: 1, flip: false });
-    const grumpy = Math.random() < 0.3;
     petT.current = [
-      setTimeout(() => act(grumpy ? 'hamster_bothered_2' : 'hamster_pet_3', 3500, { anim: null }), 900),
-      setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), grumpy ? 2400 : 1800),
-      setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), grumpy ? 4200 : 3600),
+      setTimeout(() => act('hamster_pet_3', 3500, { anim: null }), 900),
+      setTimeout(() => act(wasAsleep ? 'hamster_stretch' : 'hamster_walk_1', 2500, { anim: null }), 1800),
+      setTimeout(() => walkTo(Math.max(AREA.x0, Math.min(AREA.x1, x + away)), y, () => act('hamster_walk_1', 3000)), 3600),
     ];
 
   };
