@@ -12,7 +12,7 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
 import { HomeStocks } from './Stocks.jsx';
-import { HomeHamster } from './Hamster.jsx';
+import { HamsterInvite, HomeHamster } from './Hamster.jsx';
 import { guessInbox } from '../lib/inboxGuess.js';
 
 const VIA = { notify: '推播', applepay: 'Apple Pay', sms: '簡訊', email: 'Email', shortcut: '捷徑' };
@@ -265,6 +265,7 @@ export default function Home() {
       <button className="iconbtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
     </>}>
       <HomeNotices />
+      <HamsterInvite />
       {homeShowWorth && <WorthCard />}
       <div className="card" style={{ padding: '10px 8px 14px', display: 'grid', gap: 12 }}
         onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}

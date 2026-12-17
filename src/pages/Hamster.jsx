@@ -1155,6 +1155,22 @@ function LimitedSheet({ s, today, tryDo, onClose }) {
 }
 
 /** 首頁小卡：倉鼠現在怎樣，有東西可以領就提醒 */
+/** 還沒養倉鼠的人：首頁直接推薦（可以關掉，關了就不再出現） */
+export function HamsterInvite({ pink = false }) {
+  const { data, actions } = useLedger();
+  if (data.settings.hamster || data.settings.hamsterInviteOff || data.settings.homeShowHamster === false) return null;
+  return (
+    <div className={`ham-invite${pink ? ' pink' : ''}`}>
+      <button type="button" className="ham-invite-main" onClick={() => go('hamster')}>
+        <img src={img('a_idle_1')} alt="" />
+        <span><b>養一隻倉鼠</b><small>每天記帳就能幫牠換瓜子、買家具</small></span>
+        <em>去領養</em>
+      </button>
+      <button type="button" className="ham-invite-x" aria-label="不要" onClick={() => actions.updateSettings({ hamsterInviteOff: true }).catch(() => {})}>✕</button>
+    </div>
+  );
+}
+
 const HOME_ACTS = [['idle', 4], ['sleep', 3], ['wash', 1], ['dig', 1], ['stand', 1], ['cheeks', 1], ['eat', 1]];
 const pickHomeAct = (not) => {
   const list = HOME_ACTS.filter(([k]) => k !== not);
