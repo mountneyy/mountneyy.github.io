@@ -9,7 +9,7 @@ import {
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
-  eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
+  eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
 } from '../lib/hamster.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -306,7 +306,7 @@ export default function Hamster() {
   const badges = badgeList(s, days);
   const sign = signinState(s, today);
   const dots = {
-    games: anyGameLeft(s, today) || farmState(s, now).ready,
+    games: farmState(s, now).ready, // 只有種的瓜子可以收成才亮；遊戲本身隨時能玩，不提醒
     limited: false,
     quests: questList(s).some((q) => q.done && !q.claimed),
     tasks: questList(s).some((q) => q.done && !q.claimed),
