@@ -28,7 +28,7 @@ const OV_ORDER = [1, 2, 3, 2];
 const FEED = {seed: [[1, 2, 3, 2, 3, 4], [390, 225, 315, 215, 330, 360]], apple: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], carrot: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], corn: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], mealworm: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], strawberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], blueberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], pear: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], broccoli: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], cucumber: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], pumpkin: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], walnut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], peanut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], oat: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], shrimp: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], egg: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], chicken: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]]};
 const feedAnim = (key) => { const [order, ms] = FEED[key] ?? FEED.seed; return { anim: order.map((i) => `f_${FEED[key] ? key : 'seed'}_${i}`), animDurs: ms, loops: 1 }; };
 /** 睡在床墊上的位置：床圖由下往上約三分之一（床圖是正方形，高度要換算房間比例） */
-const bedRest = (sp, ar = 9 / 16) => ({ x: sp.x, y: sp.y - 0.34 * sp.w * ar });
+const bedRest = (sp, ar = 9 / 16) => ({ x: sp.x, y: sp.y - 0.36 * sp.w * ar });
 const KIND_TXT = { nut: '只加飽', veg: '也補水', meat: '4 小時耐餓' };
 const SQUISH = ['hamster_t_idle', 'hamster_t_low', 'hamster_t_flat', 'hamster_t_softer', 'hamster_t_melt'];
 /** 捧著吃時，食物在 hold 三格裡的位置（中心 x、中心 y、寬度，佔原圖的比例） */
@@ -75,41 +75,54 @@ const img = (n) => `./hamster/${n}.webp`;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 家具位置：x、y 是底部中心在房間裡的百分比，w 是寬度（房間寬的百分比）
+// 預設位置和大小（x、y 是底部中心，w 是房間寬的 %）：三排鋪滿整片地板，家具大小跟倉鼠成比例
 const SPOT = {
-  rug: { x: 50, y: 80, w: 62, z: 1 },
-  house: { x: 21, y: 53, w: 36 },
-  bottle: { x: 50, y: 49, w: 20 },
-  wheel: { x: 79, y: 53, w: 36 },
-  bed: { x: 23, y: 70, w: 34 },
-  tunnel: { x: 77, y: 71, w: 34 },
-  bowl: { x: 46, y: 83, w: 24 },
-  plant: { x: 90, y: 90, w: 22 },
-  lamp: { x: 9, y: 48, w: 20 },
-  rare_lamp: { x: 9, y: 48, w: 20 },
-  lamp_berry: { x: 52, y: 63, w: 15 }, lamp_moon: { x: 40, y: 62, w: 15 }, lamp_acorn: { x: 62, y: 62, w: 15 },
-  bedding: { x: 28, y: 84, w: 26 },
-  sandbath: { x: 74, y: 84, w: 26 },
-  blocks: { x: 90, y: 72, w: 18 },
-  seesaw: { x: 50, y: 66, w: 28 },
-  sofa: { x: 12, y: 80, w: 24 },
-  swing: { x: 92, y: 62, w: 22 },
-  jar: { x: 93, y: 50, w: 13 },
+  rug: { x: 50, y: 80, w: 56, z: 1 },
+  // 後排（靠牆）
+  house: { x: 21, y: 55, w: 30 },
+  bottle: { x: 50, y: 51, w: 13 },
+  wheel: { x: 79, y: 55, w: 29 },
+  lamp: { x: 7, y: 49, w: 14 },
+  rare_lamp: { x: 7, y: 49, w: 15 },
+  lamp_berry: { x: 93, y: 49, w: 13 }, lamp_moon: { x: 93, y: 49, w: 13 }, lamp_acorn: { x: 93, y: 49, w: 13 },
+  jar: { x: 36, y: 50, w: 10 },
+  // 中排
+  tunnel: { x: 23, y: 68, w: 27 },
+  bowl: { x: 50, y: 64, w: 17 },
+  bed: { x: 77, y: 69, w: 27 },
+  plant: { x: 93, y: 62, w: 16 },
+  sofa: { x: 7, y: 62, w: 18 },
+  // 前排
+  bedding: { x: 22, y: 81, w: 21 },
+  sandbath: { x: 76, y: 82, w: 23 },
+  seesaw: { x: 50, y: 77, w: 21 },
+  blocks: { x: 50, y: 84, w: 13 },
+  swing: { x: 94, y: 78, w: 16 },
+  // 牆上
   frame: { x: 47, y: 30, w: 13, z: 3 },
   garland: { x: 50, y: 40, w: 50, z: 3 },
   clock: { x: 92, y: 28, w: 13, z: 3 },
   shelf: { x: 48, y: 38, w: 24, z: 3 },
   curtain: { x: 67, y: 31, w: 46, z: 2 },
-  xmas_tree: { x: 90, y: 64, w: 24 },
   xmas_wreath: { x: 30, y: 37, w: 13, z: 3 },
   xmas_stocking: { x: 40, y: 38, w: 11, z: 3 },
   cny_lantern: { x: 93, y: 30, w: 13, z: 3 },
-  cny_orange: { x: 60, y: 86, w: 16 },
-  cny_envelope: { x: 20, y: 86, w: 11 },
-  moon_cake: { x: 60, y: 86, w: 15 },
-  moon_lantern: { x: 86, y: 78, w: 18 },
-  halloween_pumpkin: { x: 14, y: 72, w: 18 },
+  // 節慶（地上）
+  xmas_tree: { x: 93, y: 72, w: 20 },
+  cny_orange: { x: 62, y: 84, w: 14 },
+  cny_envelope: { x: 38, y: 84, w: 10 },
+  moon_cake: { x: 62, y: 84, w: 13 },
+  moon_lantern: { x: 7, y: 74, w: 15 },
+  halloween_pumpkin: { x: 7, y: 74, w: 15 },
 };
-const AREA = { x0: 14, x1: 86, y0: 58, y1: 85 };
+/** 每張家具圖底下留白多少（圖的不透明部分到哪裡）：前後順序要照「看起來的地面」排，不然倉鼠站在床前面會被床蓋住 */
+const FOOT = {'arrow_left': 0.94, 'arrow_right': 0.94, 'badge_frame': 0.94, 'bed_1': 0.89, 'bed_2': 0.87, 'bed_3': 0.85, 'bed_acorn': 0.84, 'bed_berry': 0.85, 'bed_moon': 0.84, 'bottle_1': 0.99, 'bottle_2': 0.93, 'bottle_3': 0.96, 'bottle_acorn': 0.93, 'bottle_berry': 0.93, 'bottle_moon': 0.93, 'bowl_1': 1.0, 'bowl_2': 0.86, 'bowl_3': 0.91, 'bowl_acorn': 0.81, 'bowl_berry': 0.82, 'bowl_moon': 0.82, 'cny_envelope': 0.93, 'cny_lantern': 0.93, 'cny_orange': 0.86, 'deco_lamp': 0.96, 'deco_plant': 0.92, 'deco_rug': 0.86, 'floor_bedding': 0.78, 'floor_blocks': 0.89, 'floor_sandbath': 0.79, 'floor_seesaw': 0.82, 'floor_sofa': 0.82, 'floor_swing': 0.89, 'gift_closed': 0.94, 'gift_open': 0.89, 'halloween_hat': 0.85, 'halloween_pumpkin': 0.9, 'house_1': 0.95, 'house_2': 0.95, 'house_3': 0.94, 'house_acorn': 0.93, 'house_berry': 0.93, 'house_moon': 0.92, 'jar_1': 0.92, 'jar_2': 0.92, 'jar_3': 0.92, 'lamp_acorn': 0.93, 'lamp_berry': 0.93, 'lamp_moon': 0.93, 'moon_cake': 0.92, 'moon_lantern': 0.93, 'rare_bed': 0.85, 'rare_house': 0.93, 'rare_lamp': 0.93, 'rare_tunnel': 0.86, 'rare_wheel': 0.93, 'sandbath_acorn': 0.8, 'sandbath_berry': 0.8, 'sandbath_moon': 0.81, 'tunnel_1': 0.94, 'tunnel_2': 0.83, 'tunnel_3': 0.83, 'tunnel_acorn': 0.83, 'tunnel_berry': 0.83, 'tunnel_moon': 0.83, 'ui_button': 0.61, 'ui_panel': 0.95, 'ui_tab': 0.64, 'wall_clock': 0.93, 'wall_curtain': 0.88, 'wall_frame': 0.93, 'wall_garland': 0.69, 'wall_shelf': 0.78, 'wheel_1': 0.93, 'wheel_2': 0.99, 'wheel_3': 0.97, 'wheel_acorn': 0.93, 'wheel_berry': 0.93, 'wheel_moon': 0.93, 'xmas_stocking': 0.93, 'xmas_tree': 0.93, 'xmas_wreath': 0.89};
+/** 前後順序：照看起來的地面高度（×10 讓差一點點也分得出前後） */
+const depth = (y) => Math.round(y * 10);
+const zOfThing = (name, sp, ar) => (sp.z ?? depth(sp.y - (1 - (FOOT[name] ?? 0.97)) * sp.w * ar));
+/** 床前緣（倉鼠睡進去後蓋在牠前面的那一截），從床圖的這個高度往下 */
+const BED_RIM = { bed_1: 0.53, bed_2: 0.55, bed_3: 0.56, rare_bed: 0.57 };
+const AREA = { x0: 9, x1: 91, y0: 52, y1: 84 }; // 倉鼠能走的地板
 const DEFAULT_SPOT = { x: 50, y: 76, w: 26 };
 const spotOf = (s, k) => ({ ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) });
 
@@ -348,7 +361,7 @@ export default function Hamster() {
     const loop = () => {
       const g = gaitAt(h.walk); const el = meRef.current;
       if (el) {
-        el.style.left = `${g.x}%`; el.style.top = `${g.y}%`; el.style.zIndex = String(Math.round(g.y) + 1);
+        el.style.left = `${g.x}%`; el.style.top = `${g.y}%`; el.style.zIndex = String(depth(g.y));
         if (g.frame !== last) { last = g.frame; const im = el.querySelector('img'); if (im) im.src = img(`w_${g.frame}`); }
       }
       raf = requestAnimationFrame(loop);
@@ -685,7 +698,7 @@ export default function Hamster() {
       g.drawImage(await load(img(bg)), 0, 0, W, H);
       const list = [...things.map((t) => ({ ...t, z: t.z ?? Math.round(t.y) }))];
       if (overlay) list.push(overlay);
-      else if (!h.hidden) list.push({ src: meSrc(), x: h.x, y: h.y, w: 25, z: Math.round(h.y) + 1, flip: h.flip });
+      else if (!h.hidden) list.push({ src: meSrc(), x: h.x, y: h.y, w: h.inBed ? 21 : 25, z: depth(h.y), flip: h.flip });
       list.sort((a, b) => a.z - b.z);
       for (const t of list) {
         const im = await load(t.src); const w = (t.w / 100) * W; const x = (t.x / 100) * W; const y = (t.y / 100) * H;
@@ -705,19 +718,22 @@ export default function Hamster() {
   for (const slot of Object.keys(FURNITURE)) {
     const tier = s.placed[slot];
     if (!tier) continue;
-    const src = img(slotImg(slot, tier));
-    things.push({ key: slot, src, ...spotOf(s, slot) });
+    const name = slotImg(slot, tier); const sp = spotOf(s, slot);
+    things.push({ key: slot, name, src: img(name), ...sp, z: zOfThing(name, sp, ar) });
   }
-  for (const k of Object.keys(s.decos)) if (s.decos[k]?.placed) things.push({ key: k, src: img(decoImg(k, s.seeds, s.skins)), ...spotOf(s, k) });
+  for (const k of Object.keys(s.decos)) if (s.decos[k]?.placed) { const name = decoImg(k, s.seeds, s.skins); const sp = spotOf(s, k); things.push({ key: k, name, src: img(name), ...sp, z: zOfThing(name, sp, ar) }); }
   const wheel = spotOf(s, 'wheel');
   const bowl = spotOf(s, 'bowl');
+  const bedThing = things.find((t) => t.key === 'bed');
+  const bedZ = bedThing?.z ?? 0;
+  const bedRim = h.inBed && bedThing && BED_RIM[bedThing.name] && !h.grabbed && !h.walk ? bedThing : null; // 睡在原木床、雲朵床時，床前緣蓋在倉鼠前面
   const ovOn = { wheel: s.placed.wheel && ['wheel', slotImg('wheel', s.placed.wheel)], hide: s.placed.tunnel && ['tunnel', slotImg('tunnel', s.placed.tunnel)], sandbath: s.decos.sandbath?.placed && ['sandbath', s.skins?.sandbath ? `sandbath_${s.skins.sandbath}` : 'floor_sandbath'], rest: THEMES[s.placed.bed] && ['bed', `bed_${s.placed.bed}`] };
   ovOn.peek = ovOn.hide;
   const ovKey = Object.values(ovOn).filter(Boolean).map(([, b]) => b).join();
   useEffect(() => { // 先載好，第一次播才不會閃
     for (const [act, [, base]] of Object.entries(ovOn).filter(([, v]) => v)) for (const n of [1, 2, 3]) { const im = new Image(); im.src = img(`ov_${base}_${act}_${n}`); }
   }, [ovKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); return { src: img(`ov_${base}_${ovAct}_${OV_ORDER[ovStep]}`), ...sp, z: Math.round(sp.y) + 1 }; })() : null;
+  const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); return { src: img(`ov_${base}_${ovAct}_${OV_ORDER[ovStep]}`), ...sp, z: zOfThing(base, sp, ar) + 1 }; })() : null;
 
   const sc = SCENES[s.scene] ?? SCENES.room;
   const bg = sc.day; // 每個場景固定一張圖，不分白天晚上
@@ -770,17 +786,18 @@ export default function Hamster() {
         {things.map((t) => (
           <img key={t.key} className={`ham-thing${game?.phase === 'seek' && hideSpotsOf(s).includes(t.key) ? ' seek' : ''}${game?.wrong === t.key ? ' wrong' : ''}`} src={t.src} alt="" draggable="false"
             onPointerDown={onDown(t.key)} onClick={() => guess(t.key)}
-            style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z ?? Math.round(t.y) }} />
+            style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z }} />
         ))}
+        {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
         {overlay && <img className="ham-thing" src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }} />}
         {!moving && Array.from({ length: dropsNow(s, now) }, (_, i) => { const p = dropSpot('d', i, s.dropsAt); return (
-          <button key={`d${i}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 150 }}
+          <button key={`d${i}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
             onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x))) toast(`撿到瓜子 +${latest.current.seeds - before}`); }}>
             <img src={img('food_seed')} alt="瓜子" draggable="false" />
           </button>
         ); })}
         {!moving && Array.from({ length: poopsNow(s, now) }, (_, i) => { const p = messSpot(s, i, ar); const pee = i % 3 === 1; return (
-          <button key={`p${i}`} type="button" className={pee ? 'ham-pee' : 'ham-poop'} aria-label={pee ? '清尿尿' : '清便便'} style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 150 }}
+          <button key={`p${i}`} type="button" className={pee ? 'ham-pee' : 'ham-poop'} aria-label={pee ? '清尿尿' : '清便便'} style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
             onClick={() => tryDo((x) => note(cleanPoop(x), today, { poops: 1 }), '清乾淨了 +1')}>{pee ? null : <><i /><i /></>}</button>
         ); })}
         {!moving && !!s.placed.bottle && (() => { const b = spotOf(s, 'bottle'); const low = needsOf(s, now)[1].value < 40; return (
@@ -789,7 +806,7 @@ export default function Hamster() {
             onClick={() => tryDo((x) => refill(x), '💧')}>{low && <i className="ham-drop-icon" />}</button>
         ); })()}
         {!moving && s.stash.length > 0 && (() => { const hs = spotOf(s, 'house'); return (
-          <button type="button" className="ham-stash" style={{ left: `${hs.x + 14}%`, top: `${Math.min(AREA.y1, hs.y + 6)}%`, zIndex: 140 }}
+          <button type="button" className="ham-stash" style={{ left: `${hs.x + 14}%`, top: `${Math.min(AREA.y1, hs.y + 6)}%`, zIndex: 1400 }}
             onClick={async () => { if (await confirm(`牠藏了 ${s.stash.length} 個食物，要拿回來嗎？`, { ok: '拿回來' })) tryDo((x) => takeStash(x), '拿回來了'); }}>
             {s.stash.slice(0, 3).map((k, i) => <img key={i} src={img(`food_${k}`)} alt="" style={{ marginLeft: i ? '-40%' : 0 }} />)}
           </button>
@@ -816,14 +833,14 @@ export default function Hamster() {
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
         })()}
-        {bowlFood && !!s.placed.bowl && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '11%', zIndex: 98 }} />}
+        {bowlFood && !!s.placed.bowl && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '10%', zIndex: zOfThing(slotImg('bowl', s.placed.bowl), bowl, ar) + 1 }} />}
         {!moving && !game && !h.hidden && !h.grabbed && !h.onWheel && !h.walk && s.craveDay !== today && !asleep && (
           <span className="ham-crave" style={{ left: `${h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${(h.walk ? gaitAt(h.walk).y : h.y) - 9}%` }}><img src={img(`food_${craveOf(s, today)}`)} alt="" /></span>
         )}
         <button ref={meRef} type="button" className={`ham-me${h.grabbed ? ' grabbed' : ''}`} onPointerDown={startGrab} aria-label="摸摸倉鼠，或按住拖著走"
           style={{
-            left: `${h.onWheel ? wheel.x - 1 : h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * ar * 0.2 : h.walk ? gaitAt(h.walk).y : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
-            zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : h.inBed && s.placed.bed ? Math.round(spotOf(s, 'bed').y) + 2 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
+            left: `${h.onWheel ? wheel.x - 1 : h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * ar * 0.2 : h.walk ? gaitAt(h.walk).y : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : h.inBed ? '21%' : '25%',
+            zIndex: h.grabbed ? 2600 : h.onWheel ? zOfThing(slotImg('wheel', s.placed.wheel), wheel, ar) + 1 : h.inBed && s.placed.bed ? bedZ + 1 : depth(h.y), transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
           }}>
           <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" draggable="false"
             style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '50% 88%' }} />
