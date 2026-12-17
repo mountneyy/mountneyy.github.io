@@ -24,6 +24,8 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { rest: [480, 370, 820, 340], wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
+/** 睡在床墊上的位置：床圖由下往上約三分之一（床圖是正方形，高度要換算房間比例） */
+const bedRest = (sp, ar = 9 / 16) => ({ x: sp.x, y: sp.y - 0.34 * sp.w * ar });
 const KIND_TXT = { nut: '只加飽', veg: '也補水', meat: '4 小時耐餓' };
 const SQUISH = ['hamster_t_idle', 'hamster_t_low', 'hamster_t_flat', 'hamster_t_softer', 'hamster_t_melt'];
 /** 捧著吃時，食物在 hold 三格裡的位置（中心 x、中心 y、寬度，佔原圖的比例） */
@@ -158,7 +160,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
     if (flip !== flipNow.current) {
       const was = flipNow.current;
       for (const [sprite, ms, side] of TURN) {
-        turnT.current.push(setTimeout(() => set({ sprite, dur: 0, anim: null, flip: side === 'old' ? was : side === 'new' ? flip : false }), t));
+        turnT.current.push(setTimeout(() => set({ sprite, dur: 0, anim: null, inBed: false, flip: side === 'old' ? was : side === 'new' ? flip : false }), t));
         t += ms;
       }
     }
@@ -166,7 +168,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
     turnT.current.push(setTimeout(() => {
       const w = { x0: o.x, y0: o.y, x1: x, y1: y, n, t0: Date.now() };
       walking.current = w;
-      set({ walk: w, sprite: 'walk', dur: 0, flip, anim: null });
+      set({ walk: w, sprite: 'walk', dur: 0, flip, anim: null, inBed: false });
       doneT.current = setTimeout(() => {
         walking.current = null; clearInterval(walkT.current); walkT.current = null;
         set({ x, y, walk: null, sprite: 'hamster_walk_1' });
@@ -177,15 +179,16 @@ function useHamsterAI(state, mood, onRun, arRef) {
   const act = useCallback((sprite, ms, extra = {}) => {
     busy.current = Date.now() + ms;
     if (extra.flip != null) flipNow.current = extra.flip;
-    set({ sprite, dur: 0, ...extra });
+    set({ sprite, dur: 0, ...(sprite === 'hamster_sleep' ? {} : { inBed: false }), ...extra }); // 起來做別的事就離開床
   }, []);
 
   useEffect(() => {
     if (mood === 'sleep') {
       // 沒人理就去床上（沒有床就小屋前）睡；剛打開頁面時直接在那裡睡
       const spot = state.placed.bed ? sp('bed') : sp('house');
-      const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + 2) };
-      const sleep = () => set({ ...there, inBed: !!state.placed.bed, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inSand: false, hidden: false, onWheel: false, anim: null });
+      const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + 2) }; // 走到床前
+      const onBed = state.placed.bed ? bedRest(spot, arRef?.current) : there; // 再爬上床墊
+      const sleep = () => set({ ...onBed, inBed: !!state.placed.bed, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inSand: false, hidden: false, onWheel: false, anim: null });
       if (!slept.current) { slept.current = true; stopWalk(); sleep(); return undefined; }
       const t = setTimeout(() => { busy.current = 0; walkTo(there.x, there.y, sleep); }, Math.max(0, busy.current - Date.now()));
       return () => clearTimeout(t);
@@ -510,7 +513,7 @@ export default function Hamster() {
         go(sp.x, Math.min(AREA.y1, sp.y + 2), () => { act('hamster_idle', 4000, { hidden: true }); later(() => done(sp.x + 4, Math.min(AREA.y1, sp.y + 4)), 4000); });
         return true;
       case 'bed':
-        go(sp.x, Math.min(AREA.y1 + 3, sp.y + 2), () => { setAwakeUntil(0); act('hamster_sleep', 1500); }); // 爬上床就睡
+        go(sp.x, Math.min(AREA.y1 + 3, sp.y + 2), () => { setAwakeUntil(0); act('hamster_sleep', 1500, { ...bedRest(sp, arRef.current), inBed: true, flip: false }); }); // 走到床前、爬上去睡
         return true;
       case 'bowl': {
         go(sp.x + 10, sp.y - 1, () => {
@@ -801,7 +804,7 @@ export default function Hamster() {
         <button ref={meRef} type="button" className={`ham-me${h.grabbed ? ' grabbed' : ''}`} onPointerDown={startGrab} aria-label="摸摸倉鼠，或按住拖著走"
           style={{
             left: `${h.onWheel ? wheel.x - 1 : h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * ar * 0.2 : h.walk ? gaitAt(h.walk).y : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : '25%',
-            zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
+            zIndex: h.grabbed ? 260 : h.onWheel ? Math.round(wheel.y) + 1 : h.inBed && s.placed.bed ? Math.round(spotOf(s, 'bed').y) + 2 : Math.round(h.y) + 1, transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
           }}>
           <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" draggable="false"
             style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '50% 88%' }} />
@@ -1304,7 +1307,7 @@ function CatchGame({ onEnd, onQuit }) {
     if (phase !== 'play' || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
     const x = Math.max(8, Math.min(92, ((e.clientX - r.left) / r.width) * 100));
-    st.current.flip = x > st.current.hx;
+    if (Math.abs(x - st.current.hx) > 0.3) { st.current.flip = x > st.current.hx; st.current.movedAt = performance.now(); }
     st.current.hx = x;
   };
   const s = st.current;
@@ -1313,7 +1316,7 @@ function CatchGame({ onEnd, onQuit }) {
     <div ref={ref} className="ham-game" onPointerMove={move} onPointerDown={move}>
       <div className="ham-game-hud"><span>🌻 {s.caught}</span><span>⏱ {left}</span></div>
       {s.seeds.map((sd) => <img key={sd.id} className="ham-fall" src={img('food_seed')} alt="" style={{ left: `${sd.x}%`, top: `${sd.y}%` }} />)}
-      <img className="ham-catcher" src={img(phase === 'play' ? (Math.floor(performance.now() / 300) % 2 ? 'hamster_walk_2' : 'hamster_walk_1') : 'hamster_walk_1')} alt=""
+      <img className="ham-catcher" src={img(phase === 'play' && performance.now() - (s.movedAt ?? 0) < 160 ? `w_${(Math.floor(performance.now() / 30) % 16) + 1}` : 'hamster_idle')} alt=""
         style={{ left: `${s.hx}%`, transform: `translate(-50%, -100%)${s.flip ? ' scaleX(-1)' : ''}` }} />
       {phase === 'ready' && <div className="ham-game-msg"><b>接瓜子</b><button className="btn primary" onClick={() => setPhase('play')}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
       {phase === 'done' && <div className="ham-game-msg"><p>接到 {s.caught} 顆！</p><button className="btn primary" onClick={() => onEnd(s.caught)}>收下</button></div>}
@@ -1380,8 +1383,8 @@ function SprintGame({ onEnd, onQuit, s }) {
     let id; const step = () => {
       const now = Date.now(); recent.current = recent.current.filter((x) => now - x < 1000);
       const rate = recent.current.length;
-      if (rate > 0) setFrame((f) => f ^ 1);
-      id = setTimeout(step, rate ? Math.max(60, 400 - rate * 35) : 200);
+      if (rate > 0) setFrame((f) => (f + 1) % 4); // 跑輪圖層 1-2-3-2，點越快播越快
+      id = setTimeout(step, rate ? Math.max(50, 260 - rate * 22) : 200);
     };
     step(); return () => clearTimeout(id);
   }, [phase]);
@@ -1391,8 +1394,10 @@ function SprintGame({ onEnd, onQuit, s }) {
     <GameShell title="跑輪衝刺" hint="一直點！" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`跑了 ${(taps * 0.004).toFixed(2)} 公里！`} onCollect={() => onEnd(taps)} hud={phase === 'play' && <><span>⏱ {left}</span><span>{(taps * 0.004).toFixed(2)} km</span></>}>
       <div className="ham-sprint" onPointerDown={tap}>
-        <img src={img(slotImg('wheel', tier))} alt="" className="wheel" style={{ animationDuration: `${Math.max(0.15, 1.2 - recent.current.length * 0.1)}s` }} />
-        <img src={img(frame ? 'hamster_walk_2' : 'hamster_walk_1')} alt="" className="runner" />
+        <div className="ham-sprint-wheel">
+          <img src={img(slotImg('wheel', tier))} alt="" />
+          <img src={img(`ov_${slotImg('wheel', tier)}_wheel_${OV_ORDER[frame]}`)} alt="" />
+        </div>
       </div>
     </GameShell>
   );
