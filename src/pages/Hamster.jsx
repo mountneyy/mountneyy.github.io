@@ -24,6 +24,9 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { rest: [480, 370, 820, 340], wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
+/** 吃東西：每種食物一段逐格（f_<食物>_<格>），照順序和毫秒播一次，最後一格是吃完的待機 */
+const FEED = {seed: [[1, 2, 3, 2, 3, 4], [390, 225, 315, 215, 330, 360]], apple: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], carrot: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], corn: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], mealworm: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], strawberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], blueberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], pear: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], broccoli: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], cucumber: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], pumpkin: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], walnut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], peanut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], oat: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], shrimp: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], egg: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], chicken: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]]};
+const feedAnim = (key) => { const [order, ms] = FEED[key] ?? FEED.seed; return { anim: order.map((i) => `f_${FEED[key] ? key : 'seed'}_${i}`), animDurs: ms, loops: 1 }; };
 /** 睡在床墊上的位置：床圖由下往上約三分之一（床圖是正方形，高度要換算房間比例） */
 const bedRest = (sp, ar = 9 / 16) => ({ x: sp.x, y: sp.y - 0.34 * sp.w * ar });
 const KIND_TXT = { nut: '只加飽', veg: '也補水', meat: '4 小時耐餓' };
@@ -179,7 +182,8 @@ function useHamsterAI(state, mood, onRun, arRef) {
   const act = useCallback((sprite, ms, extra = {}) => {
     busy.current = Date.now() + ms;
     if (extra.flip != null) flipNow.current = extra.flip;
-    set({ sprite, dur: 0, ...(sprite === 'hamster_sleep' ? {} : { inBed: false }), ...extra }); // 起來做別的事就離開床
+    // 沒指定逐格動畫就清掉上一段（吃東西、被摸的動畫不會黏著）；起來做別的事就離開床
+    set({ sprite, dur: 0, anim: null, animDurs: null, ...(sprite === 'hamster_sleep' ? {} : { inBed: false }), ...extra, ...(extra.anim && !extra.animDurs ? { animDurs: null } : {}) });
   }, []);
 
   useEffect(() => {
@@ -250,6 +254,7 @@ export default function Hamster() {
   const [game, setGame] = useState(null); // 躲貓貓
   const [game2, setGame2] = useState(null); // 小遊戲 id
   const [holding, setHolding] = useState(null); // 拿著食物
+  useEffect(() => { if (holding?.key) for (const f of feedAnim(holding.key).anim) { const im = new Image(); im.src = img(f); } }, [holding?.key]); // 拿起食物就先載好吃的動畫
   const holdDrag = useRef(false);
   const roomRef = useRef(null);
   // 滿版：房間跟著螢幕比例，高度換算要用實際寬高比
@@ -315,7 +320,18 @@ export default function Hamster() {
   latestH.current = h;
   // 多格動畫（被摸、被抓）：h.anim 是圖片清單
   const [animFrame, setAnimFrame] = useState(0);
-  useEffect(() => { if (!h.anim) return undefined; setAnimFrame(0); const t = setInterval(() => setAnimFrame((f) => f + 1), h.animMs ?? 220); return () => clearInterval(t); }, [h.anim, h.animMs]);
+  useEffect(() => {
+    if (!h.anim) return undefined;
+    setAnimFrame(0);
+    if (h.animDurs) { // 每格不同毫秒（吃東西）
+      let i = 0; let t;
+      const next = () => { t = setTimeout(() => { i += 1; setAnimFrame(i); if (i < h.animDurs.length - 1) next(); }, h.animDurs[i]); };
+      next();
+      return () => clearTimeout(t);
+    }
+    const t = setInterval(() => setAnimFrame((f) => f + 1), h.animMs ?? 220);
+    return () => clearInterval(t);
+  }, [h.anim, h.animMs, h.animDurs]);
   // 在跑輪上：原地快速踩步
   const ovAct = h.grabbed ? null : h.inBed && h.sprite === 'hamster_sleep' && THEMES[s.placed.bed] ? 'rest' : h.onWheel ? 'wheel' : h.inSand ? 'sandbath' : h.inTunnel === 'hamster_hide' ? 'hide' : h.inTunnel === 'hamster_peek' ? 'peek' : null;
   const ovStep = useLoop(ovAct);
@@ -413,8 +429,10 @@ export default function Hamster() {
         toast('太飽了，牠塞進頰囊拿去藏起來');
         return;
       }
-      act(key === 'seed' ? 'hamster_eat' : 'hamster_hold', 3500, { food: key });
-      setTimeout(() => { act('hamster_stuff', 1800); setBowlFood(null); setTimeout(() => act('hamster_cheeks', 2500), 1800); }, 3500);
+      const fa = feedAnim(key); const total = fa.animDurs.reduce((a, b) => a + b, 0);
+      stop(); // 正在走或轉身的話先停下來，不然走路會蓋掉吃東西的動畫
+      act(fa.anim[fa.anim.length - 1], total + 2500, { ...fa, food: key, flip: false });
+      petT.current.push(setTimeout(() => { setBowlFood(null); act('hamster_cheeks', 2500); }, total + 400)); // 吃完鼓著腮幫子
     };
     if (!fromBowl) { go2(); return; }
     const bw = spotOf(latest.current, 'bowl');
@@ -628,7 +646,7 @@ export default function Hamster() {
   const startHide = () => {
     wake();
     const spots = hideSpotsOf(latest.current);
-    if (spots.length < 2) { toast('要擺 2 個以上能躲的家具（小屋、隧道、床）'); return; }
+    if (spots.length < 2) { toast('要擺 2 個以上能躲的地方（小屋、隧道、床、木屑堆）'); return; }
     const spot = spots[Math.floor(Math.random() * spots.length)];
     setSheet(null);
     setGame({ phase: 'hiding', spot, tries: 0 });
@@ -643,6 +661,7 @@ export default function Hamster() {
       setTimeout(() => act('hamster_walk_1', 3000, { inTunnel: null, hidden: false, x: sp0.x + 12, y: Math.min(95, sp0.y + 3), dur: 0 }), 1600);
       return;
     }
+    if (spot === 'bedding') { act('hamster_dig', 2500, { hidden: false, x: sp0.x, y: Math.min(95, sp0.y + 1), dur: 0 }); return; } // 從木屑堆鑽出來
     act('hamster_stand', 2500, { hidden: false, x: sp0.x + 6, y: Math.min(95, sp0.y + 3), dur: 0 });
   };
   const guess = (key) => {
@@ -650,7 +669,7 @@ export default function Hamster() {
     if (key === game.spot) {
       const r = foundHamster(latest.current, today);
       save(note(r.s, today, { found: 1 }));
-      toast(r.reward ? '找到了！瓜子 +5、⭐ +1' : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
+      toast(r.reward ? `找到了！瓜子 +${r.reward.seeds}` : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
       reveal(key);
     } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot); }
     else { setGame({ ...game, tries: game.tries + 1, wrong: key }); toast('不在這裡，再猜一次'); }
@@ -701,8 +720,8 @@ export default function Hamster() {
   const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); return { src: img(`ov_${base}_${ovAct}_${OV_ORDER[ovStep]}`), ...sp, z: Math.round(sp.y) + 1 }; })() : null;
 
   const sc = SCENES[s.scene] ?? SCENES.room;
-  const bg = dark && sc.night ? sc.night : sc.day;
-  const dim = dark && !sc.night;
+  const bg = sc.day; // 每個場景固定一張圖，不分白天晚上
+  const dim = false;
   const sceneKeys = Object.keys(SCENES);
   const shiftScene = (d) => {
     const i = sceneKeys.indexOf(s.scene);
@@ -900,7 +919,7 @@ export default function Hamster() {
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
           <div className="ham-sec"><span className="ham-timer">{recordedToday ? <>今天還能拿 <img src={img('icon_coin')} alt="" style={{ width: 16, verticalAlign: -3 }} /> {gameSeedsLeft(s, today)}</> : '📒 記帳後才有瓜子'}</span></div>
           <div className="ham-grid">
-            <button type="button" onClick={() => startHide()}>
+            <button type="button" disabled={hideSpotsOf(s).length < 2} onClick={() => startHide()}>
               <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
             </button>
             {Object.entries(GAMES).map(([id, g]) => (
@@ -1315,6 +1334,7 @@ function CatchGame({ onEnd, onQuit }) {
   return (
     <div ref={ref} className="ham-game" onPointerMove={move} onPointerDown={move}>
       <div className="ham-game-hud"><span>🌻 {s.caught}</span><span>⏱ {left}</span></div>
+      {phase === 'play' && <button type="button" className="ham-game-x" aria-label="不玩了" onPointerDown={(e) => e.stopPropagation()} onClick={onQuit}><img src={img('icon_close')} alt="" /></button>}
       {s.seeds.map((sd) => <img key={sd.id} className="ham-fall" src={img('food_seed')} alt="" style={{ left: `${sd.x}%`, top: `${sd.y}%` }} />)}
       <img className="ham-catcher" src={img(phase === 'play' && performance.now() - (s.movedAt ?? 0) < 160 ? `w_${(Math.floor(performance.now() / 30) % 16) + 1}` : 'hamster_idle')} alt=""
         style={{ left: `${s.hx}%`, transform: `translate(-50%, -100%)${s.flip ? ' scaleX(-1)' : ''}` }} />
@@ -1330,6 +1350,7 @@ function GameShell({ title, hint, phase, onStart, onQuit, result, onCollect, hud
   return (
     <div className="ham-game">
       {hud && <div className="ham-game-hud">{hud}</div>}
+      {phase === 'play' && <button type="button" className="ham-game-x" aria-label="不玩了" onClick={onQuit}><img src={img('icon_close')} alt="" /></button>}
       {children}
       {phase === 'ready' && <div className="ham-game-msg"><b>{title}</b>{hint && <p>{hint}</p>}<button className="btn primary" onClick={onStart}>開始</button><button className="link small" onClick={onQuit}>不玩了</button></div>}
       {phase === 'done' && <div className="ham-game-msg"><p>{result}</p><button className="btn primary" onClick={onCollect}>收下</button></div>}

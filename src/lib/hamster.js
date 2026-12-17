@@ -570,7 +570,8 @@ export function buyLimited(s0, id, today) {
 // ---------- 躲貓貓：每天前 3 次找到有獎勵 ----------
 export const HIDE_DAILY = 3;
 export const HIDE_SPOTS = ['house', 'tunnel', 'bed'];
-export const hideSpotsOf = (s) => HIDE_SPOTS.filter((k) => (s.placed?.[k] ?? 0) > 0);
+// 能躲的地方：小屋、隧道、床（任何款式，含稀有、主題款），再加上木屑堆（鑽進去）
+export const hideSpotsOf = (s) => [...HIDE_SPOTS.filter((k) => !!s.placed?.[k]), ...(s.decos?.bedding?.placed ? ['bedding'] : [])];
 export function foundHamster(s0, today) {
   const s = bump(s0, 'hides', today);
   const n = s.log.hides;
@@ -671,14 +672,16 @@ export function addKm(s0, km, now = Date.now()) {
 // ---------- 接瓜子：每天 3 次 ----------
 export const GAME_DAILY = 3;
 /** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
+// 每玩一次：參加就有 2，表現再加最多 10（一次最多 12）；一天全部遊戲加起來最多 60
+// 門檻照實測：普通玩大約 6～8，玩得好 10～12
 export const GAMES = {
-  catch: { name: '接瓜子', reward: (n) => Math.min(12, Math.floor(n / 3)) },
-  memory: { name: '翻翻看', reward: (moves) => (moves <= 8 ? 12 : moves <= 12 ? 8 : 4) },
-  sprint: { name: '跑輪衝刺', reward: (taps) => Math.min(12, Math.floor(taps / 5)) },
-  peek: { name: '哪個洞', reward: (hits) => Math.min(12, hits) },
-  stuff: { name: '塞頰囊', reward: (n) => Math.min(12, n) },
+  catch: { name: '接瓜子', reward: (n) => 2 + Math.min(10, Math.floor(n / 4)) },         // 25 秒接 40 顆拿滿
+  memory: { name: '翻翻看', reward: (moves) => 2 + (moves <= 9 ? 10 : moves <= 13 ? 7 : moves <= 18 ? 4 : 1) },
+  sprint: { name: '跑輪衝刺', reward: (taps) => 2 + Math.min(10, Math.floor(taps / 6)) },  // 10 秒點 60 下拿滿
+  peek: { name: '哪個洞', reward: (hits) => 2 + Math.min(10, Math.floor(hits * 0.8)) },  // 20 秒抓 13 次拿滿
+  stuff: { name: '塞頰囊', reward: (n) => 2 + Math.min(10, n) },
 };
-export const GAME_SEEDS_DAILY = 50; // 每次最多 12，一天全部遊戲加起來最多 50（大約一抽）
+export const GAME_SEEDS_DAILY = 60;
 const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
 export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
 /** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */
