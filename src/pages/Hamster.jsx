@@ -755,7 +755,7 @@ export default function Hamster() {
               {!sideOpen && Object.values(dots).some(Boolean) && <em />}
             </button>
             {sideOpen && [['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['diary', 'icon_album', '日記'], ['photo', 'icon_camera', '拍照'], ['scene', sc.day, '場景']].map(([k, ic, l]) => (
-              <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
+              <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" className={k === 'scene' ? 'scene' : undefined} /><span>{l}</span>{dots[k] && <em />}</button>
             ))}
           </div>
         )}
@@ -1068,13 +1068,12 @@ function GachaSheet({ s, save, latest, onClose }) {
         const pool = drawPool(s, ART);
         const total = pool.reduce((a, p) => a + p.w, 0);
         const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
-        const got = Object.keys(RARES).filter((k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k]));
         return Object.entries(TIERS).map(([tier, t]) => {
           const items = pool.filter((p) => p.tier === tier);
           const pct = (items.reduce((a, p) => a + p.w, 0) / total) * 100;
           // 食物合成一格（16 種共用機率）
           const shown = items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
-          if (!shown.length && !(tier === 'legend' && got.length)) return null;
+          if (!shown.length) return null; // 這一級全部拿到了就整個不顯示
           return (
             <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
               <div className="ham-tier-head"><b>{t.name}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
@@ -1082,7 +1081,6 @@ function GachaSheet({ s, save, latest, onClose }) {
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
                   : <div key={i} className="ham-pool-item"><img src={img(srcOf(p))} alt="" /><span>{p.label}</span></div>))}
-                {tier === 'legend' && got.map((k) => <div key={k} className="ham-pool-item got"><img src={img(k)} alt="" /><span>✓ {RARES[k].name}</span></div>)}
               </div>
             </div>
           );
