@@ -926,3 +926,15 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-pet, .pink-app .ham-pet { position: relative; left: auto; right: auto; bottom: auto; top: auto; width: 46px; height: 46px; flex: none; z-index: 1; }
 .ham-pet-bubble { top: -8px; left: -10px; width: 24px; height: 24px; }
 .ham-pet em { top: 2px; right: 2px; }
+
+/* 倉鼠頁滿版：蓋住上方標題列和下方分頁列；手機上跟著螢幕比例，寬螢幕維持 9:16 置中 */
+.ham-full { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; background: #3a2d26; overscroll-behavior: none; }
+.ham-full .ham-room { width: min(100vw, 560px, 100dvh * 9 / 16); height: 100dvh; aspect-ratio: auto; margin: 0; border-radius: 0; }
+@media (max-width: 600px) { .ham-full .ham-room { width: 100vw; } }
+.ham-full .ham-top { top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 12px; }
+.ham-full .ham-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+.ham-back, .ham-name { font-family: inherit; cursor: pointer; min-height: 32px; }
+.ham-back { padding: 0 6px !important; }
+.ham-name { padding: 3px 10px !important; }
+.ham-back svg { width: 18px; height: 18px; }
+.ham-name { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
