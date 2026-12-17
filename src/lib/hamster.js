@@ -50,6 +50,13 @@ export function placeTheme(s0, theme) {
   for (const p of owned) s = putThemed(s, p, theme);
   return s;
 }
+/** 砂盆當家具擺：0＝收起來、null＝原本的綠色、主題名＝那一款 */
+export function placeSandbath(s0, choice) {
+  const s = ensure(s0);
+  if (choice === 0) return { ...s, decos: { ...s.decos, sandbath: { ...(s.decos.sandbath ?? {}), placed: false } } };
+  if (choice && !s.themed[`sandbath_${choice}`]) throw new Error('還沒有這個');
+  return { ...s, skins: { ...s.skins, sandbath: choice ?? null }, decos: { ...s.decos, sandbath: { ...(s.decos.sandbath ?? {}), placed: true } } };
+}
 /** 砂盆外觀：null＝原本的綠色 */
 export function setSkin(s0, piece, theme) {
   const s = ensure(s0);

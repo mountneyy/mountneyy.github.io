@@ -364,3 +364,12 @@ test('抽獎：同一個獎不會連兩次；主題家具在獎池裡、抽到�
   const full = { ...s, signin: { ...s.signin, cards: 3 } };
   expect(poolG(full, new Set()).some((p) => p.kind === 'card')).toBe(false);
 });
+
+import { placeSandbath } from '../src/lib/hamster.js';
+test('砂盆當家具：收起來、原本款、主題款', () => {
+  let s = { ...ensure(initHamster(0)), themed: { sandbath_moon: true } };
+  s = placeSandbath(s, 0); expect(s.decos.sandbath.placed).toBe(false);
+  s = placeSandbath(s, 'moon'); expect(s.decos.sandbath.placed).toBe(true); expect(s.skins.sandbath).toBe('moon');
+  s = placeSandbath(s, null); expect(s.skins.sandbath).toBe(null);
+  expect(() => placeSandbath(s, 'berry')).toThrow();
+});

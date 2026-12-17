@@ -6,7 +6,7 @@ import {
   drawPool, TIERS, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -1261,21 +1261,23 @@ function Decorate({ s, tryDo, onClose, onMove }) {
           </div>
         </div>
       ))}
-      {Object.keys(THEMES).some((th) => s.themed?.[`sandbath_${th}`]) && (
-        <div style={{ marginBottom: 12 }}>
-          <div className="small muted" style={{ margin: '0 4px 6px' }}>砂盆</div>
-          <div className="ham-grid three">
-            {[null, ...Object.keys(THEMES).filter((th) => s.themed?.[`sandbath_${th}`])].map((th) => (
-              <button key={th ?? 'base'} type="button" className={(s.skins?.sandbath ?? null) === th ? 'own' : ''} onClick={() => tryDo((x) => setSkin(x, 'sandbath', th))}>
-                <img src={img(th ? `sandbath_${th}` : 'floor_sandbath')} alt="" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {Object.keys(s.decos).length > 0 && (
+      {/* 砂盆是家具：跟上面一樣一排選款式 */}
+      <div style={{ marginBottom: 12 }}>
+        <div className="small muted" style={{ margin: '0 4px 6px' }}>砂盆</div>
         <div className="ham-grid three">
-          {Object.keys(s.decos).map((k) => (
+          {[0, null, ...Object.keys(THEMES).filter((th) => s.themed?.[`sandbath_${th}`])].map((t) => {
+            const on = t === 0 ? !s.decos.sandbath?.placed : !!s.decos.sandbath?.placed && (s.skins?.sandbath ?? null) === t;
+            return (
+              <button key={t ?? 'base'} type="button" className={on ? 'own' : ''} onClick={() => tryDo((x) => placeSandbath(x, t))}>
+                {t === 0 ? <div className="ham-none">收起來</div> : <img src={img(t ? `sandbath_${t}` : 'floor_sandbath')} alt="" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {Object.keys(s.decos).some((k) => k !== 'sandbath') && (
+        <div className="ham-grid three">
+          {Object.keys(s.decos).filter((k) => k !== 'sandbath').map((k) => (
             <button key={k} type="button" className={s.decos[k].placed ? 'own' : ''} onClick={() => tryDo((x) => toggleDeco(x, k))}>
               <img src={img(decoImg(k, s.seeds, s.skins))} alt="" /><span>{decoName(k)} · {s.decos[k].placed ? '擺著' : '收著'}</span>
             </button>
