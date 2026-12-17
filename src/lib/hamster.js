@@ -466,17 +466,22 @@ const hasRare = (s, k) => (RARES[k].slot ? !!s.rares?.[RARES[k].slot] : !!s.deco
 export function drawPool(s0, availableArt) {
   const s = ensure(s0);
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
-  const decos = Object.keys(DECOS).filter((k) => !s.decos[k]);
-  return [
-    { w: 30, kind: 'seeds', n: 15, label: '瓜子 ×15' },
-    { w: 10, kind: 'seeds', n: 60, label: '瓜子 ×60' },
-    { w: 22, kind: 'food', key: 'corn', n: 3, label: '玉米 ×3' },
-    { w: 15, kind: 'food', key: 'mealworm', n: 2, label: '麵包蟲 ×2' },
-    { w: 8, kind: 'card', n: 1, label: '補簽卡' },
-    ...decos.map((k) => ({ w: 10 / decos.length, kind: 'deco', key: k, label: DECOS[k].name })),
+  const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
+  const themed = Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => [p, th])).filter(([p, th]) => !s.themed?.[`${p}_${th}`]);
+  const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
+  // 收藏品（裝飾、主題家具、稀有）占大半，拿過的不會再出；消耗品分散成很多種，上一次抽到的這次不會再出
+  const pool = [
+    { w: 12, kind: 'seeds', n: 15, label: '瓜子 ×15' },
+    { w: 5, kind: 'seeds', n: 60, label: '瓜子 ×60' },
+    ...foods.map((k) => ({ w: 20 / foods.length, kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
+    ...((s.signin?.cards ?? 0) < 3 ? [{ w: 5, kind: 'card', n: 1, label: '補簽卡' }] : []),
+    ...decos.map((k) => ({ w: 28 / decos.length, kind: 'deco', key: k, label: DECOS[k].name })),
+    ...themed.map(([p, th]) => ({ w: 25 / themed.length, kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ...rares.map((k) => ({ w: 5 / rares.length, kind: 'rare', key: k, label: RARES[k].name })),
   ];
+  return pool.filter((p) => prizeId(p) !== s.stats?.lastPrize);
 }
+const prizeId = (p) => `${p.kind}:${p.key ?? p.n}`;
 /** 抽一次：rnd 是 0–1 的亂數（測試用） */
 export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Math.random() } = {}) {
   const s = ensure(s0);
@@ -495,12 +500,13 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'food') n.food[pick.key] = (n.food[pick.key] ?? 0) + pick.n;
   if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
   if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: true };
+  if (pick.kind === 'themed') n.themed = { ...(s.themed ?? {}), [pick.key]: true }; // 收進來，要不要換上去自己決定
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };
     n.placed = { ...s.placed, [slot]: 'r' };
   }
-  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1 };
+  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, lastPrize: prizeId(pick) };
   return { s: n, prize: pick };
 }
 

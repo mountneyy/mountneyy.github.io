@@ -1028,8 +1028,10 @@ function GachaSheet({ s, save, latest, onClose }) {
             {prize.kind === 'food' && <img src={img(`food_${prize.key}`)} alt="" />}
             {(prize.kind === 'deco' || prize.kind === 'rare') && <img src={img(RARES[prize.key]?.slot || RARES[prize.key] ? prize.key : decoImg(prize.key))} alt="" />}
             {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
+            {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
             <b>{prize.kind === 'rare' ? '✨ 稀有！' : ''}{prize.label}</b>
             {(prize.kind === 'deco' || prize.kind === 'rare') && <span className="small muted">已經擺進房間，可以在布置調整</span>}
+            {prize.kind === 'themed' && <span className="small muted">收進來了，到布置換上</span>}
           </div>
         ) : <img className="ham-machine" src={img('gacha_machine')} alt="" />}
       </div>
@@ -1039,8 +1041,9 @@ function GachaSheet({ s, save, latest, onClose }) {
       </div>
       <div className="ham-pity"><span>保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
       <div className="ham-pool">
-        {drawPool(s, ART).map((p, i) => {
-          const src = p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' ? p.key : decoImg(p.key, s.seeds);
+        {drawPool(s, ART).filter((p, i, all) => p.kind !== 'food' || all.findIndex((q) => q.kind === 'food') === i).map((p, i) => {
+          if (p.kind === 'food') return <div key="food" className="ham-pool-item food"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>;
+          const src = p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds);
           return <div key={i} className={`ham-pool-item ${p.kind}`}><img src={img(src)} alt="" /><span>{p.label}</span></div>;
         })}
         {Object.keys(RARES).filter((k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => (

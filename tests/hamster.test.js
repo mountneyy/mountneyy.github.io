@@ -346,3 +346,19 @@ test('食物：蔬果補水、蛋白質耐餓、同一種吃膩、今天想吃�
   expect(w1.seeds).toBe(20);
   expect(feedF({ ...w1, recent: [] }, want, now).seeds).toBe(20);
 });
+
+import { draw as drawG, drawPool as poolG } from '../src/lib/hamster.js';
+test('抽獎：同一個獎不會連兩次；主題家具在獎池裡、抽到就收著；補簽卡滿了不出', () => {
+  let s = { ...ensure(initHamster(0)), seeds: 100000 };
+  let last = null;
+  for (let i = 0; i < 300; i++) {
+    const r = drawG(s, { rnd: (i * 0.6180339) % 1 });
+    const id = `${r.prize.kind}:${r.prize.key ?? r.prize.n}`;
+    expect(id).not.toBe(last);
+    last = id; s = r.s;
+  }
+  expect(Object.keys(s.themed).length).toBeGreaterThan(0);
+  expect(s.placed.house).toBe(1); // 抽到主題家具不會自己換掉
+  const full = { ...s, signin: { ...s.signin, cards: 3 } };
+  expect(poolG(full, new Set()).some((p) => p.kind === 'card')).toBe(false);
+});
