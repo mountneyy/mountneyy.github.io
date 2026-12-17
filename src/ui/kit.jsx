@@ -221,7 +221,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('scroll', () => { if (locks) realign(); }, { passive: true });
 }
 export const go = (name, arg) => { location.hash = arg ? `${name}/${encodeURIComponent(arg)}` : name; };
-export const back = (fallback = 'home') => { if (history.length > 1) history.back(); else go(fallback); };
+// 只有這次打開 app 之後在 app 裡走過的頁才用「上一頁」；app 被系統關掉再打開時，history 裡的上一頁可能是同一頁或根本不在 app 裡，按了會卡住
+export const back = (fallback = 'home') => { if (visited.length >= 2) history.back(); else go(fallback); };
 
 // ---------- 頁面框架 ----------
 export function Page({ title, onBack, right, children }) {
