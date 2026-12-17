@@ -575,7 +575,7 @@ export default function Hamster() {
       const sw = swing.current;
       if (sw.lastX != null) sw.v += (e.clientX - sw.lastX) * 0.04;
       sw.lastX = e.clientX;
-      act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(18, Math.min(98, p.y + 2)), dur: 0, grabbed: true, anim: null, flip: false });
+      act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(14, Math.min(94, p.y - 4)), dur: 0, grabbed: true, anim: null, flip: false });
       return;
     }
     if (holdDrag.current && roomRef.current) { const p = pctOf(e); setHolding((o) => (o ? { ...o, x: p.x, y: p.y } : o)); return; }
@@ -601,10 +601,10 @@ export default function Hamster() {
       if (!g.moved) { onPet(e); return; }
       save(note(latest.current, today, { grabbed: 1 }));
       // 放到東西上：做那個東西的事（沙浴盆就滾沙、跑輪就跑、床就睡…）
-      if (dropOn(latestH.current.x, latestH.current.y + 6)) return;
+      if (dropOn(latestH.current.x, latestH.current.y + 12)) return;
       // 放在空地：落回地板，愣一下再爬走
       const x = Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x));
-      const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y + 10));
+      const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y + 16));
       act('hamster_walk_1', 2500, { x, y, dur: 250, grabbed: false, anim: null });
       return;
     }
@@ -795,7 +795,7 @@ export default function Hamster() {
         })()}
         {bowlFood && !!s.placed.bowl && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '11%', zIndex: 98 }} />}
         {!moving && !game && !h.hidden && !h.grabbed && !h.onWheel && !h.walk && s.craveDay !== today && !asleep && (
-          <span className="ham-crave" style={{ left: `${h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${(h.walk ? gaitAt(h.walk).y : h.y) - 14}%` }}><img src={img(`food_${craveOf(s, today)}`)} alt="" /></span>
+          <span className="ham-crave" style={{ left: `${h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${(h.walk ? gaitAt(h.walk).y : h.y) - 9}%` }}><img src={img(`food_${craveOf(s, today)}`)} alt="" /></span>
         )}
         <button ref={meRef} type="button" className={`ham-me${h.grabbed ? ' grabbed' : ''}`} onPointerDown={startGrab} aria-label="摸摸倉鼠，或按住拖著走"
           style={{
