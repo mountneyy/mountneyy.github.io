@@ -49,7 +49,7 @@ describe('加密後端', () => {
     const [t] = await be.insert('transactions', [{ type: 'expense', account_id: acc.id, category_id: 'c', amount: 120, fx_rate: 1, to_amount: null, to_fx_rate: null, note: '拉麵', counterparty: '一蘭', occurred_at: '2026-12-01T04:00:00Z' }]);
     const st = inner.db.transactions.get(t.id);
     expect(st).toMatchObject({ amount: 0, fx_rate: 1, to_amount: null, to_fx_rate: null, note: '', counterparty: null, type: 'expense', occurred_at: '2026-12-01T04:00:00Z' });
-    expect(JSON.stringify({ ...st, enc: undefined })).not.toMatch(/拉麵|一蘭|120/); // 密文是亂數，可能剛好出現 120
+    expect(JSON.stringify({ ...st, enc: undefined, id: undefined, account_id: undefined, user_id: undefined })).not.toMatch(/拉麵|一蘭|120/); // 密文、隨機 id 都可能剛好出現 120
 
   });
 
