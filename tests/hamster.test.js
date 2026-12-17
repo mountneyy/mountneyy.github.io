@@ -188,11 +188,13 @@ test('照顧：水會喝完、地上會掉瓜子、會便便；太髒或沒水�
 });
 
 import { STASH_FULL, addKm, daysTogether, diaryLine, eatStash, farmState, finishGame, gamesLeft, harvest, note, plantSeeds, runTick, takeStash } from '../src/lib/hamster.js';
-test('囤糧：太飽還餵會藏起來、餓了自己吃、可以翻出來', () => {
+test('吃飽了還是會吃；以前藏的餓了自己吃、可以翻出來', () => {
   const t0 = new Date('2026-12-16T10:00:00').getTime();
   let s = { ...ensure(initHamster(t0)), full: 95, fullAt: t0, food: { corn: 2 } };
-  s = feed(s, 'corn', t0);
-  expect(s.stash).toEqual(['corn']); expect(s.stashed).toBe(true); expect(s.full).toBe(95);
+  s = feed(s, 'corn', t0); // 吃飽了還是會吃
+  expect(s.stashed).toBe(false); expect(s.full).toBe(100); expect(s.food.corn).toBe(1);
+  s = { ...s, stash: ['corn'], food: { corn: 1 } }; // 以前藏的
+  expect(s.stash).toEqual(['corn']);
   expect(eatStash(s, t0).ate).toBeNull();
   const hungry = { ...s, full: 30 };
   const r = eatStash(hungry, t0);

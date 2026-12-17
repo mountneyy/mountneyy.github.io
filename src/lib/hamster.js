@@ -241,16 +241,13 @@ export function craveOf(s, today) {
   return keys[(x >>> 0) % keys.length];
 }
 
-export const STASH_FULL = 85;  // 這麼飽還餵，牠會塞進頰囊拿去藏
+export const STASH_FULL = 85;  // （舊版：太飽還餵會藏起來；現在餵了都直接吃，之前藏的照樣會拿出來吃）
 export const STASH_MAX = 8;
 export function feed(s, key, now = Date.now()) {
   if (!(s.food[key] > 0)) throw new Error('沒有這個食物了');
   const f = FOODS[key];
   const food = { ...s.food, [key]: s.food[key] - 1 };
-  const cur = fullNow(s, now);
-  if (cur >= STASH_FULL && (s.stash ?? []).length < STASH_MAX) {
-    return { ...s, food, full: cur, fullAt: now, stash: [...(s.stash ?? []), key], stashed: true };
-  }
+  const cur = fullNow(s, now); // 吃飽了還是會吃（就是想餵），飽足度最多到 100
   const bored = boredOf(s, key);
   if (bored >= BORED_REFUSE) throw new Error('吃膩了');
   const kind = FOOD_KIND[key];
