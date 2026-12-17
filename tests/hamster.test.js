@@ -135,7 +135,7 @@ test('抽獎：扣瓜子或券；沒有圖的稀有款不會出；保底第 30 �
   expect(() => draw({ ...s, tickets: 0 }, { useTicket: true })).toThrow('券');
   const t = draw({ ...s, tickets: 1 }, { useTicket: true, rnd: 0 });
   expect(t.s.tickets).toBe(0);
-  expect(t.s.seeds).toBe(s.seeds + 15); // 抽到瓜子 ×15、沒扣瓜子
+  expect(t.s.seeds).toBe(s.seeds + 10); // 抽到瓜子 ×10、沒扣瓜子
 });
 
 test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以再買', () => {
@@ -263,7 +263,7 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(() => setScene(s, 'snow')).toThrow('星');
   expect(setScene({ ...s, stars: 50 }, 'snow').scene).toBe('snow');
   const art = new Set(['rare_wheel']);
-  const r = draw({ ...s, stats: { ...s.stats, sinceRare: 29 } }, { availableArt: art, rnd: 0 });
+  const r = draw({ ...s, stats: { ...s.stats, sinceRare: PITY - 1 } }, { availableArt: art, rnd: 0 });
   expect(r.prize.key).toBe('rare_wheel');
   expect(r.s.placed.wheel).toBe('r');
   expect(place(r.s, 'wheel', 'r').placed.wheel).toBe('r');

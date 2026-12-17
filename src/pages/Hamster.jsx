@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
-  drawPool, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, TIERS, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin,
@@ -1012,7 +1012,7 @@ function GachaSheet({ s, save, latest, onClose }) {
   const go1 = (useTicket) => {
     try {
       const r = draw(latest.current, { useTicket, availableArt: ART });
-      setCapColor(r.prize.kind === 'rare' ? 'gold' : Math.random() < 0.5 ? 'red' : 'blue');
+      setCapColor(r.prize.tier === 'legend' ? 'gold' : r.prize.tier === 'epic' || r.prize.tier === 'rare' ? 'blue' : 'red');
       setSpin(true); setPrize(null);
       setTimeout(() => { save(r.s); setPrize(r.prize); setSpin(false); }, 900);
     } catch (e) { toast(e.message); }
@@ -1022,14 +1022,15 @@ function GachaSheet({ s, save, latest, onClose }) {
     <Sheet title="抽獎" onClose={onClose}>
       <div className={`ham-gacha${spin ? ' spin' : ''}`}>
         {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : prize ? (
-          <div className="ham-prize">
+          <div className={`ham-prize tier-${prize.tier}`} style={{ '--tier': TIERS[prize.tier]?.color }}>
+            <span className="ham-tier-tag">{TIERS[prize.tier]?.name}</span>
             <img className="ham-cap-open" src={img('capsule_open')} alt="" />
             {prize.kind === 'seeds' && <img src={img('icon_coin')} alt="" />}
             {prize.kind === 'food' && <img src={img(`food_${prize.key}`)} alt="" />}
             {(prize.kind === 'deco' || prize.kind === 'rare') && <img src={img(RARES[prize.key]?.slot || RARES[prize.key] ? prize.key : decoImg(prize.key))} alt="" />}
             {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
             {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
-            <b>{prize.kind === 'rare' ? '✨ 稀有！' : ''}{prize.label}</b>
+            <b>{prize.label}</b>
             {(prize.kind === 'deco' || prize.kind === 'rare') && <span className="small muted">已經擺進房間，可以在布置調整</span>}
             {prize.kind === 'themed' && <span className="small muted">收進來了，到布置換上</span>}
           </div>
@@ -1039,17 +1040,31 @@ function GachaSheet({ s, save, latest, onClose }) {
         <button className="btn primary" disabled={spin || s.seeds < DRAW_COST} onClick={() => go1(false)}>瓜子 {DRAW_COST} 抽一次</button>
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}>用券抽（{s.tickets} 張）</button>
       </div>
-      <div className="ham-pity"><span>保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
-      <div className="ham-pool">
-        {drawPool(s, ART).filter((p, i, all) => p.kind !== 'food' || all.findIndex((q) => q.kind === 'food') === i).map((p, i) => {
-          if (p.kind === 'food') return <div key="food" className="ham-pool-item food"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>;
-          const src = p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds);
-          return <div key={i} className={`ham-pool-item ${p.kind}`}><img src={img(src)} alt="" /><span>{p.label}</span></div>;
-        })}
-        {Object.keys(RARES).filter((k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => (
-          <div key={k} className="ham-pool-item rare got"><img src={img(k)} alt="" /><span>✓ {RARES[k].name}</span></div>
-        ))}
-      </div>
+      <div className="ham-pity"><span>傳說保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
+      {(() => {
+        const pool = drawPool(s, ART);
+        const total = pool.reduce((a, p) => a + p.w, 0);
+        const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
+        const got = Object.keys(RARES).filter((k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k]));
+        return Object.entries(TIERS).map(([tier, t]) => {
+          const items = pool.filter((p) => p.tier === tier);
+          const pct = (items.reduce((a, p) => a + p.w, 0) / total) * 100;
+          // 食物合成一格（16 種共用機率）
+          const shown = items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
+          if (!shown.length && !(tier === 'legend' && got.length)) return null;
+          return (
+            <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
+              <div className="ham-tier-head"><b>{t.name}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
+              <div className="ham-pool">
+                {shown.map((p, i) => (p.kind === 'food'
+                  ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
+                  : <div key={i} className="ham-pool-item"><img src={img(srcOf(p))} alt="" /><span>{p.label}</span></div>))}
+                {tier === 'legend' && got.map((k) => <div key={k} className="ham-pool-item got"><img src={img(k)} alt="" /><span>✓ {RARES[k].name}</span></div>)}
+              </div>
+            </div>
+          );
+        });
+      })()}
     </Sheet>
   );
 }

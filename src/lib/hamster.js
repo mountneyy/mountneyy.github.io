@@ -455,7 +455,15 @@ export function claimBadge(s0, id, days) {
 
 // ---------- 抽獎：50 瓜子或 1 張券抽一次；30 抽內沒出稀有，第 30 抽必出 ----------
 export const DRAW_COST = 50;
-export const PITY = 30;
+export const PITY = 50;           // 連 50 抽沒出傳說，第 50 抽必出
+/** 獎品品質：名稱和顏色 */
+export const TIERS = {
+  legend: { name: '傳說', color: '#e0a526' },
+  epic: { name: '史詩', color: '#9b5de5' },
+  rare: { name: '稀有', color: '#3a86ff' },
+  good: { name: '精良', color: '#2a9d8f' },
+  common: { name: '普通', color: '#9a8f86' },
+};
 /** 獎池。art：圖到了才放進池子（沒有圖的稀有款先不出） */
 /** 稀有：slot 有寫的是家具的特別款（布置時可以換上），沒寫的是裝飾 */
 export const RARES = {
@@ -469,15 +477,17 @@ export function drawPool(s0, availableArt) {
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
   const themed = Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => [p, th])).filter(([p, th]) => !s.themed?.[`${p}_${th}`]);
   const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
-  // 收藏品（裝飾、主題家具、稀有）占大半，拿過的不會再出；消耗品分散成很多種，上一次抽到的這次不會再出
+  // 期望值：收藏品照商店價算、稀有算 300，一抽約回本 45／50 瓜子（九成）；商店買不到的稀有只有這裡有
+  // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾）＞史詩（主題家具）＞傳說（稀有款）
+  // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
-    { w: 12, kind: 'seeds', n: 15, label: '瓜子 ×15' },
-    { w: 5, kind: 'seeds', n: 60, label: '瓜子 ×60' },
-    ...foods.map((k) => ({ w: 20 / foods.length, kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
-    ...((s.signin?.cards ?? 0) < 3 ? [{ w: 5, kind: 'card', n: 1, label: '補簽卡' }] : []),
-    ...decos.map((k) => ({ w: 28 / decos.length, kind: 'deco', key: k, label: DECOS[k].name })),
-    ...themed.map(([p, th]) => ({ w: 25 / themed.length, kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
-    ...rares.map((k) => ({ w: 5 / rares.length, kind: 'rare', key: k, label: RARES[k].name })),
+    { w: 42, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
+    ...foods.map((k) => ({ w: 34 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
+    { w: 6, tier: 'good', kind: 'seeds', n: 60, label: '瓜子 ×60' },
+    ...((s.signin?.cards ?? 0) < 3 ? [{ w: 4, tier: 'good', kind: 'card', n: 1, label: '補簽卡' }] : []),
+    ...decos.map((k) => ({ w: 8 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
+    ...themed.map(([p, th]) => ({ w: 4 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
+    ...rares.map((k) => ({ w: 2 / rares.length, tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
   ];
   return pool.filter((p) => prizeId(p) !== s.stats?.lastPrize);
 }
