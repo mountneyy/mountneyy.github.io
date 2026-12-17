@@ -2,7 +2,7 @@
 // 狀態存在 settings.hamster（跟著帳號走、朋友的會加密）。這裡只讀記帳資料，不會改帳。
 
 export const HOUR = 3600e3;
-export const DECAY_HOURS = 0.36;     // 每 0.36 小時飽足度 -1：吃飽到會餓（30）大約一天，一天要餵 2～3 次
+export const DECAY_HOURS = 0.14;     // 每 0.14 小時飽足度 -1：吃飽到會餓（30）大約 10 小時，一天要餵 2～3 次
 export const HUNGRY = 30;            // 低於這個就難過
 export const PET_DAILY = 1;          // 每天第一次摸摸給 1 顆星
 

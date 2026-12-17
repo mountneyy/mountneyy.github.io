@@ -33,9 +33,9 @@ test('每日任務：記了才能領、領一次；連續越久給越多', () =>
 test('飽足度隨時間下降，餵食會加回來、上限 100', () => {
   const t0 = at('2026-12-16', 8);
   const s = { ...initHamster(t0), full: 50 };
-  expect(fullNow(s, t0 + 3.6 * HOUR)).toBeCloseTo(40);
+  expect(fullNow(s, t0 + 1.4 * HOUR)).toBeCloseTo(40);
   expect(fullNow(s, t0 + 1000 * HOUR)).toBe(0);
-  const s2 = feed(buyFood(s, 'mealworm'), 'mealworm', t0 + 3.6 * HOUR);
+  const s2 = feed(buyFood(s, 'mealworm'), 'mealworm', t0 + 1.4 * HOUR);
   expect(s2.full).toBe(80);
   expect(s2.stars).toBe(0);
   expect(() => feed(s2, 'mealworm')).toThrow();
