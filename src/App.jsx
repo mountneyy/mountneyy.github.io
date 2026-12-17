@@ -1,7 +1,7 @@
 // App 外框：決定用哪個後端（Supabase 或試用模式）、登入狀態、頁面切換、底部分頁列
 import Budget from './pages/Budget.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { LedgerProvider, useLedger } from './store.jsx';
+import { LedgerProvider, hasSnapshot, useLedger } from './store.jsx';
 import { Cute, Icon, PinkProvider, UIProvider, go, useRoute } from './ui/kit.jsx';
 import { PinkAccounts, PinkHome, PinkMore } from './pages/Pink.jsx';
 import EntrySheet from './ui/EntrySheet.jsx';
@@ -59,6 +59,9 @@ const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
+
+/** 秒開時還沒連上線的後端：只拿來先畫出存好的資料 */
+const PENDING_BACKEND = { kind: 'supabase', pending: true, passkey: { supported: false } };
 
 /** 沒網路、連 supabase-js 都載不到時：用最後一次的快取資料，只能看不能改 */
 function offlineBackend(user) {
@@ -237,7 +240,14 @@ function SignedIn({ backend, user }) {
 export default function App() {
   const local = useMemo(() => createLocalBackend(), []);
   const [supa, setSupa] = useState(null);
-  const [state, setState] = useState({ ready: false, backend: null, user: null, recovery: false });
+  // 秒開：上次登入過、這台也存了資料，就先用存的資料把畫面打開，連線、驗證都在背景做
+  const [state, setState] = useState(() => {
+    let last = null;
+    try { last = store.get(MODE_KEY) === 'supabase' ? JSON.parse(store.get(LAST_USER) || 'null') : null; } catch { last = null; }
+    return last?.id && hasSupabase && hasSnapshot(last.id)
+      ? { ready: true, backend: PENDING_BACKEND, user: last, recovery: false }
+      : { ready: false, backend: null, user: null, recovery: false };
+  });
 
   useEffect(() => {
     let off = () => {};
@@ -275,7 +285,8 @@ export default function App() {
         const u = await sb.getUser();
         if (u) { store.set(LAST_USER, JSON.stringify(u)); setState({ ready: true, backend: sb, user: u }); return; }
       }
-      setState((s) => ({ ...s, ready: true }));
+      // 沒登入（或登入過期）：秒開的畫面收掉，回到登入頁
+      setState((s) => (s.backend === PENDING_BACKEND ? { ...s, ready: true, backend: null, user: null } : { ...s, ready: true }));
     })();
     return () => { off(); offLocal(); };
   }, [local]);

@@ -1,17 +1,30 @@
 // 資料加密的關卡：登入後、載入資料前，使用者看不到它。
 //   不加密名單（開發者本人）→ 直接進去
 //   其他人 → 跟伺服器拿自己的鑰匙（這台也記一份，沒網路時用）→ 伺服器說還有沒加密的列就先轉換 → 進去
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { hasSnapshot } from '../store.jsx';
 import { createEncryptedBackend } from '../data/encrypted.js';
 import { clearDeviceKey, loadDeviceKey, saveDeviceKey } from '../data/deviceKey.js';
 import { importDataKey, unb64 } from '../lib/e2ee.js';
 import { friendlyError } from '../data/errors.js';
 
+// 秒開時先交給畫面的後端：讀資料先擱著（換成真的後端後會重新讀），寫入等真的後端好了再送
+const WAIT_METHODS = ['insert', 'update', 'updateMany', 'remove', 'removeImported', 'signOut', 'deleteAccount', 'updatePassword', 'inboxKey', 'inboxTokens', 'backupStatus', 'restoreBackup'];
+function waitingBackend(ready) {
+  const b = { kind: 'supabase', pending: true, passkey: { supported: false }, loadAll: () => new Promise(() => {}), loadShared: () => new Promise(() => {}) };
+  for (const m of WAIT_METHODS) b[m] = (...a) => ready.then((real) => real[m](...a));
+  return b;
+}
+
 export function E2EEGate({ backend, user, children }) {
   const e2ee = backend.e2ee;
   const [st, setSt] = useState({ phase: 'check' });
+  const ready = useRef(null);
+  if (!ready.current) { let r; const p = new Promise((res) => { r = res; }); ready.current = { p, r }; }
+  const waiting = useMemo(() => waitingBackend(ready.current.p), []);
 
   useEffect(() => {
+    if (backend.pending) return undefined; // 還在連線：先用存的資料
     let alive = true;
     const set = (v) => alive && setSt(v);
     (async () => {
@@ -49,7 +62,8 @@ export function E2EEGate({ backend, user, children }) {
     return () => { alive = false; };
   }, [st.phase === 'migrate' ? st.key : null, st.retry]);
 
-  if (st.phase === 'ready') return children(wrapped);
+  useEffect(() => { if (st.phase === 'ready' && !backend.pending) ready.current.r(wrapped); }, [st.phase, wrapped, backend]);
+  if (st.phase === 'ready' && !backend.pending) return children(wrapped);
   if (st.phase === 'migrate') {
     return (
       <div className="auth">
@@ -62,5 +76,6 @@ export function E2EEGate({ backend, user, children }) {
       </div>
     );
   }
+  if (backend.pending || hasSnapshot(user.id)) return children(waiting);
   return <div className="auth"><p className="center muted">載入中…</p></div>;
 }

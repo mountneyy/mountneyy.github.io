@@ -20,6 +20,8 @@ const Ctx = createContext(null);
 export const useLedger = () => useContext(Ctx);
 
 const snapKey = (id) => `ledger.snapshot.${id}`;
+/** 這台有沒有上次存的資料（有的話開 app 可以先用它把畫面打開） */
+export const hasSnapshot = (id) => { try { return !!id && localStorage.getItem(snapKey(id)) != null; } catch { return false; } };
 const isNetwork = isNetworkError;
 
 function mergeById(list, rows) {
@@ -64,7 +66,7 @@ export function LedgerProvider({ backend, user, children }) {
   };
   const flushing = useRef(null);
   const flush = useCallback(() => {
-    if (flushing.current || !outbox.current.length || backend.offline) return flushing.current;
+    if (flushing.current || !outbox.current.length || backend.offline || backend.pending) return flushing.current;
     flushing.current = (async () => {
       try {
         while (outbox.current.length) {
@@ -223,6 +225,7 @@ export function LedgerProvider({ backend, user, children }) {
     } else if (!tablesRef.current) {
       setStatus((s) => ({ ...s, loading: true, error: null }));
     }
+    if (backend.pending) return; // 秒開：先只畫存好的資料，連上線後換成真的後端會再讀一次
     try {
       // 先把離線時記的帳傳上去，再抓最新資料
       if (outbox.current.length && (await flush()) === false) throw new Error('offline');
@@ -919,7 +922,7 @@ export function LedgerProvider({ backend, user, children }) {
   // 查帳機器人送來、資料齊全的券商成交：打開 app 時自動入帳（失敗的留在待確認讓人檢查）
   const autoTried = useRef(new Set());
   useEffect(() => {
-    if (!derived || !actions || backend.kind !== 'supabase') return;
+    if (!derived || !actions || backend.kind !== 'supabase' || backend.pending) return;
     const todo = derived.pending.filter((p) => p.source === 'broker' && p.payload?.auto && !autoTried.current.has(p.id));
     if (!todo.length) return;
     todo.forEach((p) => autoTried.current.add(p.id));
