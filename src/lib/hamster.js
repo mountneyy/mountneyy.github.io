@@ -690,6 +690,8 @@ export function finishGame(s0, score, today, id = 'catch', recorded = true) {
   const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
   return { ...s, seeds: s.seeds + got, games: { day: today, n, seeds: earned + got }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got };
 }
+/** 今天遊戲還能拿多少瓜子 */
+export const gameSeedsLeft = (s0, today) => { const s = ensure(s0); return Math.max(0, GAME_SEEDS_DAILY - (s.games.day === today ? (s.games.seeds ?? 0) : 0)); };
 export const anyGameLeft = (s, today) => Object.keys(GAMES).some((id) => gamesLeft(s, today, id) > 0);
 
 // ---------- 個性、最愛的食物（要自己餵出來才知道） ----------

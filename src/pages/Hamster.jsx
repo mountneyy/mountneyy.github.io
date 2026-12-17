@@ -9,7 +9,7 @@ import {
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
-  eatStash, takeStash, runTick, addKm, gamesLeft, finishGame, GAMES, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, GAME_DAILY, FARM_COST, FARM_GAIN,
+  eatStash, takeStash, runTick, addKm, gamesLeft, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, GAME_DAILY, FARM_COST, FARM_GAIN,
 } from '../lib/hamster.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -782,14 +782,15 @@ export default function Hamster() {
           const G = { catch: CatchGame, memory: MemoryGame, sprint: SprintGame, peek: PeekGame, stuff: StuffGame }[game2];
           const end = (score) => {
             const id = game2; setGame2(null);
-            let got = 0;
+            let got = 0; const leftBefore = gameSeedsLeft(latest.current, today);
             tryDo((x) => {
               let n = finishGame(x, score, today, id, recordedToday); got = n.lastReward;
               if (id === 'catch') n = note(n, today, { caught: score });
               if (id === 'sprint') n = note(addKm(n, score * 0.004), today, { km: score * 0.004 });
               return n;
             });
-            toast(recordedToday ? `瓜子 +${got}` : '📒 今天還沒記帳，沒有瓜子');
+            const capped = recordedToday && got === 0 && leftBefore === 0;
+            toast(!recordedToday ? '📒 今天還沒記帳，沒有瓜子' : capped ? `今天的遊戲瓜子拿滿了（${GAME_SEEDS_DAILY}）` : `瓜子 +${got}`);
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
         })()}
@@ -894,7 +895,7 @@ export default function Hamster() {
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
-          {!recordedToday && <div className="ham-sec"><span className="ham-timer">📒 記帳後才有瓜子</span></div>}
+          <div className="ham-sec"><span className="ham-timer">{recordedToday ? <>今天還能拿 <img src={img('icon_coin')} alt="" style={{ width: 16, verticalAlign: -3 }} /> {gameSeedsLeft(s, today)}</> : '📒 記帳後才有瓜子'}</span></div>
           <div className="ham-grid">
             <button type="button" onClick={() => startHide()}>
               <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
@@ -1390,7 +1391,7 @@ function SprintGame({ onEnd, onQuit, s }) {
     <GameShell title="跑輪衝刺" hint="一直點！" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
       result={`跑了 ${(taps * 0.004).toFixed(2)} 公里！`} onCollect={() => onEnd(taps)} hud={phase === 'play' && <><span>⏱ {left}</span><span>{(taps * 0.004).toFixed(2)} km</span></>}>
       <div className="ham-sprint" onPointerDown={tap}>
-        <img src={img(`wheel_${tier}`)} alt="" className="wheel" style={{ animationDuration: `${Math.max(0.15, 1.2 - recent.current.length * 0.1)}s` }} />
+        <img src={img(slotImg('wheel', tier))} alt="" className="wheel" style={{ animationDuration: `${Math.max(0.15, 1.2 - recent.current.length * 0.1)}s` }} />
         <img src={img(frame ? 'hamster_walk_2' : 'hamster_walk_1')} alt="" className="runner" />
       </div>
     </GameShell>
