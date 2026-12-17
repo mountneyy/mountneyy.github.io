@@ -187,7 +187,7 @@ test('照顧：水會喝完、地上會掉瓜子、會便便；太髒或沒水�
   expect(fullNow(s, t0 + 25 * 3600e3)).toBeLessThan(35);
 });
 
-import { STASH_FULL, addKm, daysTogether, diaryLine, eatStash, farmState, finishGame, gamesLeft, harvest, note, plantSeeds, runTick, takeStash } from '../src/lib/hamster.js';
+import { GAME_SEEDS_DAILY, STASH_FULL, addKm, daysTogether, diaryLine, eatStash, farmState, finishGame, harvest, note, plantSeeds, runTick, takeStash } from '../src/lib/hamster.js';
 test('吃飽了還是會吃；以前藏的餓了自己吃、可以翻出來', () => {
   const t0 = new Date('2026-12-16T10:00:00').getTime();
   let s = { ...ensure(initHamster(t0)), full: 95, fullAt: t0, food: { corn: 2 } };
@@ -215,14 +215,14 @@ test('跑輪：只算醒著的時間、沒跑輪不算；里程累積', () => {
 test('接瓜子每天 3 次；種瓜子 4 小時收成；日記', () => {
   let s = ensure(initHamster());
   for (let i = 0; i < 3; i++) s = finishGame(s, 12, '2026-12-16');
-  expect(gamesLeft(s, '2026-12-16')).toBe(0);
-  expect(() => finishGame(s, 5, '2026-12-16')).toThrow();
-  expect(gamesLeft(s, '2026-12-16', 'memory')).toBe(3); // 每個遊戲分開算
+  expect(finishGame(s, 12, '2026-12-16').lastReward).toBeGreaterThan(0); // 不限次數
   const m = finishGame(s, 6, '2026-12-16', 'memory');
   expect(m.lastReward).toBe(12);
   expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(3);
   expect(finishGame(s, 6, '2026-12-16', 'memory', false).lastReward).toBe(0); // 沒記帳沒瓜子
-  expect(gamesLeft({ ...s, games: { day: '2026-12-16', n: 2 } }, '2026-12-16')).toBe(1); // 舊存檔
+  let c = ensure(initHamster()); let total = 0; // 一天的遊戲瓜子有上限
+  for (let i = 0; i < 20; i++) { c = finishGame(c, 999, '2026-12-16', 'catch'); total += c.lastReward; }
+  expect(total).toBe(GAME_SEEDS_DAILY);
   const t0 = Date.now();
   expect(() => plantSeeds(s, t0)).toThrow('盆栽');
   s = { ...s, decos: { plant: { placed: true } }, seeds: 100 };

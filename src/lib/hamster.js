@@ -667,7 +667,7 @@ export function addKm(s0, km, now = Date.now()) {
 }
 
 // ---------- 接瓜子：每天 3 次 ----------
-export const GAME_DAILY = 3;
+export const GAME_DAILY = Infinity; // 不限次數，想玩就玩；瓜子一天最多 GAME_SEEDS_DAILY
 /** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
 // 每玩一次：參加就有 2，表現再加最多 10（一次最多 12）；一天全部遊戲加起來最多 60
 // 門檻照實測：普通玩大約 6～8，玩得好 10～12
@@ -684,7 +684,6 @@ export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensu
 /** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */
 export function finishGame(s0, score, today, id = 'catch', recorded = true) {
   const s = ensure(s0);
-  if (gamesLeft(s, today, id) < 1) throw new Error('今天玩完了');
   const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
   const got = recorded ? Math.max(0, Math.min(GAME_SEEDS_DAILY - earned, Math.round(GAMES[id].reward(score)))) : 0;
   const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
@@ -692,7 +691,8 @@ export function finishGame(s0, score, today, id = 'catch', recorded = true) {
 }
 /** 今天遊戲還能拿多少瓜子 */
 export const gameSeedsLeft = (s0, today) => { const s = ensure(s0); return Math.max(0, GAME_SEEDS_DAILY - (s.games.day === today ? (s.games.seeds ?? 0) : 0)); };
-export const anyGameLeft = (s, today) => Object.keys(GAMES).some((id) => gamesLeft(s, today, id) > 0);
+/** 今天玩遊戲還有瓜子可拿（紅點用） */
+export const anyGameLeft = (s, today) => gameSeedsLeft(s, today) > 0;
 
 // ---------- 個性、最愛的食物（要自己餵出來才知道） ----------
 export const TRAITS = ['貪吃', '愛跑', '膽小', '好奇'];

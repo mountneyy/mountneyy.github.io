@@ -9,7 +9,7 @@ import {
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
-  eatStash, takeStash, runTick, addKm, gamesLeft, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, GAME_DAILY, FARM_COST, FARM_GAIN,
+  eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, anyGameLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
 } from '../lib/hamster.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -923,8 +923,8 @@ export default function Hamster() {
               <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
             </button>
             {Object.entries(GAMES).map(([id, g]) => (
-              <button key={id} type="button" disabled={gamesLeft(s, today, id) < 1} onClick={() => { setSheet(null); setGame2(id); wake(); }}>
-                <img src={img(GAME_ICON[id])} alt="" /><b>{g.name}</b><span className="ham-dots">{'●'.repeat(gamesLeft(s, today, id))}{'○'.repeat(GAME_DAILY - gamesLeft(s, today, id))}</span>
+              <button key={id} type="button" onClick={() => { setSheet(null); setGame2(id); wake(); }}>
+                <img src={img(GAME_ICON[id])} alt="" /><b>{g.name}</b>
               </button>
             ))}
           </div>
