@@ -1090,20 +1090,33 @@ function LimitedSheet({ s, today, tryDo, onClose }) {
 }
 
 /** 首頁小卡：倉鼠現在怎樣，有東西可以領就提醒 */
+const HOME_ACTS = [['idle', 4], ['sleep', 3], ['wash', 1], ['dig', 1], ['stand', 1], ['cheeks', 1], ['eat', 1]];
+const pickHomeAct = (not) => {
+  const list = HOME_ACTS.filter(([k]) => k !== not);
+  let r = Math.random() * list.reduce((a, [, w]) => a + w, 0);
+  for (const [k, w] of list) { r -= w; if (r < 0) return k; }
+  return 'idle';
+};
 export function HomeHamster() {
   const { data } = useLedger();
   const raw = data.settings.hamster;
+  // 首頁的倉鼠：隨機做點事（趴著、睡、洗臉、挖木屑、站高高…），十來秒換一次
+  const [homeAct, setHomeAct] = useState(() => pickHomeAct());
+  useEffect(() => {
+    const t = setTimeout(() => setHomeAct((a) => pickHomeAct(a)), homeAct === 'sleep' ? 20000 + Math.random() * 20000 : 8000 + Math.random() * 10000);
+    return () => clearTimeout(t);
+  }, [homeAct]);
+  const step = useLoop(homeAct);
   if (!raw || data.settings.homeShowHamster === false) return null;
   const s = ensure(raw);
   const now = Date.now();
-  const today = dayOf(now);
   const sad = moodOf(s, now) === 'sad';
   const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key;
-  // 首頁只放一隻倉鼠：平常在睡；餓了、沒水冒泡泡；有東西可以領亮紅點
+  // 餓了、沒水冒泡泡；有東西可以領亮紅點
   const todo = dropsNow(s, now) > 0 || sad;
   return (
     <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
-      <img src={img(sad ? 'hamster_sad' : 'hamster_sleep')} alt="" />
+      <img src={img(`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`)} alt="" />
       {bad && <span className="ham-pet-bubble"><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>}
       {todo && <em />}
     </button>
