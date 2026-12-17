@@ -200,10 +200,10 @@ textarea.input { min-height: 72px; resize: vertical; }
 .notice.warn { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
 
 /* ---------- 底部面板（表單） ---------- */
-.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; justify-content: center; animation: fade .15s ease; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .35); display: flex; align-items: flex-end; justify-content: center; animation: fade .1s ease; }
 .sheet {
   width: 100%; max-width: 560px; max-height: calc(100dvh - env(safe-area-inset-top) - 8px); display: flex; flex-direction: column;
-  background: var(--bg); border-radius: 18px 18px 0 0; animation: rise .22s cubic-bezier(.2, .8, .2, 1);
+  background: var(--bg); border-radius: 18px 18px 0 0; animation: rise .1s cubic-bezier(.2, .8, .2, 1);
 }
 .sheet.full { height: calc(100dvh - env(safe-area-inset-top) - 8px); }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 6px; border-bottom: 1px solid var(--line); }
@@ -211,7 +211,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .sheet-head .link { min-width: 64px; min-height: 44px; font-size: 16px; }
 .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px 16px calc(env(safe-area-inset-bottom) + 18px); display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; }
 .sheet-body > * { flex-shrink: 0; }
-@keyframes rise { from { transform: translateY(40px); opacity: .6; } }
+@keyframes rise { from { transform: translateY(24px); opacity: .7; } }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
 .dialog { width: min(92vw, 360px); background: var(--surface); border-radius: 16px; padding: 18px; display: grid; gap: 14px; margin: auto; box-shadow: var(--shadow); }
