@@ -938,3 +938,13 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-name { padding: 3px 10px !important; }
 .ham-back svg { width: 18px; height: 18px; }
 .ham-name { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ham-kind { font-size: 11px; color: #8a6a55; }
+.ham-crave-item { outline: 2px solid #e8a13a; outline-offset: -2px; position: relative; }
+.ham-crave-tag { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 800; color: #8a5a1a; }
+.ham-crave-tag img { width: 14px !important; height: 14px !important; }
+.ham-crave { position: absolute; z-index: 240; transform: translate(-10%, -100%); width: 34px; height: 34px; display: grid; place-items: center; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 50% 50% 50% 8%; pointer-events: none; animation: ham-bob 1.6s ease-in-out infinite; }
+.ham-crave img { width: 72%; }
+.ham-dex { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 14px; }
+.ham-dex img { width: 100%; aspect-ratio: 1; background: #fff8ec; border-radius: 10px; padding: 4px; box-sizing: border-box; }
+.ham-dex img.no { filter: grayscale(1) brightness(1.15); opacity: .3; }

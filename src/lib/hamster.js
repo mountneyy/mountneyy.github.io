@@ -145,7 +145,11 @@ export function initHamster(now = Date.now()) {
 }
 
 /** 現在的飽足度（0–100） */
-export const fullNow = (s, now = Date.now()) => Math.max(0, Math.min(100, s.full - (now - s.fullAt) / (DECAY_HOURS * HOUR)));
+export const fullNow = (s, now = Date.now()) => {
+  // 吃了蛋白質（slowUntil 之前）餓得慢一半
+  const slow = Math.max(0, Math.min(now, s.slowUntil ?? 0) - s.fullAt);
+  return Math.max(0, Math.min(100, s.full - (now - s.fullAt - slow * SLOW_RATE) / (DECAY_HOURS * HOUR)));
+};
 
 /** 有自己記帳的日子（照新增的時間算，補記以前的帳也算今天；自動產生、匯入的不算） */
 export function recordDays(transactions) {
@@ -210,6 +214,33 @@ export function buyFood(s, key, qty = 1) {
   return { ...s, seeds: s.seeds - cost, food: { ...s.food, [key]: (s.food[key] ?? 0) + qty } };
 }
 
+// ---------- 食物：分三類，各有用處；同一種一直吃會膩；每天想吃一種；吃過的記進圖鑑 ----------
+/** 蔬果：順便補水（飽足度的這個比例）；蛋白質：之後幾小時餓得慢；堅果穀物：只加飽 */
+export const FOOD_KIND = {
+  seed: 'nut', peanut: 'nut', walnut: 'nut', oat: 'nut',
+  carrot: 'veg', apple: 'veg', corn: 'veg', cucumber: 'veg', broccoli: 'veg', blueberry: 'veg', pear: 'veg', strawberry: 'veg', pumpkin: 'veg',
+  mealworm: 'meat', egg: 'meat', shrimp: 'meat', chicken: 'meat',
+};
+export const VEG_WATER = 0.8;
+export const MEAT_SLOW_HOURS = 4;
+export const SLOW_RATE = 0.5;
+export const BORED_HALF = 2;   // 同一種已經連吃 2 次，第 3 次起飽足減半
+export const BORED_REFUSE = 4; // 連吃 4 次，第 5 次不吃
+export const CRAVE_SEEDS = 20;
+/** 最近連續吃了幾次這一種 */
+export function boredOf(s, key) {
+  let n = 0;
+  for (let i = (s.recent ?? []).length - 1; i >= 0 && s.recent[i] === key; i--) n++;
+  return n;
+}
+/** 今天想吃什麼（瓜子以外，每天換、每隻不同） */
+export function craveOf(s, today) {
+  const keys = Object.keys(FOODS).filter((k) => k !== 'seed');
+  let x = 2166136261;
+  for (const c of `${today}|${s.name ?? ''}`) x = Math.imul(x ^ c.codePointAt(0), 16777619);
+  return keys[(x >>> 0) % keys.length];
+}
+
 export const STASH_FULL = 85;  // 這麼飽還餵，牠會塞進頰囊拿去藏
 export const STASH_MAX = 8;
 export function feed(s, key, now = Date.now()) {
@@ -220,7 +251,21 @@ export function feed(s, key, now = Date.now()) {
   if (cur >= STASH_FULL && (s.stash ?? []).length < STASH_MAX) {
     return { ...s, food, full: cur, fullAt: now, stash: [...(s.stash ?? []), key], stashed: true };
   }
-  return { ...s, full: Math.min(100, cur + f.full), fullAt: now, stars: s.stars + f.stars, food, stashed: false };
+  const bored = boredOf(s, key);
+  if (bored >= BORED_REFUSE) throw new Error('吃膩了');
+  const kind = FOOD_KIND[key];
+  const gain = bored >= BORED_HALF ? Math.round(f.full / 2) : f.full;
+  const today = dayOf(now);
+  const crave = key === craveOf(s, today) && s.craveDay !== today;
+  const water = kind === 'veg' ? { water: Math.min(100, waterNow(s, now) + Math.round(f.full * VEG_WATER)), waterAt: now } : {};
+  const slow = kind === 'meat' ? { slowUntil: now + MEAT_SLOW_HOURS * HOUR } : {};
+  return {
+    ...s, ...water, ...slow,
+    full: Math.min(100, cur + gain), fullAt: now, stars: s.stars + f.stars, food, stashed: false,
+    recent: [...(s.recent ?? []), key].slice(-6), ate: { ...(s.ate ?? {}), [key]: true },
+    seeds: s.seeds + (crave ? CRAVE_SEEDS : 0), ...(crave ? { craveDay: today } : {}),
+    fedInfo: { half: bored >= BORED_HALF, crave },
+  };
 }
 
 /** 摸摸：每天前幾次加一顆星 */
@@ -386,6 +431,9 @@ export function bump(s0, key, today) {
 export const BADGES = [
   { id: 'feed1', title: '第一次餵食', test: (s) => s.stats.feeds >= 1, reward: { stars: 2 } },
   { id: 'feed50', title: '餵食 50 次', test: (s) => s.stats.feeds >= 50, reward: { seeds: 100 } },
+  { id: 'dex6', title: '吃過 6 種食物', test: (s) => Object.keys(s.ate ?? {}).length >= 6, reward: { seeds: 60 } },
+  { id: 'dex12', title: '吃過 12 種食物', test: (s) => Object.keys(s.ate ?? {}).length >= 12, reward: { seeds: 150, tickets: 1 } },
+  { id: 'dexAll', title: '每種食物都吃過', test: (s) => Object.keys(FOODS).every((k) => s.ate?.[k]), reward: { stars: 5 } },
   { id: 'pet100', title: '摸摸 100 次', test: (s) => s.stats.pets >= 100, reward: { seeds: 100 } },
   { id: 'sign7', title: '簽到 7 天', test: (s) => s.signin.total >= 7, reward: { seeds: 50 } },
   { id: 'sign30', title: '簽到 30 天', test: (s) => s.signin.total >= 30, reward: { seeds: 200, tickets: 1 } },
@@ -566,7 +614,7 @@ export function eatStash(s0, now = Date.now()) {
   const s = ensure(s0);
   if (!s.stash.length || fullNow(s, now) >= 40) return { s, ate: null };
   const [key, ...rest] = s.stash;
-  return { s: { ...s, stash: rest, full: Math.min(100, fullNow(s, now) + FOODS[key].full), fullAt: now }, ate: key };
+  return { s: { ...s, stash: rest, full: Math.min(100, fullNow(s, now) + FOODS[key].full), fullAt: now, ate: { ...(s.ate ?? {}), [key]: true } }, ate: key };
 }
 export function takeStash(s0) {
   const s = ensure(s0);

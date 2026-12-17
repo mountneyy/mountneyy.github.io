@@ -316,3 +316,33 @@ test('主題款：星星夠才買得到；買了直接擺上；整套換上；�
   expect(() => place(s, 'wheel', 'moon')).toThrow();
   expect(() => placeTheme(s, 'moon')).toThrow();
 });
+
+import { feed as feedF, fullNow as fullF, waterNow as waterF, craveOf as craveF, boredOf as boredF, HOUR as H } from '../src/lib/hamster.js';
+test('食物：蔬果補水、蛋白質耐餓、同一種吃膩、今天想吃的多給瓜子、吃過記圖鑑', () => {
+  const now = new Date('2026-12-17T12:00:00').getTime();
+  const base = { ...ensure(initHamster(0)), name: '阿山', full: 20, fullAt: now, water: 30, waterAt: now, food: { seed: 9, cucumber: 2, chicken: 2, carrot: 2 }, seeds: 0 };
+  // 蔬果：加水
+  const v = feedF(base, 'cucumber', now);
+  expect(waterF(v, now)).toBeGreaterThan(30);
+  // 蛋白質：之後餓得慢一半
+  const m = feedF(base, 'chicken', now);
+  const plain = feedF({ ...base, food: { ...base.food, egg: 0 } }, 'seed', now);
+  const later = now + 4 * H;
+  expect(fullF(m, later) - (m.full)).toBeGreaterThan(fullF(plain, later) - plain.full);
+  // 吃膩：第 3 次起減半，第 5 次不吃
+  let s = base;
+  const gains = [];
+  for (let i = 0; i < 4; i++) { const b = fullF(s, now); s = { ...feedF({ ...s, full: 10, fullAt: now }, 'seed', now) }; gains.push(s.full - 10); }
+  expect(gains[0]).toBe(10); expect(gains[2]).toBe(5);
+  expect(boredF(s, 'seed')).toBe(4);
+  expect(() => feedF(s, 'seed', now)).toThrow('吃膩了');
+  s = feedF({ ...s, full: 10, fullAt: now }, 'carrot', now); // 換一種就好
+  expect(boredF(s, 'seed')).toBe(0);
+  expect(Object.keys(s.ate).sort()).toEqual(['carrot', 'seed']);
+  // 今天想吃的：一天一次 +20
+  const want = craveF(base, '2026-12-17');
+  const w0 = { ...base, food: { ...base.food, [want]: 2 } };
+  const w1 = feedF(w0, want, now);
+  expect(w1.seeds).toBe(20);
+  expect(feedF({ ...w1, recent: [] }, want, now).seeds).toBe(20);
+});
