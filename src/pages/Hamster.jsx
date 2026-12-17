@@ -1068,19 +1068,28 @@ function GachaSheet({ s, save, latest, onClose }) {
         const pool = drawPool(s, ART);
         const total = pool.reduce((a, p) => a + p.w, 0);
         const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
+        // 收藏品（稀有、史詩、傳說）：已經有的也列出來打勾，看得到收集進度；沒有的才在獎池裡
+        const owned = {
+          legend: Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name })),
+          epic: Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((pc) => `${pc}_${th}`)).filter((k) => s.themed?.[k]).map((k) => { const [pc, th] = k.split('_'); return { key: k, src: k, label: themedName(pc, th) }; }),
+          rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })),
+        };
         return Object.entries(TIERS).map(([tier, t]) => {
           const items = pool.filter((p) => p.tier === tier);
           const pct = (items.reduce((a, p) => a + p.w, 0) / total) * 100;
           // 食物合成一格（16 種共用機率）
           const shown = items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
-          if (!shown.length) return null; // 這一級全部拿到了就整個不顯示
+          const got = owned[tier] ?? [];
+          if (!shown.length && !got.length) return null;
+          const all = got.length + shown.length;
           return (
             <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
-              <div className="ham-tier-head"><b>{t.name}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
+              <div className="ham-tier-head"><b>{t.name}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
               <div className="ham-pool">
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
                   : <div key={i} className="ham-pool-item"><img src={img(srcOf(p))} alt="" /><span>{p.label}</span></div>))}
+                {got.map((g) => <div key={`got-${g.key}`} className="ham-pool-item got"><img src={img(g.src)} alt="" /><span>{g.label}</span><i className="ham-got">✓</i></div>)}
               </div>
             </div>
           );
