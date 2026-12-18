@@ -493,7 +493,7 @@ export function drawPool(s0, availableArt) {
     ...themed.map(([p, th]) => ({ w: 4 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ...rares.map((k) => ({ w: 2 / rares.length, tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
   ];
-  return pool.filter((p) => prizeId(p) !== s.stats?.lastPrize);
+  return pool;
 }
 const prizeId = (p) => `${p.kind}:${p.key ?? p.n}`;
 /** 抽一次：rnd 是 0–1 的亂數（測試用） */
@@ -505,9 +505,18 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   let pick;
   if (rares.length && s.stats.sinceRare + 1 >= PITY) pick = rares[Math.floor(rnd * rares.length) % rares.length];
   else {
-    const total = pool.reduce((a, p) => a + p.w, 0);
+    // 先照固定比例抽品質（傳說就是 2%），再在那一級裡抽一個；「上一抽的不再出」只在同一級裡換，不會讓別級的機率變高
+    const tiers = {};
+    for (const p of pool) tiers[p.tier] = (tiers[p.tier] ?? 0) + p.w;
+    const total = Object.values(tiers).reduce((a, b) => a + b, 0);
     let x = rnd * total;
-    pick = pool.find((p) => (x -= p.w) < 0) ?? pool[0];
+    const tier = Object.keys(tiers).find((t) => (x -= tiers[t]) < 0) ?? Object.keys(tiers)[0];
+    const inTier = pool.filter((p) => p.tier === tier);
+    const fresh = inTier.filter((p) => prizeId(p) !== s.stats?.lastPrize);
+    const list = fresh.length ? fresh : inTier;
+    const sub = list.reduce((a, p) => a + p.w, 0);
+    let y = (((rnd * total) - Object.keys(tiers).slice(0, Object.keys(tiers).indexOf(tier)).reduce((a, t) => a + tiers[t], 0)) / tiers[tier]) * sub; // 同一個亂數在這一級裡的位置
+    pick = list.find((p) => (y -= p.w) < 0) ?? list[list.length - 1];
   }
   const n = { ...s, seeds: s.seeds - (useTicket ? 0 : DRAW_COST), tickets: s.tickets - (useTicket ? 1 : 0), food: { ...s.food }, decos: { ...s.decos } };
   if (pick.kind === 'seeds') n.seeds += pick.n;

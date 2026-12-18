@@ -373,3 +373,16 @@ test('砂盆當家具：收起來、原本款、主題款', () => {
   s = placeSandbath(s, null); expect(s.skins.sandbath).toBe(null);
   expect(() => placeSandbath(s, 'berry')).toThrow();
 });
+
+import { RARES as RARES_T, TIERS as TIERS_T } from '../src/lib/hamster.js';
+test('抽獎：品質機率固定（傳說 2%），上一抽是什麼都不會讓其他級變高', () => {
+  const art = new Set(Object.keys(RARES_T));
+  for (const last of [null, 'seeds:10', 'food:apple']) {
+    const base = { ...ensure(initHamster(0)), seeds: 1e6, stats: { ...ensure(initHamster(0)).stats, lastPrize: last } };
+    const count = {}; const N = 2000;
+    for (let i = 0; i < N; i++) { const t = drawG(base, { availableArt: art, rnd: (i + 0.5) / N }).prize.tier; count[t] = (count[t] ?? 0) + 1; }
+    expect(count.legend / N).toBeCloseTo(0.02, 3);
+    expect(count.epic / N).toBeCloseTo(0.04, 3);
+    expect(Object.keys(count).every((t) => TIERS_T[t])).toBe(true);
+  }
+});
