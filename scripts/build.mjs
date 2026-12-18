@@ -11,6 +11,14 @@ const version = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 await rm(r('dist'), { recursive: true, force: true });
 await rm(r('dist-demo'), { recursive: true, force: true });
 
+// 倉鼠圖：每張圖算一個內容指紋放進網址（?v=…），圖沒變就一直用手機上快取的那份，換了圖網址才會變
+const hamDir = r('public/hamster');
+const hamV = {};
+for (const f of (await readdir(hamDir)).filter((f) => f.endsWith('.webp')).sort()) {
+  const buf = await readFile(join(hamDir, f));
+  hamV[f.slice(0, -5)] = new Bun.CryptoHasher('sha1').update(buf).digest('hex').slice(0, 8);
+}
+
 const result = await Bun.build({
   entrypoints: [r('src/main.jsx')],
   outdir: r('dist/assets'),
@@ -19,7 +27,7 @@ const result = await Bun.build({
   minify: true,
   sourcemap: 'none',
   naming: { entry: '[name]-[hash].[ext]', asset: '[name]-[hash].[ext]', chunk: '[name]-[hash].[ext]' },
-  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(version) },
+  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(version), __HAM_V__: JSON.stringify(hamV) },
 });
 if (!result.success) {
   for (const m of result.logs) console.error(m);
@@ -38,7 +46,7 @@ const html = tpl
 await writeFile(r('dist/index.html'), html);
 const files = ['./', './index.html', './manifest.webmanifest', ...outs.map((p) => `./${p}`),
   ...(await readdir(r('public/icons'))).map((f) => `./icons/${f}`)];
-const sw = (await readFile(r('public/sw.js'), 'utf8')).replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(files));
+const sw = (await readFile(r('public/sw.js'), 'utf8')).replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(files)).replace('__HAM_URLS__', JSON.stringify(Object.entries(hamV).map(([n, v]) => `hamster/${n}.webp?v=${v}`)));
 await writeFile(r('dist/sw.js'), sw);
 await writeFile(r('dist/404.html'), html); // GitHub Pages：任何路徑都回到 app
 await writeFile(r('dist/.nojekyll'), '');

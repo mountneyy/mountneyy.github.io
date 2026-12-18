@@ -71,7 +71,9 @@ const messSpot = (s, i, ar) => { // ar：房間寬高比（滿版時隨螢幕）
   return { x: sp.x + (fx - 0.5) * sp.w, y: sp.y - (1 - fy) * sp.w * ar };
 };
 
-const img = (n) => `./hamster/${n}.webp`;
+// 網址帶這張圖的內容指紋（打包時算），圖沒換就一直用快取
+const HAM_V = typeof __HAM_V__ !== 'undefined' ? __HAM_V__ : {};
+const img = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamster/${n}.webp`);
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 家具位置：x、y 是底部中心在房間裡的百分比，w 是寬度（房間寬的百分比）
@@ -1587,7 +1589,30 @@ export function HamsterAuto({ route }) {
     }, 2500);
     return () => clearTimeout(t);
   }, [!!raw, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 在首頁閒著的時候先把倉鼠房間要用的圖抓好（存進手機快取），點進去就不用等
+  useEffect(() => {
+    if (!raw || warmed) return undefined;
+    const t = setTimeout(() => { warmed = true; warmRoom(ensure(raw)); }, 4000);
+    return () => clearTimeout(t);
+  }, [!!raw]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+let warmed = false;
+async function warmRoom(s) {
+  const names = new Set([SCENES[s.scene]?.day ?? SCENES.room.day, 'icon_coin', 'icon_star', 'icon_signin', 'icon_gacha', 'icon_limited', 'icon_trophy', 'icon_album', 'icon_camera', 'floor_blocks', 'icon_feed', 'icon_shop', 'icon_decor', 'icon_tasks', 'arrow_left', 'arrow_right', 'hamster_turn', 'hamster_front']);
+  for (const slot of Object.keys(FURNITURE)) if (s.placed[slot]) names.add(slotImg(slot, s.placed[slot]));
+  for (const k of Object.keys(s.decos)) if (s.decos[k]?.placed) names.add(decoImg(k, s.seeds, s.skins));
+  for (const a of ['idle', 'sleep', 'walk', 'wash', 'dig', 'push', 'stand']) for (const n of [1, 2, 3]) names.add(`a_${a}_${n}`);
+  for (let n = 1; n <= 16; n++) names.add(`w_${n}`);
+  const ov = (base, act) => [1, 2, 3].forEach((n) => names.add(`ov_${base}_${act}_${n}`));
+  if (s.placed.wheel) ov(slotImg('wheel', s.placed.wheel), 'wheel');
+  if (s.placed.tunnel) { ov(slotImg('tunnel', s.placed.tunnel), 'hide'); ov(slotImg('tunnel', s.placed.tunnel), 'peek'); }
+  if (s.decos.sandbath?.placed) ov(s.skins?.sandbath ? `sandbath_${s.skins.sandbath}` : 'floor_sandbath', 'sandbath');
+  const list = [...names].filter((n) => HAM_V[n]);
+  for (let i = 0; i < list.length; i += 6) { // 一次 6 張，不跟記帳搶網路
+    await Promise.all(list.slice(i, i + 6).map((n) => fetch(img(n)).catch(() => {})));
+  }
 }
 
 /** 自動簽到（斷一天有補簽卡就自動補）＋記帳獎勵入帳；回傳 { s, msg } */

@@ -3,6 +3,9 @@
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
 const CACHE = `ledger-${VERSION}`;
+// 倉鼠圖另外一個快取，更新版本也不清掉（網址帶內容指紋，圖換了網址就不同）；只把這一版沒用到的舊圖刪掉
+const HAM_CACHE = 'ham-assets';
+const HAM_URLS = new Set(__HAM_URLS__);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -11,6 +14,10 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
     .then((keys) => Promise.all(keys.filter((k) => k.startsWith('ledger-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => caches.open(HAM_CACHE))
+    .then((c) => c.keys().then((reqs) => Promise.all(reqs
+      .filter((q) => { const u = new URL(q.url); return !HAM_URLS.has(`${u.pathname.split('/').slice(-2).join('/')}${u.search}`); })
+      .map((q) => c.delete(q)))))
     .then(() => self.clients.claim()));
 });
 
@@ -34,11 +41,21 @@ async function cacheFirst(req) {
   return res;
 }
 
+async function hamFirst(req) {
+  const cache = await caches.open(HAM_CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.hostname.endsWith('.supabase.co')) return; // API 不快取
+  if (url.origin === self.location.origin && url.pathname.includes('/hamster/') && url.search.startsWith('?v=')) { e.respondWith(hamFirst(req)); return; }
   if (req.mode === 'navigate' || url.pathname.endsWith('/config.js')) { e.respondWith(networkFirst(req)); return; }
   // 粉紅主題的字型也快取，沒網路時字一樣
   if (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') e.respondWith(cacheFirst(req));
