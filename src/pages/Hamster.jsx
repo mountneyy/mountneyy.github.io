@@ -126,7 +126,10 @@ const zOfThing = (name, sp, ar) => (sp.z ?? depth(sp.y - (1 - (FOOT[name] ?? 0.9
 const BED_RIM = { bed_1: 0.53, bed_2: 0.55, bed_3: 0.56, rare_bed: 0.57 };
 const AREA = { x0: 9, x1: 91, y0: 52, y1: 84 }; // 倉鼠能走的地板
 const DEFAULT_SPOT = { x: 50, y: 76, w: 26 };
-const spotOf = (s, k) => ({ ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) });
+const spotOf = (s, k) => {
+  const base = { ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) };
+  return s.size?.[k] ? { ...base, w: base.w * s.size[k] } : base; // 布置時可以調大小（0.6～1.6 倍）
+};
 
 /** 倉鼠在房間裡走來走去 */
 // 散步：16 格一輪、每格 30ms，位置跟著換格一步一步走（一輪走畫布寬的 2/7）
@@ -198,7 +201,9 @@ function useHamsterAI(state, mood, onRun, arRef) {
     busy.current = Date.now() + ms;
     if (extra.flip != null) flipNow.current = extra.flip;
     // 沒指定逐格動畫就清掉上一段（吃東西、被摸的動畫不會黏著）；起來做別的事就離開床
-    set({ sprite, dur: 0, anim: null, animDurs: null, ...(sprite === 'hamster_sleep' ? {} : { inBed: false }), ...extra, ...(extra.anim && !extra.animDurs ? { animDurs: null } : {}) });
+    // 在床上被摸、醒來也還在床上（前後順序維持在床前面）；走開或被抓起來才離開床
+    const moved = extra.x != null && (Math.abs(extra.x - pos.current.x) > 1.5 || Math.abs((extra.y ?? pos.current.y) - pos.current.y) > 1.5); // 換了地方（躲貓貓、丟到別處）
+    set({ sprite, dur: 0, anim: null, animDurs: null, ...(moved && extra.inBed == null ? { inBed: false } : {}), ...extra, ...(extra.anim && !extra.animDurs ? { animDurs: null } : {}) });
   }, []);
 
   useEffect(() => {
@@ -330,6 +335,7 @@ export default function Hamster() {
   const meRef = useRef(null);
   const petT = useRef([]);
   const petHist = useRef([]);
+  const [picked, setPicked] = useState(null); // 布置模式：剛點到的那件，可以調大小
   const [sideOpen, setSideOpen] = useState(false);
   const latestH = useRef(h);
   latestH.current = h;
@@ -494,7 +500,7 @@ export default function Hamster() {
     if (!moving) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = key;
+    drag.current = key; setPicked(key);
   };
   const pctOf = (e) => { const r = roomRef.current.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }; };
   /** 把倉鼠放在某個東西上：回傳 true 表示有對應的行為 */
@@ -611,7 +617,7 @@ export default function Hamster() {
       const sw = swing.current;
       if (sw.lastX != null) sw.v += (e.clientX - sw.lastX) * 0.04;
       sw.lastX = e.clientX;
-      act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(14, Math.min(94, p.y - 4)), dur: 0, grabbed: true, anim: null, flip: false });
+      act('hamster_held_2', 600000, { x: Math.max(5, Math.min(95, p.x)), y: Math.max(14, Math.min(94, p.y - 4)), dur: 0, grabbed: true, anim: null, flip: false, inBed: false });
       return;
     }
     if (holdDrag.current && roomRef.current) { const p = pctOf(e); setHolding((o) => (o ? { ...o, x: p.x, y: p.y } : o)); return; }
@@ -786,7 +792,7 @@ export default function Hamster() {
         )}
 
         {things.map((t) => (
-          <img key={t.key} className={`ham-thing${game?.phase === 'seek' && hideSpotsOf(s).includes(t.key) ? ' seek' : ''}${game?.wrong === t.key ? ' wrong' : ''}`} src={t.src} alt="" draggable="false"
+          <img key={t.key} className={`ham-thing${game?.phase === 'seek' && hideSpotsOf(s).includes(t.key) ? ' seek' : ''}${game?.wrong === t.key ? ' wrong' : ''}${moving && picked === t.key ? ' picked' : ''}`} src={t.src} alt="" draggable="false"
             onPointerDown={onDown(t.key)} onClick={() => guess(t.key)}
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z }} />
         ))}
@@ -870,8 +876,15 @@ export default function Hamster() {
         <div className="ham-bar">
           {moving ? (
             <>
-              <button type="button" style={{ gridColumn: 'span 2' }} onClick={() => { save({ ...latest.current, pos: {} }); }}><span className="ham-txtbtn">全部歸位</span></button>
-              <button type="button" style={{ gridColumn: 'span 2' }} onClick={() => setMoving(false)}><span className="ham-txtbtn primary">完成</span></button>
+              {picked ? (() => {
+                const k = picked; const cur = s.size?.[k] ?? 1;
+                const setSize = (v) => save({ ...latest.current, size: { ...(latest.current.size ?? {}), [k]: Math.round(Math.max(0.6, Math.min(1.6, v)) * 10) / 10 } });
+                return (<>
+                  <button type="button" aria-label="縮小" disabled={cur <= 0.6} onClick={() => setSize(cur - 0.1)}><span className="ham-txtbtn">－</span></button>
+                  <button type="button" aria-label="放大" disabled={cur >= 1.6} onClick={() => setSize(cur + 0.1)}><span className="ham-txtbtn">＋</span></button>
+                </>);
+              })() : <button type="button" style={{ gridColumn: 'span 2' }} onClick={() => { save({ ...latest.current, pos: {}, size: {} }); }}><span className="ham-txtbtn">全部歸位</span></button>}
+              <button type="button" style={{ gridColumn: 'span 2' }} onClick={() => { setMoving(false); setPicked(null); }}><span className="ham-txtbtn primary">完成</span></button>
             </>
           ) : [['feed', '餵食'], ['shop', '商店'], ['decorate', '布置'], ['tasks', '任務']].map(([k, l]) => (
             <button key={k} type="button" onClick={() => setSheet(k)}>
@@ -1014,6 +1027,7 @@ function TaskRow({ t, onClaim, auto }) {
       <div className="main"><div className="title">{t.title}</div><div className="sub">{t.sub || ' '}</div></div>
       {t.reward > 0 && <span className="ham-price"><img src={img('icon_coin')} alt="" />{t.reward}</span>}
       {t.stars > 0 && <span className="ham-price" style={{ marginLeft: 6 }}><img src={img('icon_star')} alt="" />{t.stars}</span>}
+      {t.tickets > 0 && <span className="ham-price" style={{ marginLeft: 6 }}>🎟️{t.tickets}</span>}
       {auto ? <span className={`ham-state${t.claimed ? ' ok' : ''}`}>{t.claimed ? '✓' : '—'}</span> : (
         <button className="btn small primary" style={{ marginLeft: 8 }} disabled={!t.done || t.claimed || t.reward <= 0} onClick={onClaim}>
           {t.claimed ? '已領' : t.done ? '領取' : '未完成'}
@@ -1625,6 +1639,6 @@ function dailyAuto(s0, days, transactions, today, pendingLeft) {
     parts.push(`簽到 +${s.seeds - before}`);
   }
   const r = autoCollect(s, days, transactions, today, pendingLeft);
-  if (r.seeds > 0 || r.stars > 0) { s = r.s; parts.push(`記帳 +${r.seeds}${r.stars ? ` ⭐+${r.stars}` : ''}`); }
+  if (r.seeds > 0 || r.stars > 0 || r.tickets > 0) { s = r.s; parts.push(`記帳 +${r.seeds}${r.stars ? ` ⭐+${r.stars}` : ''}${r.tickets ? ` 🎟️+${r.tickets}` : ''}`); }
   return { s, msg: parts.length ? `🐹 ${parts.join('　')}` : '' };
 }

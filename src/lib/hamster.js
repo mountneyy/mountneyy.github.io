@@ -191,7 +191,7 @@ export function tasksOf(s, days, today, entriesToday = 0) {
   const weekDays = [...days].filter((d) => d >= ws && d <= today).length;
   const monthDays = [...days].filter((d) => d.startsWith(ms)).length;
   const list = [
-    { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, stars: 1, done: days.has(today), claimed: s.claimed.day === today || (s.claimed.days ?? []).includes(today) },
+    { id: 'daily', title: '今天記帳', sub: streak > 1 ? `🔥 ${streak}` : '', reward: daily, stars: 1, tickets: 1, done: days.has(today), claimed: s.claimed.day === today || (s.claimed.days ?? []).includes(today) },
     { id: 'week', title: `這週記帳 ${WEEK_DAYS} 天`, sub: `${Math.min(weekDays, WEEK_DAYS)}/${WEEK_DAYS}`, reward: WEEK_REWARD, stars: 3, done: weekDays >= WEEK_DAYS, claimed: s.claimed.week === ws },
     { id: 'month', title: `這個月記帳 ${MONTH_DAYS} 天`, sub: `${Math.min(monthDays, MONTH_DAYS)}/${MONTH_DAYS}`, reward: MONTH_REWARD, stars: 10, done: monthDays >= MONTH_DAYS, claimed: s.claimed.month === ms },
   ];
@@ -211,7 +211,7 @@ export function claim(s, id, days, today, entriesToday = 0) {
   else if (id === 'month') claimed.month = today.slice(0, 7);
   else if (id.startsWith('streak:')) claimed.streak.push(Number(id.split(':')[1]));
   else claimed.total.push(Number(id.split(':')[1]));
-  return { ...s, seeds: s.seeds + t.reward, stars: s.stars + (t.stars ?? 0), claimed };
+  return { ...s, seeds: s.seeds + t.reward, stars: s.stars + (t.stars ?? 0), tickets: (s.tickets ?? 0) + (t.tickets ?? 0), claimed }; // 每天記帳另外送一張抽獎券
 }
 
 export function buyFood(s, key, qty = 1) {
@@ -485,8 +485,8 @@ export function drawPool(s0, availableArt) {
   // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾）＞史詩（主題家具）＞傳說（稀有款）
   // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
-    { w: 42, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
-    ...foods.map((k) => ({ w: 34 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
+    { w: 28, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
+    ...foods.map((k) => ({ w: 48 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
     { w: 6, tier: 'good', kind: 'seeds', n: 60, label: '瓜子 ×60' },
     ...((s.signin?.cards ?? 0) < 3 ? [{ w: 4, tier: 'good', kind: 'card', n: 1, label: '補簽卡' }] : []),
     ...decos.map((k) => ({ w: 8 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
@@ -523,7 +523,7 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'food') n.food[pick.key] = (n.food[pick.key] ?? 0) + pick.n;
   if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
   if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: true };
-  if (pick.kind === 'themed') n.themed = { ...(s.themed ?? {}), [pick.key]: true }; // 收進來，要不要換上去自己決定
+  if (pick.kind === 'themed') Object.assign(n, putThemed({ ...n, themed: { ...(s.themed ?? {}), [pick.key]: true } }, pick.piece, pick.theme)); // 抽到直接擺上（夜燈以前只收進來，房間裡、布置裡都找不到）
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };
@@ -792,7 +792,7 @@ export function diaryLine(d) {
 /** 回傳 { s, seeds, stars }；transactions 是全部交易，pendingLeft 是現在還沒處理的待確認 */
 export function autoCollect(s0, days, transactions, today, pendingLeft = 0) {
   let s = ensure(s0);
-  const seeds0 = s.seeds; const stars0 = s.stars;
+  const seeds0 = s.seeds; const stars0 = s.stars; const tickets0 = s.tickets ?? 0;
   for (let i = 7; i >= 0; i -= 1) {
     const d = addDays(today, -i);
     if (!days.has(d)) continue;
@@ -808,5 +808,5 @@ export function autoCollect(s0, days, transactions, today, pendingLeft = 0) {
   for (const t of tasksOf(s, days, today)) {
     if (t.id !== 'daily' && t.done && !t.claimed && t.reward > 0) s = claim(s, t.id, days, today);
   }
-  return { s, seeds: s.seeds - seeds0, stars: s.stars - stars0 };
+  return { s, seeds: s.seeds - seeds0, stars: s.stars - stars0, tickets: (s.tickets ?? 0) - tickets0 };
 }

@@ -350,7 +350,7 @@ test('食物：蔬果補水、蛋白質耐餓、同一種吃膩、今天想吃�
 });
 
 import { draw as drawG, drawPool as poolG } from '../src/lib/hamster.js';
-test('抽獎：同一個獎不會連兩次；主題家具在獎池裡、抽到就收著；補簽卡滿了不出', () => {
+test('抽獎：同一個獎不會連兩次；主題家具抽到就擺上；補簽卡滿了不出', () => {
   let s = { ...ensure(initHamster(0)), seeds: 100000 };
   let last = null;
   for (let i = 0; i < 300; i++) {
@@ -360,7 +360,9 @@ test('抽獎：同一個獎不會連兩次；主題家具在獎池裡、抽到�
     last = id; s = r.s;
   }
   expect(Object.keys(s.themed).length).toBeGreaterThan(0);
-  expect(s.placed.house).toBe(1); // 抽到主題家具不會自己換掉
+  // 抽到的主題家具直接擺上（夜燈也看得到）
+  const lamps = Object.keys(s.themed).filter((k) => k.startsWith('lamp_'));
+  for (const k of lamps) expect(s.decos[k]?.placed).toBe(true);
   const full = { ...s, signin: { ...s.signin, cards: 3 } };
   expect(poolG(full, new Set()).some((p) => p.kind === 'card')).toBe(false);
 });
@@ -385,4 +387,12 @@ test('抽獎：品質機率固定（傳說 2%），上一抽是什麼都不會�
     expect(count.epic / N).toBeCloseTo(0.04, 3);
     expect(Object.keys(count).every((t) => TIERS_T[t])).toBe(true);
   }
+});
+
+test('每天記帳送一張抽獎券（自動入帳）', () => {
+  const today = '2026-12-22';
+  const s0 = { ...ensure(initHamster(0)), tickets: 0 };
+  const r = autoCollect(s0, new Set([today]), [], today, 0);
+  expect(r.tickets).toBe(1); expect(r.s.tickets).toBe(1);
+  expect(autoCollect(r.s, new Set([today]), [], today, 0).tickets).toBe(0); // 同一天不會再送
 });

@@ -55,6 +55,8 @@ export function LedgerProvider({ backend, user, children }) {
   const statusRef = useRef(status);
   statusRef.current = status;
   const outbox = useRef(readOutbox(user.id));
+  const settingsQ = useRef(Promise.resolve()); // 設定寫入排隊，一次送一個
+  const settingsPending = useRef([]);
   const [queued, setQueued] = useState(outbox.current.length);
   const setOutbox = (ops) => { outbox.current = ops; writeOutbox(user.id, ops); setQueued(ops.length); };
   /** 交易在沒網路（或前面還有沒傳完的）時先排隊；回傳 true 表示已排隊 */
@@ -706,9 +708,30 @@ export function LedgerProvider({ backend, user, children }) {
       return T().transactions.filter((t) => t.type !== 'transfer' && set.has(t.category_id) && !t.is_exception);
     }
 
+    // 設定（倉鼠存檔也在這裡）：先改手機上的資料，再一個一個照順序送出。
+    // 以前是等伺服器回來才改，兩個寫入同時在路上時，後到的會帶著舊的倉鼠存檔把新的蓋掉（抽到的東西不見）
     async function updateSettings(patch) {
-      const p = T().profiles[0];
-      return updateRow('profiles', p.user_id, { settings: { ...(p.settings ?? {}), ...patch } });
+      const p0 = T().profiles[0];
+      const id = p0.user_id;
+      const me = { patch };
+      settingsPending.current.push(me);
+      const withPending = (base) => Object.assign({ ...(base ?? {}) }, ...settingsPending.current.map((x) => x.patch));
+      const setLocal = (settings) => commit((t) => ({ ...t, profiles: t.profiles.map((p) => (p.user_id === id ? { ...p, settings } : p)) }));
+      setLocal({ ...(T().profiles.find((p) => p.user_id === id)?.settings ?? {}), ...patch });
+      const run = settingsQ.current.then(async () => {
+        const cur = T().profiles.find((p) => p.user_id === id) ?? p0; // 送出時用最新的全部設定，前面排隊的改動都在裡面
+        try {
+          const row = await updateRow('profiles', id, { settings: { ...(cur.settings ?? {}) } });
+          return row;
+        } finally {
+          settingsPending.current = settingsPending.current.filter((x) => x !== me);
+          // 伺服器回來的那份可能還沒有之後排隊的改動：補回去，畫面不會跳回舊的
+          const now = T().profiles.find((p) => p.user_id === id);
+          if (now && settingsPending.current.length) setLocal(withPending(now.settings));
+        }
+      });
+      settingsQ.current = run.catch(() => {});
+      return run;
     }
 
     // ---------------- 分帳群組（存在設定 splitGroups，跟我有關的部分另外記交易） ----------------
