@@ -91,16 +91,17 @@ export const FESTIVALS = [
 export const FESTIVAL_ITEMS = Object.fromEntries(FESTIVALS.flatMap((f) => Object.entries(f.items)));
 export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.from && today.slice(5) <= f.to) ?? null;
 /** 場景：星星夠了就能切換 */
+// 星星主要靠記帳（每天約 3 顆）：廚房約一週、花園約一個月、櫻花湖畔要記大半年
 export const SCENES = {
   room: { name: '房間', stars: 0, day: 'bg_room_day', night: 'bg_room_night' },
-  kitchen: { name: '廚房', stars: 10, day: 'bg_kitchen' },
-  jam: { name: '草莓果醬舖', stars: 15, day: 'bg_jam' },
-  garden: { name: '花園', stars: 20, day: 'bg_garden_day', night: 'bg_garden_night' },
-  maple: { name: '楓葉林地', stars: 25, day: 'bg_maple' },
-  beach: { name: '海邊', stars: 30, day: 'bg_beach' },
-  observatory: { name: '月光閣樓', stars: 35, day: 'bg_observatory', night: 'bg_observatory' },
-  snow: { name: '雪地', stars: 40, day: 'bg_snow' },
-  sakura: { name: '櫻花湖畔', stars: 45, day: 'bg_sakura' },
+  kitchen: { name: '廚房', stars: 15, day: 'bg_kitchen' },
+  jam: { name: '草莓果醬舖', stars: 40, day: 'bg_jam' },
+  garden: { name: '花園', stars: 80, day: 'bg_garden_day', night: 'bg_garden_night' },
+  maple: { name: '楓葉林地', stars: 130, day: 'bg_maple' },
+  beach: { name: '海邊', stars: 200, day: 'bg_beach' },
+  observatory: { name: '月光閣樓', stars: 300, day: 'bg_observatory', night: 'bg_observatory' },
+  snow: { name: '雪地', stars: 420, day: 'bg_snow' },
+  sakura: { name: '櫻花湖畔', stars: 600, day: 'bg_sakura' },
 };
 export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
 /** 瓜子罐：瓜子越多罐子越滿 */

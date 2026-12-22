@@ -263,7 +263,7 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(s.decos.xmas_tree.placed).toBe(true);
   expect(() => buyFestival(s, 'xmas_tree', '2026-12-24')).toThrow('已經');
   expect(() => setScene(s, 'snow')).toThrow('星');
-  expect(setScene({ ...s, stars: 50 }, 'snow').scene).toBe('snow');
+  expect(setScene({ ...s, stars: 420 }, 'snow').scene).toBe('snow');
   const art = new Set(['rare_wheel']);
   const r = draw({ ...s, stats: { ...s.stats, sinceRare: PITY - 1 } }, { availableArt: art, rnd: 0 });
   expect(r.prize.key).toBe('rare_wheel');
