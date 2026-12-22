@@ -277,7 +277,7 @@ export default function Hamster() {
 }
 
 function HamsterRoom() {
-  const { data, actions } = useLedger();
+  const { data, actions, backend } = useLedger();
   const { toast, confirm } = useUI();
   const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
   const [now, setNow] = useState(Date.now());
@@ -311,6 +311,16 @@ function HamsterRoom() {
   };
   useEffect(() => () => { if (saveT.current) { clearTimeout(saveT.current); actions.updateSettings({ hamster: latest.current }).catch(() => {}); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!data.settings.hamster?.fav) save(s); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const t = setTimeout(() => takeGifts(backend, async (apply) => {
+      const [n, got] = apply(latest.current);
+      clearTimeout(saveT.current); saveT.current = null;
+      latest.current = n; setS(n);
+      await actions.updateSettings({ hamster: n });
+      toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
+    }), 800);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const today = dayOf(now);
   const days = useMemo(() => recordDays(data.transactions), [data.transactions]);
@@ -1617,23 +1627,15 @@ export function HamsterAuto({ route }) {
     }, 2500);
     return () => clearTimeout(t);
   }, [!!raw, synced, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 補償／禮物：讀到就加進存檔，存好才刪掉（存失敗下次再領）
+  // 補償／禮物（在倉鼠頁時由那頁自己領）
   useEffect(() => {
-    if (!raw || !synced || route === 'hamster' || giftChecked || !backend.hamsterGifts) return undefined;
-    giftChecked = true;
-    const t = setTimeout(async () => {
-      try {
-        const rows = await backend.hamsterGifts.list();
-        if (!rows.length) return;
-        const d = ref.current.data;
-        if (!d.settings.hamster) { giftChecked = false; return; }
-        let s = ensure(d.settings.hamster); const got = [];
-        for (const r of rows) { const [n, g] = applyGift(s, r.gift); s = n; got.push(...g); }
-        await actions.updateSettings({ hamster: s });
-        await backend.hamsterGifts.remove(rows.map((r) => r.id));
-        toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
-      } catch { giftChecked = false; }
-    }, 4000);
+    if (!raw || !synced || route === 'hamster' || giftDone) return undefined;
+    const t = setTimeout(() => takeGifts(backend, async (apply) => {
+      const d = ref.current.data;
+      const [s, got] = apply(ensure(d.settings.hamster));
+      await actions.updateSettings({ hamster: s });
+      toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
+    }), 1500);
     return () => clearTimeout(t);
   }, [!!raw, synced, route]); // eslint-disable-line react-hooks/exhaustive-deps
   // 在首頁閒著的時候先把倉鼠房間要用的圖抓好（存進手機快取），點進去就不用等
@@ -1646,7 +1648,25 @@ export function HamsterAuto({ route }) {
 }
 
 let warmed = false;
-let giftChecked = false;
+let giftDone = false;
+let giftBusy = false;
+/** 讀補償 → 加進存檔並存好 → 才刪掉（存失敗下次再領）。apply(存檔) 回傳 [新存檔, 收到的名字] */
+async function takeGifts(backend, use) {
+  if (giftDone || giftBusy || !backend.hamsterGifts) return;
+  giftBusy = true;
+  try {
+    const rows = await backend.hamsterGifts.list();
+    if (rows.length) {
+      await use((s0) => {
+        let n = s0; const got = [];
+        for (const r of rows) { const [x, g] = applyGift(n, r.gift); n = x; got.push(...g); }
+        return [n, got];
+      });
+      await backend.hamsterGifts.remove(rows.map((r) => r.id));
+    }
+    giftDone = true;
+  } catch { /* 下次再試 */ } finally { giftBusy = false; }
+}
 async function warmRoom(s) {
   const names = new Set([SCENES[s.scene]?.day ?? SCENES.room.day, 'icon_coin', 'icon_star', 'icon_signin', 'icon_gacha', 'icon_limited', 'icon_trophy', 'icon_album', 'icon_camera', 'floor_blocks', 'icon_feed', 'icon_shop', 'icon_decor', 'icon_tasks', 'arrow_left', 'arrow_right', 'hamster_turn', 'hamster_front']);
   for (const slot of Object.keys(FURNITURE)) if (s.placed[slot]) names.add(slotImg(slot, s.placed[slot]));
