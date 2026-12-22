@@ -2,13 +2,18 @@
 // 寫入時把敏感欄位打包加密成 enc、原欄位換成佔位值；讀出時解開還原。頁面和統計完全不知道有加密。
 // 沒有 enc 的列（還沒轉換的舊資料、伺服器產生的待確認）原樣傳過去。
 
-import { SECRET_FIELDS, aadOf, decryptJSON, encryptJSON, rowKey } from '../lib/e2ee.js';
+import { ENC_PREFIX, OWN_PREFIX, SECRET_FIELDS, aadOf, decryptJSON, encryptJSON, rowKey } from '../lib/e2ee.js';
 import { clearDeviceKey } from './deviceKey.js';
 
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
 const uuid = () => crypto.randomUUID();
 
-export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
+/**
+ * key：現在寫入用的鑰匙。ownKey 有給＝「只有我能解開」：寫入改用它（v2.），key 只用來讀還沒換完的舊列（v1.）
+ */
+export function createEncryptedBackend(inner, { key, ownKey = null, userId, onSymbols }) {
+  const seal = (obj, aad) => encryptJSON(ownKey ?? key, obj, aad, ownKey ? OWN_PREFIX : ENC_PREFIX);
+  const open = (enc, aad) => decryptJSON(enc.startsWith(OWN_PREFIX) ? ownKey : key, enc, aad);
   /** 每列解開後的秘密欄位：table → key → { 欄位: 值 }；部分更新時要用完整的內容重新加密 */
   const cache = new Map();
   const memo = (table) => { if (!cache.has(table)) cache.set(table, new Map()); return cache.get(table); };
@@ -20,7 +25,7 @@ export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
     if (!f || !row) return row;
     const k = rowKey(table, row);
     if (!row.enc) { memo(table).set(k, pick(row, Object.keys(f))); return row; }
-    const secret = await decryptJSON(key, row.enc, aadOf(table, k));
+    const secret = await open(row.enc, aadOf(table, k));
     memo(table).set(k, secret);
     const { enc, ...rest } = row;
     return { ...rest, ...secret };
@@ -39,7 +44,7 @@ export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
     const k = rowKey(table, out);
     const secret = pick(row, Object.keys(f));
     for (const [col, ph] of Object.entries(f)) if (col in out) out[col] = ph(out[col]);
-    out.enc = await encryptJSON(key, secret, aadOf(table, k));
+    out.enc = await seal(secret, aadOf(table, k));
     memo(table).set(k, secret);
     return out;
   }
@@ -53,14 +58,14 @@ export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
     let base = memo(table).get(id);
     if (!base && inner.getRow) {
       const row = await inner.getRow(table, id);
-      if (row?.enc) base = await decryptJSON(key, row.enc, aadOf(table, id));
+      if (row?.enc) base = await open(row.enc, aadOf(table, id));
       else if (row) base = pick(row, Object.keys(f));
     }
     if (!base) throw new Error('找不到這筆資料的加密內容，請重新整理');
     const secret = { ...base, ...pick(patch, cols) };
     const out = { ...patch };
     for (const c of cols) out[c] = f[c](patch[c]);
-    out.enc = await encryptJSON(key, secret, aadOf(table, id));
+    out.enc = await seal(secret, aadOf(table, id));
     memo(table).set(id, secret);
     return out;
   }
@@ -103,6 +108,34 @@ export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
         return out;
       }
       return decryptRows(table, await inner.updateMany(table, ids, patch));
+    },
+
+    /** 從備份檔還原：原文先在手機上加密，才送到資料庫 */
+    async restoreBackup(data, fromUser) {
+      const tables = {};
+      for (const [table, rows] of Object.entries(data.tables ?? {})) {
+        if (table === 'e2ee_users' || table === 'inbox_tokens') continue;
+        tables[table] = await Promise.all((rows ?? []).filter((r) => r.user_id === fromUser).map(async (r) => {
+          const row = { ...r, user_id: userId };
+          return row.enc ? row : encryptRow(table, row);
+        }));
+      }
+      return inner.restoreBackup({ version: data.version ?? 1, tables }, userId);
+    },
+
+    /** 換成只有自己有的鑰匙：把伺服器代管鑰匙加密的列（v1.）逐批換掉，只動 enc */
+    async rekey(raw, onProgress) {
+      const jobs = Object.entries(raw).filter(([t]) => fieldsOf(t)).map(([t, rows]) => [t, (rows ?? []).filter((r) => r.enc?.startsWith(ENC_PREFIX))]);
+      const total = jobs.reduce((a, [, rows]) => a + rows.length, 0); let done = 0;
+      onProgress?.(0, total);
+      for (const [table, rows] of jobs) {
+        for (let i = 0; i < rows.length; i += 200) {
+          const part = await Promise.all(rows.slice(i, i + 200).map(async (r) => { const k = rowKey(table, r); const aad = aadOf(table, k); return { id: k, enc: await seal(await open(r.enc, aad), aad) }; }));
+          await inner.e2ee.rekey(table, part);
+          done += part.length; onProgress?.(done, total);
+        }
+      }
+      return total;
     },
 
     /** 把還沒加密的舊資料整列加密寫回去；onProgress(done, total) */

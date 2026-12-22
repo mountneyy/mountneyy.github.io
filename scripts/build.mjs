@@ -49,9 +49,16 @@ const css = outs.find((p) => p.endsWith('.css'));
 // 正式版
 await cp(r('public'), r('dist'), { recursive: true });
 const tpl = await readFile(r('index.html'), 'utf8');
-const html = tpl
+let html = tpl
   .replace('<!--APP_CSS-->', css ? `<link rel="stylesheet" href="${css}">` : '')
   .replace('<!--APP_JS-->', `<script type="module" src="${js}"></script>`);
+// 內容安全政策：只准跑自己網站的程式、只准連自己的資料庫。就算混進惡意內容，也沒辦法執行或把資料傳出去
+const supaUrl = process.env.SUPABASE_URL || (await readFile(r('public/config.js'), 'utf8')).match(/supabaseUrl:\s*'(https:[^']+)'/)?.[1] || '';
+const supaHost = supaUrl ? new URL(supaUrl).origin : 'https://*.supabase.co';
+const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:",
+  `connect-src 'self' ${supaHost} ${supaHost.replace('https:', 'wss:')}`, "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'self'"].join('; ');
+html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="${csp}">\n  <meta name="referrer" content="no-referrer">`);
+if (!html.includes('Content-Security-Policy')) throw new Error('index.html 沒有加到 CSP');
 await writeFile(r('dist/index.html'), html);
 const files = ['./', './index.html', './manifest.webmanifest', ...outs.map((p) => `./${p}`),
   ...(await readdir(r('public/icons'))).map((f) => `./icons/${f}`)];

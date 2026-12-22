@@ -18,11 +18,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
       - run: bun test tests/
       - run: bun run build
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       - name: 有設定 repo Variables 的話，用它覆蓋 public/config.js（只放 publishable key）
         if: ${{ vars.SUPABASE_URL != '' }}
         env:
@@ -35,7 +37,7 @@ jobs:
             if (/^sb_secret_|service_role/.test(c.supabasePublishableKey)) { console.error('SUPABASE_PUBLISHABLE_KEY 放到 secret key 了！'); process.exit(1); }
             require('fs').writeFileSync('dist/config.js', 'window.APP_CONFIG = ' + JSON.stringify(c, null, 2) + ';\n');
           "
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: dist
 
@@ -47,4 +49,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

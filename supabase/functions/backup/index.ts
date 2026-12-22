@@ -1,15 +1,15 @@
 // 異地備份（Supabase Edge Function）。由資料庫排程（pg_cron）每天呼叫一次：
-//   1. 拿資料庫裡最新的快照（backup_latest）
-//   2. gzip 壓縮；有設 BACKUP_PASSPHRASE 才另外加密（AES-256-GCM）
-//   3. 推到「私人」GitHub repo：daily/2026/11/2026-11-28.json.gz（加密的是 .glbk；每天一個檔，git 歷史也會留著）
+//   1. 拿資料庫裡最新的整份快照（backup_latest）
+//   2. gzip 壓縮後用 AES-256-GCM 加密。密碼由資料庫產生（backup_secret），沒有密碼就不上傳
+//   3. 推到「私人」GitHub repo：daily/2026/12/2026-12-23.glbk，只留最近 35 天
 //   4. 結果記到 backup.log（backup_mark_offsite），app 會顯示上次成功的時間
-// 需要的 Edge Function secrets：BACKUP_GITHUB_TOKEN、BACKUP_GITHUB_REPO（owner/repo）；BACKUP_PASSPHRASE 可不設
-// 加密程式和解密腳本共用 backup-crypto.mjs（從 scripts/ 複製過來）。
+// 需要的 Edge Function secrets：BACKUP_GITHUB_TOKEN、BACKUP_GITHUB_REPO（owner/repo）
+// backup-crypto.mjs、backup-github.mjs 從 scripts/ 複製過來。
 import { packBackup, readBackup, toBase64 } from './backup-crypto.mjs';
+import { pushBackup } from './backup-github.mjs';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const PASS = Deno.env.get('BACKUP_PASSPHRASE') ?? '';
 const TOKEN = Deno.env.get('BACKUP_GITHUB_TOKEN') ?? '';
 const REPO = Deno.env.get('BACKUP_GITHUB_REPO') ?? '';
 
@@ -28,7 +28,7 @@ const gh = (path: string, init: RequestInit = {}) => fetch(`https://api.github.c
   ...init,
   headers: {
     Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'greenledger-backup', ...(init.headers ?? {}),
+    'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mountney-backup', ...(init.headers ?? {}),
   },
 });
 
@@ -39,34 +39,27 @@ async function run() {
   const missing = [!TOKEN && 'BACKUP_GITHUB_TOKEN', !REPO && 'BACKUP_GITHUB_REPO'].filter(Boolean);
   if (missing.length) throw new Error(`還沒設定：${missing.join('、')}`);
   if (!/^[\w.-]+\/[\w.-]+$/.test(REPO)) throw new Error('BACKUP_GITHUB_REPO 格式要是 owner/repo');
-
-  // 安全檢查：備份只能放在私人 repo
-  const info = await gh(`/repos/${REPO}`);
-  if (!info.ok) throw new Error(`讀不到 repo ${REPO}（HTTP ${info.status}），請確認 token 權限`);
-  if (!(await info.json()).private) throw new Error(`${REPO} 不是私人 repo，拒絕上傳`);
+  const secret = await rpc('backup_secret');
+  if (!secret?.pass) throw new Error('資料庫裡沒有備份密碼，不上傳沒加密的檔');
 
   const snap = await rpc('backup_latest');
   if (!snap) throw new Error('資料庫裡還沒有快照');
   const ageH = (Date.now() - new Date(snap.taken_at).getTime()) / 3600e3;
 
   const payload = { format: 'greenledger-backup', snapshot_id: snap.id, taken_at: snap.taken_at, checksum: snap.checksum, counts: snap.counts, data: snap.data };
-  const { bytes, ext } = await packBackup(payload, PASS);
+  const want = JSON.stringify(payload);
+  const { bytes, ext } = await packBackup(payload, secret.pass);
   // 上傳前先解開一次，確定這個檔真的還原得回來
-  const back = await readBackup(bytes, PASS);
-  if (JSON.stringify(back) !== JSON.stringify(payload)) throw new Error('備份檔解不回原本的內容，不上傳');
+  const opens = async (b: Uint8Array) => { if (JSON.stringify(await readBackup(b, secret.pass)) !== want) throw new Error('備份檔解不回原本的內容，不上傳'); };
+  await opens(bytes);
 
   const day = taipeiDate(snap.taken_at);
-  const path = `daily/${day.slice(0, 4)}/${day.slice(5, 7)}/${day}.${ext}`;
-  const existing = await gh(`/repos/${REPO}/contents/${path}`);
-  const sha = existing.ok ? (await existing.json()).sha : undefined;
-  const put = await gh(`/repos/${REPO}/contents/${path}`, {
-    method: 'PUT',
-    body: JSON.stringify({ message: `備份 ${day}（快照 #${snap.id}）`, content: toBase64(bytes), ...(sha ? { sha } : {}) }),
+  const { removed } = await pushBackup({
+    gh, repo: REPO, path: `daily/${day.slice(0, 4)}/${day.slice(5, 7)}/${day}.${ext}`, base64: toBase64(bytes),
+    message: `備份 ${day}（快照 #${snap.id}）`, today: day, purge: secret.saved === true,
+    check: (b64: string) => opens(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))),
   });
-  if (!put.ok) throw new Error(`上傳失敗：HTTP ${put.status} ${(await put.text()).slice(0, 200)}`);
-
-  const kb = Math.round(bytes.length / 1024);
-  return `${path}（${kb} KB，快照 #${snap.id}${ageH > 26 ? `，⚠ 快照已經 ${Math.round(ageH)} 小時沒更新` : ''}）`;
+  return `${day}，已加密（${Math.round(bytes.length / 1024)} KB，快照 #${snap.id}${removed ? `，清掉 ${removed} 個舊檔` : ''}${ageH > 26 ? `，⚠ 快照已經 ${Math.round(ageH)} 小時沒更新` : ''}）`;
 }
 
 Deno.serve(async (req) => {
@@ -76,7 +69,6 @@ Deno.serve(async (req) => {
   try {
     const detail = await run();
     await rpc('backup_mark_offsite', { p_ok: true, p_detail: detail });
-    console.log(`[backup] ${detail}`);
     return Response.json({ ok: true, detail });
   } catch (e) {
     const msg = (e as Error).message;

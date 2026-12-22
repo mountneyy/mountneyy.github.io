@@ -453,7 +453,7 @@ delete from public.categories where user_id = 'aaaaaaaa-0000-0000-0000-000000000
 update public.transactions set amount = amount + 1 where user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select t.ok(backup.user_checksum('aaaaaaaa-0000-0000-0000-000000000001') <> (select sum_a from t_backup), 'app 內還原前：資料被改壞了');
 select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
-select t.throws($$select public.restore_my_backup('{"tables": {}}'::jsonb)$$, '不是小綠記帳', '不是備份檔就拒絕');
+select t.throws($$select public.restore_my_backup('{"tables": {}}'::jsonb)$$, '不是 Mountney', '不是備份檔就拒絕');
 select public.restore_my_backup((select data from t_file));
 select set_config('role', 'postgres', false);
 select t.ok(backup.user_checksum('aaaaaaaa-0000-0000-0000-000000000001') = (select sum_a from t_backup), 'app 內還原：資料跟備份完全一樣');
@@ -564,7 +564,7 @@ select t.ok(public.e2ee_mode('bbbbbbbb-0000-0000-0000-000000000002') = 'encrypte
 
 -- 共用分帳本
 select t.as_user(null);
-select t.throws($q$select public.split_create(repeat('a', 64), 'v1.book')$q$, '登入', '分帳本：訪客不能建新帳本');
+select t.throws($q$select public.split_create(repeat('a', 64), 'v1.book')$q$, 'permission|登入', '分帳本：訪客不能建新帳本');
 select t.throws($q$select * from public.split_rows$q$, 'permission', '分帳本：不能直接讀資料表');
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 select public.split_create(repeat('a', 64), 'v1.book');
@@ -584,6 +584,77 @@ select public.split_rename(repeat('a', 64), 'v1.book2');
 select t.ok(public.split_get(repeat('a', 64))->>'enc' = 'v1.book2', '分帳本：改名');
 select t.ok(public.split_rate('usd', '2026-12-01') = 32.1, '分帳本：訪客查得到匯率');
 select set_config('role', 'postgres', false);
+
+-- ================= 備份與資安（2026-12-22） =================
+select t.ok((select count(*) from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public') = 0, '資安：未登入對任何資料表都沒有權限');
+select t.ok((select count(*) from information_schema.role_table_grants where grantee = 'authenticated' and table_schema = 'public' and privilege_type = 'TRUNCATE') = 0, '資安：使用者不能清空資料表');
+create table public.zz_new (a int); 
+select t.ok(not has_table_privilege('anon', 'public.zz_new', 'select') and not has_table_privilege('authenticated', 'public.zz_new', 'select'), '資安：新的資料表預設不開放');
+drop table public.zz_new;
+select t.ok((select passphrase ~ '^([0-9A-F]{4}-){7}[0-9A-F]{4}$' and saved_at is null from private.backup_secret), '備份：密碼自動產生');
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.ok(public.my_backup_secret() is null, '備份：一般使用者拿不到備份密碼');
+select t.throws($$select public.my_backup_secret_saved('0000')$$, '沒有權限', '備份：一般使用者不能標記抄好了');
+select t.throws($$select public.backup_secret()$$, 'permission', '備份：一般使用者不能直接讀');
+select t.ok(not (public.backup_status() ? 'offsite_last'), '備份：一般使用者看不到異地備份的路徑和錯誤');
+select t.as_user('eeeeeeee-0000-0000-0000-000000000005');
+select t.ok(length(public.my_backup_secret()->>'pass') = 39 and (public.backup_status()->>'admin')::boolean, '備份：管理者看得到密碼');
+select t.throws($$select public.my_backup_secret_saved('zzzz')$$, '最後一組不對', '備份：最後一組打錯不算抄好');
+select public.my_backup_secret_saved(right(public.my_backup_secret()->>'pass', 4));
+select t.ok((public.my_backup_secret()->>'saved')::boolean, '備份：打對就標記抄好了');
+
+-- 只有我能解開
+select set_config('role', 'postgres', false);
+select backup.run_forget();
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select public.e2ee_key();
+select t.throws($$select public.e2ee_set_own('abc')$$, '格式', '自己的鑰匙：格式不對擋掉');
+select public.e2ee_set_own('v1.' || repeat('A', 80));
+select t.ok((public.e2ee_key()->>'own')::boolean and (public.e2ee_key()->>'old')::int > 0, '自己的鑰匙：開啟後數得出還沒換的筆數');
+select t.throws($$select public.e2ee_set_own('v1.' || repeat('B', 80))$$, '已經開啟', '自己的鑰匙：不能被蓋掉');
+select t.throws($$update public.accounts set enc = 'v1.new' where name = '~abcdefghij'$$, '更新 app', '自己的鑰匙：舊版 app 不能再寫伺服器解得開的內容');
+update public.accounts set sort_order = 9 where name = '~abcdefghij';
+select t.ok(true, '自己的鑰匙：沒動到內容的更新照常');
+select t.throws($$select public.e2ee_own_done()$$, '還有沒換完', '自己的鑰匙：沒換完不能結束');
+select t.throws($$select public.e2ee_rekey('inbox_tokens', '[]')$$, '不能換', '自己的鑰匙：只能換有加密的表');
+select t.throws($$select public.e2ee_rekey('accounts', '[{"id":"bbbbbbbb-0000-0000-0000-000000000002","enc":"v1.x"}]')$$, '格式', '自己的鑰匙：不能換成伺服器解得開的');
+select t.ok(public.e2ee_rekey('accounts', (select jsonb_build_array(jsonb_build_object('id', id, 'enc', 'v2.y')) from public.accounts where name = '~abcdefghij')) = 1, '自己的鑰匙：換 enc');
+do $$ declare x text; k text; begin
+  foreach x in array array['profiles','accounts','categories','transactions','templates','recurring_rules','subscriptions','pending_items','stock_trades','dividends','manual_prices'] loop
+    k := case when x = 'profiles' then 'user_id' else 'id' end;
+    execute format('select public.e2ee_rekey(%L, coalesce(jsonb_agg(jsonb_build_object(''id'', %I, ''enc'', ''v2.y'')), ''[]'')) from public.%I where enc like ''v1.%%''', x, k, x);
+  end loop; end $$;
+select t.ok((public.e2ee_key()->>'old')::int = 0, '自己的鑰匙：全部換完（含已確認的待確認）');
+select public.e2ee_own_done();
+select set_config('role', 'postgres', false);
+select t.ok(backup.run_forget() = 0, '自己的鑰匙：新的每日快照還沒存好，先不清舊的');
+update private.forget_queue set at = now() - interval '1 hour';
+update backup.snapshots set taken_at = now() - interval '2 hours';
+select backup.take_snapshot('daily');
+select t.ok(backup.run_forget() = 1, '自己的鑰匙：新快照存好後清掉舊的');
+select t.ok(not exists (select 1 from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e where e->>'user_id' = 'bbbbbbbb-0000-0000-0000-000000000002' and e->>'enc' like 'v1.%')
+        and exists (select 1 from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'accounts') e where e->>'user_id' = 'bbbbbbbb-0000-0000-0000-000000000002'), '自己的鑰匙：快照只剩新鑰匙加密的');
+select t.ok((select bool_and(checksum = md5(data::text)) from backup.snapshots), '清過的快照校驗碼有更新');
+select t.ok((select jsonb_array_length(data->'users') from backup.snapshots where reason = 'daily') >= 3, '備份：整份快照帶著 id 和 Email（重建帳號用）');
+
+-- 還原：只存自己的快照、一天 5 次、加密帳號不收原文
+select t.ok((select count(*) from backup.snapshots s where s.reason = 'before_restore' and exists (select 1 from jsonb_array_elements(s.data->'tables'->'accounts') e where e->>'user_id' <> s.user_id::text)) = 0, '還原前的快照只有自己的資料');
+create temp table t_plain as select jsonb_build_object('tables', jsonb_build_object('transactions', '[]'::jsonb, 'accounts', jsonb_build_array(jsonb_build_object('user_id', 'bbbbbbbb-0000-0000-0000-000000000002', 'name', '明文')))) d;
+grant select on t_plain to authenticated;
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws($$select public.restore_my_backup((select d from t_plain), 'bbbbbbbb-0000-0000-0000-000000000002')$$, '先更新 app', '還原：加密帳號的原文不會進資料庫');
+select set_config('role', 'postgres', false);
+insert into backup.snapshots (reason, counts, checksum, data, user_id) select 'before_restore', '{}', '', '{}', 'bbbbbbbb-0000-0000-0000-000000000002' from generate_series(1, 5);
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws($$select public.restore_my_backup((select d from t_plain))$$, '太多次', '還原：一天最多 5 次');
+
+-- 刪帳號：快照裡也清掉，別人的不動
+select public.delete_my_account();
+select set_config('role', 'postgres', false);
+create temp table t_other as select count(*) n from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e where e->>'user_id' <> 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.ok(backup.run_forget() = 1, '刪帳號：排程會處理');
+select t.ok(not exists (select 1 from backup.snapshots where data::text like '%bbbbbbbb-0000-0000-0000-000000000002%'), '刪帳號：快照裡完全找不到這個人');
+select t.ok((select count(*) from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e) = (select n from t_other), '刪帳號：別人的備份沒被動到');
 
 do $$ begin
   if coalesce(current_setting('t.fail', true), '') <> '' then

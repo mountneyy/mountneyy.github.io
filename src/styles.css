@@ -1116,3 +1116,5 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-side .ham-menu em { top: 0; right: 4px; } .ham-side .ham-fold em { top: 0; right: 0; }
 @media (prefers-reduced-motion: reduce) { .ham-menu { animation: none; } }
 .ham-full .ham-menu span { padding: 0; }
+
+.code-box { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; padding: 14px; border: 1.5px dashed var(--muted); border-radius: 14px; background: var(--bg); color: var(--ink); font: 700 18px/1.4 ui-monospace, monospace; text-align: center; user-select: text; }

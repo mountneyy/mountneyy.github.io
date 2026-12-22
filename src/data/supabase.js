@@ -1,11 +1,10 @@
 // 正式模式的後端：Supabase（Postgres＋Auth）。
-// supabase-js 在執行時從 CDN 載入，所以專案本身不用安裝它。
+// supabase-js 固定版本、打包進 app 裡（以前是打開 app 時從外部 CDN 抓最新版，CDN 被動手腳就全部中招）。
 // 前端只放 publishable key；所有權限由資料庫的 Row Level Security 保證。
 
+import { createClient as sdkClient } from '@supabase/supabase-js';
 import { TABLES } from './relations.js';
 
-// Passkey 需要 supabase-js 2.105.0 以上
-const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const PAGE = 1000;
 // 分頁要有固定順序；不是每張表都有 id 欄位
 const ORDER = { profiles: ['user_id'], fx_rates: ['currency', 'rate_date'], stock_prices: ['market', 'symbol', 'price_date'] };
@@ -14,8 +13,7 @@ const CHUNK = 500;
 const unwrap = ({ data, error }) => { if (error) throw error; return data; };
 
 export async function createSupabaseBackend({ url, key, createClient: injected }) {
-  const sdk = SDK_URL;
-  const createClient = injected ?? (await import(/* @vite-ignore */ sdk)).createClient; // 測試時可以換成假的
+  const createClient = injected ?? sdkClient; // 測試時可以換成假的
   const sb = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, experimental: { passkey: true } },
   });
@@ -65,6 +63,11 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
       async remove(ids) { unwrap(await sb.from('hamster_gifts').delete().in('id', ids)); },
     },
     /** 自動備份的狀態（上次快照、上次異地備份的時間），只有時間沒有資料內容 */
+    /** 備份密碼（只有管理者拿得到，其他人回 null）、確認抄好了 */
+    backupSecret: {
+      get: async () => unwrap(await sb.rpc('my_backup_secret')),
+      saved: async (tail) => unwrap(await sb.rpc('my_backup_secret_saved', { p_tail: tail })),
+    },
     async backupStatus() { return unwrap(await sb.rpc('backup_status')); },
     /** 用備份檔的資料覆蓋自己帳號的全部資料（覆蓋前資料庫會自動再存一份快照） */
     async restoreBackup(data, fromUser) { return unwrap(await sb.rpc('restore_my_backup', { p_data: data, p_from_user: fromUser })); },
@@ -121,6 +124,9 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     /** 資料加密：拿自己的鑰匙（不加密名單回 exempt）、回報要抓股價的代號 */
     e2ee: {
       async key() { return unwrap(await sb.rpc('e2ee_key')); },
+      async setOwn(wrap) { unwrap(await sb.rpc('e2ee_set_own', { p_wrap: wrap })); },
+      async rekey(table, rows) { if (rows.length) unwrap(await sb.rpc('e2ee_rekey', { p_table: table, p_rows: rows })); },
+      async ownDone() { unwrap(await sb.rpc('e2ee_own_done')); },
       async trackSymbols(items) { if (items.length) unwrap(await sb.rpc('track_symbols', { items })); },
     },
 

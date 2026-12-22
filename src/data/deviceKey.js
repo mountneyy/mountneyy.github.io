@@ -32,5 +32,7 @@ export async function saveDeviceKey(uid, key) {
   try { await tx('readwrite', (s) => s.put(key, uid)); return true; } catch { return false; }
 }
 export async function clearDeviceKey(uid) {
-  try { await tx('readwrite', (s) => s.delete(uid)); } catch { /* 沒有就算了 */ }
+  for (const k of [uid, ownSlot(uid)]) { try { await tx('readwrite', (s) => s.delete(k)); } catch { /* 沒有就算了 */ } }
 }
+/** 「只有我能解開」的鑰匙存在另一格 */
+export const ownSlot = (uid) => `${uid}:own`;

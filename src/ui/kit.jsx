@@ -401,8 +401,8 @@ export function UIProvider({ children, extra }) {
     setDialog({ message, ok, danger, cancel, resolve });
   }), []);
   // 要使用者輸入一個值（取消回傳 null）
-  const prompt = useCallback((message, { ok = '確定', placeholder = '', inputMode = 'text', value = '' } = {}) => new Promise((resolve) => {
-    setDialog({ message, ok, cancel: '取消', input: { placeholder, inputMode, value }, resolve });
+  const prompt = useCallback((message, { ok = '確定', placeholder = '', inputMode = 'text', value = '', type = 'text' } = {}) => new Promise((resolve) => {
+    setDialog({ message, ok, cancel: '取消', input: { placeholder, inputMode, value, type }, resolve });
   }), []);
   const [text, setText] = useState('');
   useEffect(() => { if (dialog?.input) setText(dialog.input.value ?? ''); }, [dialog]);
@@ -415,7 +415,7 @@ export function UIProvider({ children, extra }) {
           <div className="dialog" role="alertdialog" aria-modal="true">
             <p>{dialog.message}</p>
             {dialog.input && (
-              <input className="input num" autoFocus inputMode={dialog.input.inputMode} placeholder={dialog.input.placeholder} aria-label={dialog.message}
+              <input className="input num" autoFocus type={dialog.input.type} autoComplete="off" inputMode={dialog.input.inputMode} placeholder={dialog.input.placeholder} aria-label={dialog.message}
                 value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') close(true); }} />
             )}
             <div className="grid2">
@@ -458,6 +458,7 @@ export function useAction() {
 }
 
 /** 下載文字檔；在不允許下載的環境（例如預覽框）會失敗，所以畫面另外提供「複製」 */
+/** 下載檔案。content：文字或 bytes */
 export function downloadText(filename, text, type = 'text/csv;charset=utf-8') {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');

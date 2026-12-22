@@ -6,7 +6,8 @@
 
 const te = new TextEncoder();
 const td = new TextDecoder();
-export const ENC_PREFIX = 'v1.';
+export const ENC_PREFIX = 'v1.';   // 鑰匙由伺服器代管
+export const OWN_PREFIX = 'v2.';   // 鑰匙只有使用者有（「只有我能解開」）
 
 export const randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n));
 
@@ -27,19 +28,41 @@ export const newDataKeyRaw = () => randomBytes(32);
 export const importDataKey = (raw, extractable = false) =>
   crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, extractable, ['encrypt', 'decrypt']);
 
-export async function encryptJSON(key, obj, aad) {
+export async function encryptJSON(key, obj, aad, prefix = ENC_PREFIX) {
   const iv = randomBytes(12);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(aad) }, key, te.encode(JSON.stringify(obj))));
   const out = new Uint8Array(12 + ct.length);
   out.set(iv); out.set(ct, 12);
-  return ENC_PREFIX + b64(out);
+  return prefix + b64(out);
 }
 
 export async function decryptJSON(key, enc, aad) {
-  if (typeof enc !== 'string' || !enc.startsWith(ENC_PREFIX)) throw new Error('加密格式不對');
+  if (typeof enc !== 'string' || !/^v[12]\./.test(enc)) throw new Error('加密格式不對');
+  if (!key) throw new Error('這台還沒有解開資料的鑰匙，請重新登入');
   const buf = unb64(enc.slice(ENC_PREFIX.length));
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(0, 12), additionalData: te.encode(aad) }, key, buf.subarray(12));
   return JSON.parse(td.decode(pt));
+}
+
+// ---------------------------------------------------------------------
+// 「只有我能解開」：鑰匙在手機產生，用復原碼包起來才交給伺服器保管。伺服器沒有復原碼，解不開。
+
+const CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉容易看錯的 I、O、0、1
+/** 復原碼：24 個字（120 bits），四個一組 */
+export const newRecoveryCode = () => Array.from(randomBytes(24), (b) => CODE[b % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+export const normalizeCode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+async function codeKey(code) {
+  const base = await crypto.subtle.importKey('raw', te.encode(normalizeCode(code)), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('mountney-own-key'), iterations: 200000 }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+export const wrapOwnKey = async (raw, code) => encryptJSON(await codeKey(code), { k: b64(raw) }, 'own-key');
+/** 用復原碼拿回鑰匙；打錯會丟錯誤 */
+export async function unwrapOwnKey(wrap, code) {
+  if (normalizeCode(code).length !== 24) throw new Error('復原碼是 24 個字');
+  let o;
+  try { o = await decryptJSON(await codeKey(code), wrap, 'own-key'); } catch { throw new Error('復原碼不對，再看一次'); }
+  return importDataKey(unb64(o.k), false);
 }
 
 // ---------------------------------------------------------------------

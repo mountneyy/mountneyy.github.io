@@ -22,7 +22,9 @@ class Crash extends Component {
   }
 }
 
-createRoot(document.getElementById('root')).render(<Crash><App /></Crash>);
+// 不讓別的網站把 app 嵌在框框裡騙人點（試用版的單一 HTML 除外）
+const framed = window.top !== window.self && !window.APP_CONFIG?.demoOnly;
+if (!framed) createRoot(document.getElementById('root')).render(<Crash><App /></Crash>);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadController = !!navigator.serviceWorker.controller;
