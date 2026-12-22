@@ -162,12 +162,14 @@ function useHamsterAI(state, mood, onRun, arRef) {
   const trait = state.trait;
   const sp = (k) => spotOf(state, k);
   const [h, setH] = useState({ x: 50, y: 78, sprite: 'hamster_idle', flip: false, dur: 0 });
+  const hNow = useRef(h); hNow.current = h;
   const pos = useRef({ x: 50, y: 78 });
   const posRef = () => pos.current;
   const walkT = useRef(null);
   const doneT = useRef(null);
   const busy = useRef(0);
   const slept = useRef(false);
+  const sleepSpot = useRef(null); // 這次睡在哪（'house' 小屋門口／'bed' 床），醒來前不換
   const set = (p) => { if (p.x != null) pos.current = { x: p.x, y: p.y ?? pos.current.y }; setH((o) => ({ ...o, ...p })); };
   const walking = useRef(null); // 正在走的那一段（被打斷時用來算停在哪）
   const turnT = useRef([]);
@@ -223,16 +225,23 @@ function useHamsterAI(state, mood, onRun, arRef) {
 
   useEffect(() => {
     if (mood === 'sleep') {
-      // 沒人理就去床上（沒有床就小屋前）睡；剛打開頁面時直接在那裡睡
-      const spot = state.placed.bed ? sp('bed') : sp('house');
-      const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + 2) }; // 走到床前
-      const onBed = state.placed.bed ? bedRest(spot, arRef?.current) : there; // 再爬上床墊
-      const sleep = () => set({ ...onBed, inBed: !!state.placed.bed, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inHouse: false, inSand: false, hidden: false, onWheel: false, anim: null });
+      // 沒人理就睡：大多鑽進小屋、從門口探出頭趴著睡，偶爾睡床；剛打開頁面時直接在那裡睡
+      if (!sleepSpot.current) sleepSpot.current = state.placed.house && (!state.placed.bed || Math.random() < 0.8) ? 'house' : state.placed.bed ? 'bed' : 'floor';
+      const where = sleepSpot.current === 'house' && !state.placed.house ? (state.placed.bed ? 'bed' : 'floor') : sleepSpot.current;
+      const spot = where === 'bed' ? sp('bed') : sp('house');
+      const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + (where === 'house' ? 1 : 2)) }; // 走到床前／門口
+      const onBed = where === 'bed' ? bedRest(spot, arRef?.current) : there; // 再爬上床墊
+      const sleep = () => set({ ...onBed, inBed: where === 'bed', sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inHouse: where === 'house', inSand: false, hidden: where === 'house', onWheel: false, anim: null });
       if (!slept.current) { slept.current = true; stopWalk(); sleep(); return undefined; }
       const t = setTimeout(() => { busy.current = 0; walkTo(there.x, there.y, sleep); }, Math.max(0, busy.current - Date.now()));
       return () => clearTimeout(t);
     }
     slept.current = true;
+    // 從小屋裡醒來：先爬出來
+    if (sleepSpot.current) {
+      if (hNow.current?.inHouse && state.placed.house) { const hs0 = sp('house'); set({ hidden: false, inHouse: false, x: hs0.x, y: Math.min(AREA.y1, hs0.y + 3), sprite: 'hamster_walk_1', dur: 0 }); }
+      sleepSpot.current = null;
+    }
     let alive = true;
     const tick = () => {
       if (!alive) return;
@@ -853,8 +862,8 @@ function HamsterRoom({ live = true }) {
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
         {overlay && <img className="ham-thing" src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }} />}
         {houseDoor && (
-          <div className="ham-thing ham-door" style={{ left: `${houseDoor.x}%`, top: `${houseDoor.y}%`, width: `${houseDoor.w}%`, zIndex: houseDoor.z + 1, WebkitMaskImage: `url(${img(`door_${houseDoor.name}`)})`, maskImage: `url(${img(`door_${houseDoor.name}`)})` }}>
-            <img src={img(`a_idle_${OV_ORDER[meStep]}`)} alt="" draggable="false" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }} />
+          <div className="ham-thing ham-door" role="button" aria-label="叫牠出來" onClick={() => { if (!moving && !game) wake(); }} style={{ left: `${houseDoor.x}%`, top: `${houseDoor.y}%`, width: `${houseDoor.w}%`, zIndex: houseDoor.z + 1, WebkitMaskImage: `url(${img(`door_${houseDoor.name}`)})`, maskImage: `url(${img(`door_${houseDoor.name}`)})` }}>
+            <img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }} />
           </div>
         )}
         {!moving && Array.from({ length: dropsNow(s, now) }, (_, i) => { const p = dropSpot('d', i, s.dropsAt); return (
