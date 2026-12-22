@@ -313,6 +313,9 @@ export function applyGift(s, g = {}) {
   for (const [f, label] of [['seeds', '瓜子'], ['stars', '星星'], ['tickets', '抽獎券']]) {
     if (g[f] > 0) { n[f] = (n[f] ?? 0) + g[f]; got.push(`${label} ${g[f]}`); }
   }
+  // 直接設定數字（例如測試時拿太多的星星調回來）
+  const LABEL = { seeds: '瓜子', stars: '星星', tickets: '抽獎券' };
+  for (const [f, v] of Object.entries(g.set ?? {})) if (LABEL[f] && Number.isFinite(v) && v >= 0) { n[f] = v; got.push(`${LABEL[f]}調成 ${v}`); }
   return [n, got];
 }
 

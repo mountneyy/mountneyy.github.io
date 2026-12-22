@@ -61,6 +61,12 @@ export function LedgerProvider({ backend, user, children }) {
       try { localStorage.setItem(snapKey(user.id), JSON.stringify({ tables: tablesRef.current, shared: sharedRef.current, at: Date.now() })); } catch { /* 太大就不存 */ }
     }, 1500);
   };
+  // 設定是整份寫回去：還在用快照（可能是舊的）的時候先等，讀到最新的再合併送出
+  const waitSynced = () => new Promise((res) => {
+    const t0 = Date.now();
+    const check = () => (syncedRef.current || statusRef.current?.offline || Date.now() - t0 > 20e3 ? res() : setTimeout(check, 150));
+    check();
+  });
   const commit = (fn) => { writes.current += 1; const next = fn(tablesRef.current); tablesRef.current = next; setTables(next); };
 
   // ---------- 離線待上傳 ----------
@@ -731,7 +737,7 @@ export function LedgerProvider({ backend, user, children }) {
       const withPending = (base) => Object.assign({ ...(base ?? {}) }, ...settingsPending.current.map((x) => x.patch));
       const setLocal = (settings) => commit((t) => ({ ...t, profiles: t.profiles.map((p) => (p.user_id === id ? { ...p, settings } : p)) }));
       setLocal({ ...(T().profiles.find((p) => p.user_id === id)?.settings ?? {}), ...patch });
-      const run = settingsQ.current.then(async () => {
+      const run = settingsQ.current.then(waitSynced).then(async () => {
         const cur = T().profiles.find((p) => p.user_id === id) ?? p0; // 送出時用最新的全部設定，前面排隊的改動都在裡面
         try {
           const row = await updateRow('profiles', id, { settings: { ...(cur.settings ?? {}) } });

@@ -317,7 +317,7 @@ function HamsterRoom() {
       clearTimeout(saveT.current); saveT.current = null;
       latest.current = n; setS(n);
       await actions.updateSettings({ hamster: n });
-      toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
+      toast(got.length ? `🎁 ${got.join('、')}` : '🎁 已更新');
     }), 800);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1634,7 +1634,7 @@ export function HamsterAuto({ route }) {
       const d = ref.current.data;
       const [s, got] = apply(ensure(d.settings.hamster));
       await actions.updateSettings({ hamster: s });
-      toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
+      toast(got.length ? `🎁 ${got.join('、')}` : '🎁 已更新');
     }), 1500);
     return () => clearTimeout(t);
   }, [!!raw, synced, route]); // eslint-disable-line react-hooks/exhaustive-deps

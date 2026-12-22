@@ -408,4 +408,6 @@ test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上�
   expect(n.seeds).toBe(160);
   expect(n.tickets).toBe(3);
   expect(got).toEqual(['蹺蹺板', '迷你沙發', '瓜子 100', '抽獎券 2']);
+  const [m, g2] = applyGift({ ...s, stars: 69 }, { set: { stars: 35, hack: 1 } });
+  expect(m.stars).toBe(35); expect(m.hack).toBeUndefined(); expect(g2).toEqual(['星星調成 35']);
 });
