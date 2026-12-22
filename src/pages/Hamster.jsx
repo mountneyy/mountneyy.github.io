@@ -10,7 +10,7 @@ import {
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
-  setFur, MYTH_PITY, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
+  setFur, MYTH_PITY, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -948,7 +948,7 @@ function HamsterRoom({ live = true }) {
             tryDo((x) => {
               let n = finishGame(x, score, today, id, recordedToday); got = n.lastReward;
               if (id === 'catch') n = note(n, today, { caught: score });
-              if (id === 'sprint') n = note(addKm(n, score * 0.004), today, { km: score * 0.004 });
+              if (id === 'sprint') n = note(addKm(n, score * KM_PER_TAP), today, { km: score * KM_PER_TAP });
               return n;
             });
             const capped = recordedToday && got === 0 && leftBefore === 0;
@@ -1694,7 +1694,7 @@ function SprintGame({ onEnd, onQuit, s }) {
   const tap = () => { if (phase !== 'play') return; setTaps((n) => n + 1); recent.current.push(Date.now()); };
   return (
     <GameShell title="跑輪衝刺" hint="一直點！" phase={phase} onStart={() => setPhase('play')} onQuit={onQuit}
-      result={`跑了 ${(taps * 0.004).toFixed(2)} 公里！`} onCollect={() => onEnd(taps)} hud={phase === 'play' && <><span>⏱ {left}</span><span>{(taps * 0.004).toFixed(2)} km</span></>}>
+      result={`跑了 ${(taps * KM_PER_TAP).toFixed(2)} 公里！`} onCollect={() => onEnd(taps)} hud={phase === 'play' && <><span>⏱ {left}</span><span>{(taps * KM_PER_TAP).toFixed(2)} km</span></>}>
       <div className="ham-sprint" onPointerDown={tap}>
         <div className="ham-sprint-wheel">
           <img src={img(slotImg('wheel', tier))} alt="" />
