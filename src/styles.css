@@ -1125,3 +1125,13 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-up small { display: block; font-size: 12px; line-height: 1.45; color: #8b6f5c; } .ham-up small.nx { color: #b57a17; font-weight: 700; } .ham-up .btn { min-width: 74px; }
 .ham-furpick .row.four { grid-template-columns: repeat(5, 1fr); } .ham-furpick .row.four img { width: 44px; height: 44px; object-fit: contain; }
 .ham-pity.epic b { background: #9b5de5; }
+/* 整套主題擺齊：在家具和倉鼠後面慢慢飄 */
+.ham-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.ham-fx > div { position: absolute; top: 0; height: 100%; animation: ham-fall linear infinite; } .ham-fx > div svg { width: 100%; animation: ham-sway ease-in-out infinite alternate; }
+.ham-fx > svg { position: absolute; opacity: 0; animation: ham-twinkle ease-in-out infinite; }
+@keyframes ham-fall { 0% { transform: translateY(-6%); opacity: 0; } 8% { opacity: .95; } 80% { opacity: .95; } 100% { transform: translateY(92%); opacity: 0; } }
+@keyframes ham-sway { from { transform: translateX(-90%) rotate(-35deg); } to { transform: translateX(110%) rotate(50deg); } }
+@keyframes ham-twinkle { 0%, 100% { opacity: 0; transform: scale(.5); } 50% { opacity: 1; transform: scale(1); } }
+.ham-room.moving .ham-fx { display: none; }
+@media (prefers-reduced-motion: reduce) { .ham-fx > div, .ham-fx > div svg { animation-play-state: paused; } .ham-fx > svg { animation: none; opacity: .8; } }
+.ham-set .top span small { display: block; font-size: 11.5px; color: #b57a17; }

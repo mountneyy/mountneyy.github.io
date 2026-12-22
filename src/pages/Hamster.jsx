@@ -6,7 +6,7 @@ import {
   drawPool, TIERS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, placeTheme, setSkin, placeSandbath,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -907,6 +907,7 @@ function HamsterRoom({ live = true }) {
       {!live && <div className="ham-syncing">同步中…</div>}
       <div ref={roomRef} className={`ham-room${moving ? ' moving' : ''}${holding ? ' holding' : ''}${dim ? ' dim' : ''}`} style={{ backgroundImage: `url(${img(bg)})` }}
         onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        {!moving && <ThemeFx theme={fullTheme(s)} />}
         <div className="ham-top">
         <div className="ham-hud">
           <button type="button" className="ham-pill ham-back" aria-label="返回" onClick={() => back('more')}><Icon name="back" /></button>
@@ -1214,6 +1215,25 @@ function FurPicker({ s, tryDo }) {
         {left.map((x) => <button key={x} type="button" className={x === k ? 'on' : ''} onClick={() => setK(x)}><img src={imgFur('a_idle_1', x)} alt="" /><span>{FURS[x].name}</span></button>)}
       </div>
       <button type="button" className="btn primary block" onClick={() => tryDo((x) => chooseFur(x, k), { text: `換上${FURS[k].name}`, icon: furFile('a_idle_1', k), sub: isReady(k) ? undefined : '正在準備，好了自動換上' })}>就選{FURS[k].name}</button>
+    </div>
+  );
+}
+
+/** 整套擺齊的特效：草莓牛奶飄花瓣、月光藍莓閃星星、橡果森林落葉。位置固定寫死，不用每次重算 */
+const FX_SHAPE = {
+  berry: <><path d="M10 1C15 4 18 9 15 14c-2 4-8 4-10 0C2 9 5 4 10 1Z" fill="#ffc4d1" stroke="#e58fa4" strokeWidth="1" /><path d="M10 5v7" stroke="#f2a3b5" strokeWidth="1" strokeLinecap="round" /></>,
+  moon: <path d="M10 1c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9Z" fill="#fffbe0" stroke="#e0a23a" strokeWidth="1.4" strokeLinejoin="round" />,
+  acorn: <><path d="M10 1c5 3 7 7 5 12-1 2-3 3-5 3s-4-1-5-3C3 8 5 4 10 1Z" fill="#e39a4b" stroke="#a8622a" strokeWidth="1" /><path d="M10 5v14M10 9l3-2M10 12l-3-2" stroke="#a8622a" strokeWidth="1" strokeLinecap="round" fill="none" /></>,
+};
+const FX_AT = [[6, 0, 13], [18, 5.5, 16], [29, 9, 14], [41, 2.5, 17], [52, 11, 15], [63, 7, 13], [74, 1.2, 16], [85, 8.2, 14], [94, 4, 17]];
+const FX_STAR = [[8, 22], [22, 31], [35, 16], [50, 27], [64, 36], [90, 19], [14, 58], [46, 50], [83, 62], [60, 74]];
+function ThemeFx({ theme }) {
+  if (!theme) return null;
+  return (
+    <div className={`ham-fx ${theme}`} aria-hidden="true">
+      {theme === 'moon'
+        ? FX_STAR.map(([x, y], i) => <svg key={i} viewBox="0 0 20 20" style={{ left: `${x}%`, top: `${y}%`, width: `${4.5 + (i % 3) * 1.2}%`, animationDelay: `${-(i * 1.7)}s`, animationDuration: `${4 + (i % 4)}s` }}>{FX_SHAPE.moon}</svg>)
+        : FX_AT.map(([x, d, t], i) => <div key={i} style={{ left: `${x}%`, width: `${4.4 + (i % 3) * 0.8}%`, animationDelay: `${-d}s`, animationDuration: `${t}s` }}><svg viewBox="0 0 20 20" style={{ animationDuration: `${3 + (i % 3)}s` }}>{FX_SHAPE[theme]}</svg></div>)}
     </div>
   );
 }
@@ -1627,7 +1647,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
       {tab === 'deco' && <>{grid('夜燈', lamps)}{grid('地上', decos.filter((k) => !isWall(k)))}{grid('牆上', decos.filter(isWall))}</>}
       {tab === 'set' && sets.map(({ th, t, have }) => (
         <div key={th} className={`ham-set${have.length ? '' : ' none'}`}>
-          <div className="top"><b>{t.name}</b><span>{have.length}／{Object.keys(THEME_PRICE).length} 件</span><button type="button" className="btn small primary" disabled={!have.length} onClick={() => tryDo((x) => placeTheme(x, th), { text: `換上${t.name}`, icon: `house_${th}`, sub: `${have.length} 件都擺好了` })}>整套換上</button></div>
+          <div className="top"><b>{t.name}</b><span>{have.length}／{Object.keys(THEME_PRICE).length} 件<small>擺齊會{{ berry: '飄花瓣', moon: '閃星光', acorn: '飄落葉' }[th]}</small></span><button type="button" className="btn small primary" disabled={!have.length} onClick={() => tryDo((x) => placeTheme(x, th), { text: `換上${t.name}`, icon: `house_${th}`, sub: `${have.length} 件都擺好了` })}>整套換上</button></div>
           <div className="pcs">{Object.keys(THEME_PRICE).map((p) => <span key={p} className={have.includes(p) ? '' : 'no'}><img src={img(`${p}_${th}`)} alt={themedName(p, th)} /></span>)}</div>
         </div>
       ))}

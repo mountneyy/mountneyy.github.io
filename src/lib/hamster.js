@@ -61,6 +61,9 @@ export function placeTheme(s0, theme) {
   for (const p of owned) s = putThemed(s, p, theme);
   return s;
 }
+/** 同一套 8 件都擺在房間裡：回傳那套的名字，房間會有特效 */
+export const fullTheme = (s) => Object.keys(THEMES).find((th) => Object.keys(THEME_PRICE).every((p) => (FURNITURE[p] ? s.placed?.[p] === th
+  : p === 'sandbath' ? s.decos?.sandbath?.placed && s.skins?.sandbath === th : s.decos?.[`lamp_${th}`]?.placed))) ?? null;
 /** 夜燈：擺出來或收起來（擁有的主題夜燈、檯燈、星星燈都可以同時擺） */
 export function toggleLamp(s0, key) {
   const s = ensure(s0);

@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test';
+import * as Ham from '../src/lib/hamster.js';
 import { HOUR, buyFood, buyFurniture, claim, feed, fullNow, initHamster, moodOf, pet, place, recordDays, streakOf, tasksOf } from '../src/lib/hamster.js';
 
 const at = (d, h = 12) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`).getTime();
@@ -563,4 +564,16 @@ describe('抽獎管好看、商店管好用', async () => {
     // 傳說、神話保底先給，主題的留到下一抽
     r = H.draw({ ...base, stats: { ...base.stats, sinceEpic: 25, sinceRare: H.PITY - 1 } }, { availableArt: art, rnd: 0 }); expect(r.prize.kind).toBe('rare'); expect(H.draw(r.s, { availableArt: art, rnd: 0 }).prize.kind).toBe('themedPick');
   });
+});
+
+test('整套特效：同一套 8 件都擺著才有，換掉一件就沒有', () => {
+  for (const th of Object.keys(Ham.THEMES)) {
+    const all = Object.fromEntries(Object.keys(Ham.THEME_PRICE).map((p) => [`${p}_${th}`, true]));
+    const s = Ham.placeTheme({ ...Ham.ensure(Ham.initHamster(0)), themed: all }, th);
+    expect(Ham.fullTheme(s)).toBe(th);
+    expect(Ham.fullTheme({ ...s, placed: { ...s.placed, bed: 1 } })).toBe(null);
+    expect(Ham.fullTheme(Ham.toggleLamp(s, `lamp_${th}`))).toBe(null);
+    expect(Ham.fullTheme(Ham.placeSandbath(s, null))).toBe(null);
+  }
+  expect(Ham.fullTheme(Ham.ensure(Ham.initHamster(0)))).toBe(null);
 });
