@@ -1688,7 +1688,9 @@ async function takeGifts(backend, use) {
   if (giftDone || giftBusy || !backend.hamsterGifts) return;
   giftBusy = true;
   try {
-    const rows = await backend.hamsterGifts.list();
+    // 看不懂的禮物（以後才有的種類）先不要領，留給更新後的版本，不然會領了卻什麼都沒加
+    const KNOWN = new Set(['decos', 'furs', 'seeds', 'stars', 'tickets', 'set']);
+    const rows = (await backend.hamsterGifts.list()).filter((r) => Object.keys(r.gift ?? {}).every((k) => KNOWN.has(k)));
     if (rows.length) {
       await use((s0) => {
         let n = s0; const got = [];
