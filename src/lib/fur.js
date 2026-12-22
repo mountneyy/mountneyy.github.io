@@ -67,35 +67,55 @@ async function makeOne(url, fur) {
   return blob;
 }
 
+// 房間裡的倉鼠：同一個毛色的圖要全部做好、解碼好才一起換上，不然有的格是新顏色、有的格是舊的，動起來一直閃
+const ready = new Set(); // 全部做好的毛色
+const total = new Map(); // fur → 要做幾張
+const doneN = new Map(); // fur → 做好幾張
+
+async function finish(fur) {
+  const urls = [...made.entries()].filter(([k]) => k.startsWith(`${fur}|`)).map(([, u]) => u);
+  await Promise.all(urls.map((u) => { const im = new Image(); im.src = u; return im.decode().catch(() => {}); }));
+  ready.add(fur);
+  tick += 1; subs.forEach((f) => f());
+}
+
 async function pump() {
   if (busy) return;
   busy = true;
-  let changed = 0;
   while (queue.length) {
-    const [key, url, fur] = queue.shift();
-    try { const blob = await makeOne(url, fur); if (blob) { made.set(key, URL.createObjectURL(blob)); changed += 1; } } catch { /* 這張用原圖 */ }
+    const [key, url, fur, preview] = queue.shift();
+    try { const blob = await makeOne(url, fur); if (blob) made.set(key, URL.createObjectURL(blob)); } catch { /* 這張用原圖 */ }
     queued.delete(key);
-    // 做好幾張就通知畫面換一次，不要每張都重畫
-    if (changed >= 6 || !queue.length) { if (changed) { tick += 1; subs.forEach((f) => f()); } changed = 0; await new Promise((ok) => setTimeout(ok, 0)); }
+    if (!preview || total.has(fur)) doneN.set(fur, (doneN.get(fur) ?? 0) + 1);
+    if (preview) { tick += 1; subs.forEach((f) => f()); } // 抽獎、布置的小圖：一張做好就換（不會動，不會閃）
+    if (total.has(fur) && !ready.has(fur) && doneN.get(fur) >= total.get(fur)) await finish(fur);
+    await new Promise((ok) => setTimeout(ok, 0));
   }
   busy = false;
 }
 
-function want(key, url, fur, urgent) {
-  if (made.has(key) || typeof document === 'undefined') return;
+function want(key, url, fur, preview) {
+  if (typeof document === 'undefined') return;
+  if (made.has(key)) return;
   if (queued.has(key)) {
-    if (!urgent) return;
+    if (!preview) return;
     const i = queue.findIndex((q) => q[0] === key);
     if (i > 0) queue.unshift(...queue.splice(i, 1));
     return;
   }
   queued.add(key);
-  if (urgent) queue.unshift([key, url, fur]); else queue.push([key, url, fur]);
+  if (preview) queue.unshift([key, url, fur, true]); else queue.push([key, url, fur, false]);
   pump();
 }
 
-/** 這張圖換毛色後的網址；還沒做好先回原圖，做好畫面會自己換 */
+/** 房間裡用的網址：這個毛色全部做好才換，之前一律用原圖 */
 export function furUrl(name, url, fur) {
+  if (!fur || !FURS[fur] || !isHamSprite(name) || !ready.has(fur)) return url;
+  return made.get(`${fur}|${url}`) ?? url;
+}
+
+/** 單張小圖（抽獎、布置的毛色預覽）：做好就換 */
+export function furPreview(name, url, fur) {
   if (!fur || !FURS[fur] || !isHamSprite(name)) return url;
   const key = `${fur}|${url}`;
   const u = made.get(key);
@@ -104,8 +124,12 @@ export function furUrl(name, url, fur) {
   return url;
 }
 
-/** 換上毛色後，背景把所有倉鼠圖都先做好 */
+/** 換上毛色：背景把所有倉鼠圖都做好（第二次開會從快取讀，很快），做完才一起換上 */
 export function warmFur(fur, list) {
-  if (!fur || !FURS[fur]) return;
-  for (const [name, url] of list) if (isHamSprite(name)) want(`${fur}|${url}`, url, fur, false);
+  if (!fur || !FURS[fur] || ready.has(fur) || total.has(fur)) return;
+  const items = list.filter(([name]) => isHamSprite(name));
+  total.set(fur, items.length);
+  doneN.set(fur, items.filter(([, url]) => made.has(`${fur}|${url}`)).length);
+  for (const [, url] of items) want(`${fur}|${url}`, url, fur, false);
+  if (doneN.get(fur) >= items.length) finish(fur);
 }

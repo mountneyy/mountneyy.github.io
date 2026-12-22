@@ -12,7 +12,7 @@ import {
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
   setFur, MYTH_PITY,
 } from '../lib/hamster.js';
-import { FURS, furTick, furUrl, subscribeFur, warmFur } from '../lib/fur.js';
+import { FURS, furPreview, furTick, furUrl, subscribeFur, warmFur } from '../lib/fur.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
 const ART = new Set(Object.keys(RARES));
@@ -79,7 +79,7 @@ const rawImg = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamst
 // 毛色：倉鼠的圖換成上了色的版本（還沒做好先用原圖，做好畫面自己換）
 let activeFur = null;
 const img = (n) => furUrl(n, rawImg(n), activeFur);
-const imgFur = (n, fur) => furUrl(n, rawImg(n), fur);
+const imgFur = (n, fur) => furPreview(n, rawImg(n), fur);
 const useFur = (fur) => {
   activeFur = fur ?? null;
   useSyncExternalStore(subscribeFur, furTick, furTick);
