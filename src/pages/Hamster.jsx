@@ -909,14 +909,12 @@ function HamsterRoom({ live = true }) {
         {!moving && !game && !holding && (
           <div className={`ham-side${sideOpen ? '' : ' shut'}`}>
             <button type="button" className="ham-fold" aria-label={sideOpen ? '收起' : '展開'} aria-expanded={sideOpen} onClick={() => setSideOpen((o) => !o)}>
-              {sideOpen
-                ? <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
-                : <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><rect x="14" y="14" width="6" height="6" rx="1.5" /></svg>}
+              <img src={img(sideOpen ? 'icon_close' : 'icon_menu')} alt="" />
               {!sideOpen && Object.values(dots).some(Boolean) && <em />}
             </button>
-            {sideOpen && [['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'floor_blocks', '遊戲'], ['badges', 'icon_trophy', '成就'], ['profile', 'a_idle_1', s.name.length > 3 ? '資料' : s.name], ['photo', 'icon_camera', '拍照'], ['scene', sc.day, '場景']].map(([k, ic, l]) => (
-              <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" className={k === 'scene' ? 'scene' : undefined} /><span>{l}</span>{dots[k] && <em />}</button>
-            ))}
+            {sideOpen && <div className="ham-menu">{[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'icon_games', '遊戲'], ['badges', 'icon_trophy', '成就'], ['profile', 'icon_pet', s.name.length > 3 ? '資料' : s.name], ['photo', 'icon_camera', '拍照'], ['scene', 'icon_scene', '場景']].map(([k, ic, l]) => (
+              <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
+            ))}</div>}
           </div>
         )}
         </div>
