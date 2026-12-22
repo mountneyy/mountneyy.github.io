@@ -26,6 +26,8 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { rest: [480, 370, 820, 340], wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
+// 小屋門洞在圖裡的位置（x0, y0, x1, y1，0–1）；door_<小屋>.webp 是門洞形狀的遮罩，倉鼠趴在裡面只露出門洞那塊
+const DOORS = {'house_1': [0.24, 0.521, 0.669, 0.857], 'house_2': [0.258, 0.568, 0.628, 0.885], 'house_3': [0.229, 0.539, 0.589, 0.88], 'rare_house': [0.289, 0.599, 0.599, 0.919], 'house_berry': [0.268, 0.568, 0.669, 0.919], 'house_moon': [0.268, 0.568, 0.648, 0.914], 'house_acorn': [0.268, 0.578, 0.659, 0.922]};
 /** 吃東西：每種食物一段逐格（f_<食物>_<格>），照順序和毫秒播一次，最後一格是吃完的待機 */
 const FEED = {seed: [[1, 2, 3, 2, 3, 4], [390, 225, 315, 215, 330, 360]], apple: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], carrot: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], corn: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], mealworm: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], strawberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], blueberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], pear: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], broccoli: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], cucumber: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], pumpkin: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], walnut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], peanut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], oat: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], shrimp: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], egg: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], chicken: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]]};
 const feedAnim = (key) => { const [order, ms] = FEED[key] ?? FEED.seed; return { anim: order.map((i) => `f_${FEED[key] ? key : 'seed'}_${i}`), animDurs: ms, loops: 1 }; };
@@ -225,7 +227,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
       const spot = state.placed.bed ? sp('bed') : sp('house');
       const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + 2) }; // 走到床前
       const onBed = state.placed.bed ? bedRest(spot, arRef?.current) : there; // 再爬上床墊
-      const sleep = () => set({ ...onBed, inBed: !!state.placed.bed, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inSand: false, hidden: false, onWheel: false, anim: null });
+      const sleep = () => set({ ...onBed, inBed: !!state.placed.bed, sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inHouse: false, inSand: false, hidden: false, onWheel: false, anim: null });
       if (!slept.current) { slept.current = true; stopWalk(); sleep(); return undefined; }
       const t = setTimeout(() => { busy.current = 0; walkTo(there.x, there.y, sleep); }, Math.max(0, busy.current - Date.now()));
       return () => clearTimeout(t);
@@ -254,8 +256,12 @@ function useHamsterAI(state, mood, onRun, arRef) {
           [7, () => act('hamster_wash', rand(3500, 5000))],
           [trait === '好奇' ? 12 : 5, () => act('hamster_stand', 3000)],
           [4, () => act('hamster_idle', 4000)],
-          // 走到小屋門口，整隻扁扁趴在門前發呆
-          [hs ? 8 : 0, () => walkTo(hs.x, Math.min(AREA.y1, hs.y + 2), () => act('hamster_t_melt', rand(7000, 12000), { flip: false }))],
+          // 走到小屋門口鑽進去，身體在屋裡、從門口探出頭趴著發呆
+          [hs ? 8 : 0, () => walkTo(hs.x, Math.min(AREA.y1, hs.y + 1), () => {
+            const t = rand(8000, 14000);
+            act('hamster_idle', t, { hidden: true, inHouse: true });
+            setTimeout(() => act(rest, 3000, { hidden: false, inHouse: false, x: hs.x, y: Math.min(AREA.y1, hs.y + 3) }), t);
+          })],
           [bd ? 12 : 0, () => walkTo(bd.x + rand(-7, 7), Math.min(AREA.y1, bd.y - 1), () => act(Math.random() < 0.5 ? 'hamster_push' : 'hamster_dig', rand(3500, 5000)))],
           [bd ? 5 : 0, () => walkTo(bd.x, Math.min(AREA.y1, bd.y - 1), () => walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), () => act('hamster_push', 2500), { carry: true }))],
           [sb ? 5 : 0, () => walkTo(sb.x, Math.min(AREA.y1, sb.y - 1), () => { act('hamster_idle', 5000, { x: sb.x, y: sb.y - 1, hidden: true, inSand: true }); setTimeout(() => act('hamster_wash', 3000, { hidden: false, inSand: false, x: Math.min(AREA.x1, sb.x + 10), y: Math.min(AREA.y1, sb.y) }), 5000); })],
@@ -263,7 +269,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
           [tun ? (trait === '膽小' ? 10 : 5) : 0, () => walkTo(tun.x + 4, tun.y - 1, () => {
             act('hamster_idle', 6200, { inTunnel: 'hamster_hide', hidden: true });
             setTimeout(() => set({ inTunnel: 'hamster_peek' }), 3800);
-            setTimeout(() => act(rest, 3000, { inTunnel: null, hidden: false, x: tun.x + 12, y: Math.min(AREA.y1, tun.y + 3) }), 6200);
+            setTimeout(() => act(rest, 3000, { inTunnel: null, inHouse: false, hidden: false, x: tun.x + 12, y: Math.min(AREA.y1, tun.y + 3) }), 6200);
           })],
         ];
       const total = plan.reduce((a, [wt]) => a + wt, 0);
@@ -560,7 +566,7 @@ function HamsterRoom({ live = true }) {
     add('bed', cur.placed.bed); add('bowl', cur.placed.bowl); add('bottle', cur.placed.bottle);
     if (!cands.length) return false;
     const { key, sp } = cands.sort((a, b) => a.d - b.d)[0];
-    const done = (x, y) => act('hamster_walk_1', 2500, { x, y, dur: 0, anim: null, hidden: false, inTunnel: null, inSand: false, onWheel: false });
+    const done = (x, y) => act('hamster_walk_1', 2500, { x, y, dur: 0, anim: null, hidden: false, inTunnel: null, inHouse: false, inSand: false, onWheel: false });
     const base = { dur: 0, grabbed: false, anim: null, flip: false };
     const later = (fn, ms) => petT.current.push(setTimeout(fn, ms));
     // 先落在放下的地方愣一下，再自己慢慢爬過去做那件事
@@ -714,7 +720,7 @@ function HamsterRoom({ live = true }) {
     const spot = spots[Math.floor(Math.random() * spots.length)];
     setSheet(null);
     setGame({ phase: 'hiding', spot, tries: 0 });
-    act('hamster_idle', 120000, { hidden: true, inTunnel: null, onWheel: false });
+    act('hamster_idle', 120000, { hidden: true, inTunnel: null, inHouse: false, onWheel: false });
     setTimeout(() => setGame((g) => (g ? { ...g, phase: 'seek' } : g)), 1600);
   };
   const reveal = (spot) => {
@@ -722,7 +728,7 @@ function HamsterRoom({ live = true }) {
     setGame(null);
     if (spot === 'tunnel') {
       act('hamster_idle', 1700, { inTunnel: 'hamster_peek', hidden: true });
-      setTimeout(() => act('hamster_walk_1', 3000, { inTunnel: null, hidden: false, x: sp0.x + 12, y: Math.min(95, sp0.y + 3), dur: 0 }), 1600);
+      setTimeout(() => act('hamster_walk_1', 3000, { inTunnel: null, inHouse: false, hidden: false, x: sp0.x + 12, y: Math.min(95, sp0.y + 3), dur: 0 }), 1600);
       return;
     }
     if (spot === 'bedding') { act('hamster_dig', 2500, { hidden: false, x: sp0.x, y: Math.min(95, sp0.y + 1), dur: 0 }); return; } // 從木屑堆鑽出來
@@ -784,6 +790,9 @@ function HamsterRoom({ live = true }) {
   useEffect(() => { // 先載好，第一次播才不會閃
     for (const [act, [, base]] of Object.entries(ovOn).filter(([, v]) => v)) for (const n of [1, 2, 3]) { const im = new Image(); im.src = img(`ov_${base}_${act}_${n}`); }
   }, [ovKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const houseThing = h.inHouse && !h.grabbed ? things.find((t) => t.key === 'house') : null;
+  const houseDoor = houseThing && DOORS[houseThing.name] ? { ...houseThing, d: DOORS[houseThing.name] } : null;
+  useEffect(() => { if (s.placed.house) { const n = slotImg('house', s.placed.house); if (DOORS[n]) { const im = new Image(); im.src = img(`door_${n}`); } } }, [s.placed.house]); // eslint-disable-line react-hooks/exhaustive-deps
   const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); return { src: img(`ov_${base}_${ovAct}_${OV_ORDER[ovStep]}`), ...sp, z: zOfThing(base, sp, ar) + 1 }; })() : null;
 
   const sc = SCENES[s.scene] ?? SCENES.room;
@@ -842,6 +851,11 @@ function HamsterRoom({ live = true }) {
         ))}
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
         {overlay && <img className="ham-thing" src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }} />}
+        {houseDoor && (
+          <div className="ham-thing ham-door" style={{ left: `${houseDoor.x}%`, top: `${houseDoor.y}%`, width: `${houseDoor.w}%`, zIndex: houseDoor.z + 1, WebkitMaskImage: `url(${img(`door_${houseDoor.name}`)})`, maskImage: `url(${img(`door_${houseDoor.name}`)})` }}>
+            <img src={img(`a_idle_${OV_ORDER[meStep]}`)} alt="" draggable="false" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }} />
+          </div>
+        )}
         {!moving && Array.from({ length: dropsNow(s, now) }, (_, i) => { const p = dropSpot('d', i, s.dropsAt); return (
           <button key={`d${i}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
             onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x))) toast(`撿到瓜子 +${latest.current.seeds - before}`); }}>

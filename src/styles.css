@@ -992,3 +992,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-snap .ham-room .ham-back { pointer-events: auto; }
 .ham-syncing { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); z-index: 9000; padding: 6px 14px; border-radius: 999px; background: rgba(58, 45, 38, .78); color: #f3e6d6; font-size: 13px; pointer-events: none; }
 .ham-pity.myth b { background: #e5383b; }
+/* 倉鼠在小屋裡從門口探頭：遮罩是門洞的形狀 */
+.ham-door { aspect-ratio: 1; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.ham-door img { position: absolute; transform: translate(-50%, -93%); }
