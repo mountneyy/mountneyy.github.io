@@ -1331,6 +1331,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
   const [prize, setPrize] = useState(null);
   const [spin, setSpin] = useState(false); const [put, setPut] = useState(false);
   const [capColor, setCapColor] = useState('red');
+  const nextRare = drawPool(s, ART).find((p) => p.kind === 'rare');
   const go1 = (useTicket) => {
     try {
       const r = draw(latest.current, { useTicket, availableArt: ART });
@@ -1363,8 +1364,17 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
         <button className="btn primary" disabled={spin} onClick={() => go1(false)}><img className="ham-ico" src={img('icon_coin')} alt="瓜子" />{DRAW_COST} 抽一次</button>
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}><img className="ham-ico" src={img('capsule_gold')} alt="抽獎券" />用券抽（{s.tickets}）</button>
       </div>
-      {furLeft(s).length > s.furPicks && <div className="ham-pity myth"><span>神話保底</span><i><b style={{ width: `${((s.stats.sinceMyth ?? 0) / MYTH_PITY) * 100}%` }} /></i><span>{s.stats.sinceMyth ?? 0}/{MYTH_PITY}</span></div>}
-      <div className="ham-pity"><span>傳說保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
+      <div className="ham-pities">
+        {[
+          furLeft(s).length > s.furPicks && ['myth', imgFur('a_idle_1', furLeft(s)[0]), s.stats.sinceMyth ?? 0, MYTH_PITY],
+          nextRare && ['legend', img(nextRare.key), s.stats.sinceRare, PITY],
+        ].filter(Boolean).map(([t, icon, n, max]) => (
+          <div key={t} className="ham-pity" style={{ '--tier': TIERS[t].color, '--p': `${Math.max(2, (n / max) * 100)}%` }}>
+            <span className="ring"><img src={icon} alt="" /></span>
+            <span><b>{TIERS[t].name}</b><small>{max - n > 1 ? <>再 <em>{max - n}</em> 抽必出</> : '下一抽必出'}</small></span>
+          </div>
+        ))}
+      </div>
       {(() => {
         const pool = drawPool(s, ART);
         const total = pool.reduce((a, p) => a + p.w, 0);
@@ -1386,7 +1396,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
           const all = got.length + shown.length;
           return (
             <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
-              <div className="ham-tier-head"><b>{t.name}{tier === 'myth' ? '・抽到自選一種' : ''}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
+              <div className="ham-tier-head"><b>{t.name}{tier === 'myth' ? '・抽到自選一種' : ''}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{!shown.length ? '收齊了' : `${pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span></div>
               <div className="ham-pool">
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>

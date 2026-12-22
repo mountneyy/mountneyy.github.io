@@ -885,9 +885,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-scene { width: 100%; aspect-ratio: 9 / 12; border-radius: 10px; background-size: cover; background-position: center top; }
 .ham-sec { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-weight: 700; }
 .ham-timer { padding: 1px 8px; background: #fff3d6; border: 1.5px solid #e0a23a; border-radius: 999px; font-size: 12px; color: #9a6418; }
-.ham-pity { display: flex; align-items: center; gap: 6px; margin: 10px 4px; font-size: 12px; font-weight: 700; }
-.ham-pity i { flex: 1; height: 8px; border-radius: 4px; background: #e8dccb; overflow: hidden; }
-.ham-pity b { display: block; height: 100%; background: #e0a23a; }
 .ham-pool { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .ham-pool-item { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; background: var(--surface); border: 2px solid transparent; border-radius: 12px; font-size: 10px; text-align: center; }
 .ham-pool-item img { width: 40px; height: 40px; }
@@ -978,7 +975,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-snap .ham-room, .ham-snap .ham-room * { pointer-events: none; }
 .ham-snap .ham-room .ham-back { pointer-events: auto; }
 .ham-syncing { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); z-index: 9000; padding: 6px 14px; border-radius: 999px; background: rgba(58, 45, 38, .78); color: #f3e6d6; font-size: 13px; pointer-events: none; }
-.ham-pity.myth b { background: #e5383b; }
 /* 倉鼠在小屋裡從門口探頭：遮罩是門洞的形狀 */
 .ham-door { aspect-ratio: 1; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 .ham-door img { position: absolute; transform: translate(-50%, -93%); }
@@ -1133,3 +1129,10 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-room.moving .ham-fx { display: none; }
 @media (prefers-reduced-motion: reduce) { .ham-fx > div, .ham-fx > div svg { animation-play-state: paused; } .ham-fx > svg { animation: none; opacity: .8; } }
 .ham-set .top span small { display: block; font-size: 11.5px; color: #b57a17; }
+/* 抽獎保底：圓圈是進度 */
+.ham-pities { display: flex; gap: 10px; margin: 12px 0; } .ham-pities:empty { display: none; }
+.ham-pity { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 2px solid color-mix(in srgb, var(--tier) 35%, #fffcf5); border-radius: 18px; background: color-mix(in srgb, var(--tier) 7%, #fffcf5); }
+.ham-pity .ring { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(closest-side, #fffcf5 80%, transparent 82%), conic-gradient(var(--tier) var(--p), color-mix(in srgb, var(--tier) 18%, #f3e8d6) 0); }
+.ham-pity .ring img { width: 32px; height: 32px; object-fit: contain; }
+.ham-pity b { display: block; font-size: 15px; line-height: 1.3; color: color-mix(in srgb, var(--tier) 78%, #4a2f1f); } .ham-pity small { font-size: 12px; color: #8b6f5c; white-space: nowrap; }
+.ham-pity em { font-style: normal; font-weight: 800; font-size: 15px; color: #5b3d2b; font-variant-numeric: tabular-nums; }
