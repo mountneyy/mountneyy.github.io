@@ -754,8 +754,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-hud { position: absolute; top: 2.5%; left: 3%; right: 3%; display: flex; gap: 6px; z-index: 2000; flex-wrap: wrap; }
 .ham-pill { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 999px; font-weight: 700; color: #4a3328; font-size: 14px; }
 .ham-pill img { width: 22px; height: 22px; }
-.ham-full span { padding-left: 6px; }
-.ham-full i { display: block; width: 60px; height: 8px; border-radius: 4px; background: #e8dccb; overflow: hidden; }
 .ham-full b { display: block; height: 100%; }
 .ham-bar { position: absolute; left: 3%; right: 3%; bottom: 2.5%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; z-index: 2000; }
 .ham-bar button { position: relative; display: grid; justify-items: center; padding: 2px 0 4px; background: none; border: 0; font: inherit; font-size: 12px; font-weight: 700; color: #4a3328; }
@@ -810,10 +808,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-held { position: absolute; width: 16%; transform: translate(-50%, -50%); z-index: 3000; touch-action: none; cursor: grab; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); animation: ham-bob 1s ease-in-out infinite; }
 @keyframes ham-bob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
 .ham-cover { position: absolute; inset: 0; z-index: 2500; display: grid; place-items: center; background: rgba(40, 28, 20, .82); color: #fff8ec; font-weight: 700; }
-.ham-needs { gap: 6px; padding: 3px 8px; }
-.ham-need { display: flex; align-items: center; gap: 3px; font-size: 11px; }
-.ham-need i { display: block; width: 26px; height: 6px; border-radius: 3px; background: #e8dccb; overflow: hidden; }
-.ham-need b { display: block; height: 100%; }
 .ham-drop, .ham-poop, .ham-pee { position: absolute; transform: translate(-50%, -100%); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
 .ham-drop { width: 7%; animation: ham-glint 2.4s ease-in-out infinite; }
 .ham-drop img { width: 100%; display: block; pointer-events: none; }
@@ -1136,3 +1130,9 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-pity .ring img { width: 32px; height: 32px; object-fit: contain; }
 .ham-pity b { display: block; font-size: 15px; line-height: 1.3; color: color-mix(in srgb, var(--tier) 78%, #4a2f1f); } .ham-pity small { font-size: 12px; color: #8b6f5c; white-space: nowrap; }
 .ham-pity em { font-style: normal; font-weight: 800; font-size: 15px; color: #5b3d2b; font-variant-numeric: tabular-nums; }
+/* 左上角的飽足、喝水、乾淨 */
+.ham-needs { display: flex; gap: 7px; flex-basis: 100%; }
+.ham-need { --c: #f2a33a; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid #6b4a3a; border-radius: 50%; background: conic-gradient(var(--c) var(--p), #eadcc6 0); cursor: pointer; }
+.ham-need.water { --c: #58b2ea; } .ham-need.clean { --c: #86c56a; } .ham-need.bad { --c: #e5483b; }
+.ham-need span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff8ec; } .ham-need.bad span { background: #ffe3dc; }
+.ham-need img, .ham-need svg { display: block; width: 20px; height: 20px; object-fit: contain; }

@@ -915,9 +915,10 @@ function HamsterRoom({ live = true }) {
           <div className="ham-pill"><img src={img('icon_coin')} alt="" />{s.seeds.toLocaleString()}</div>
           <div className="ham-pill"><img src={img('icon_star')} alt="" />{s.stars}</div>
           {s.tickets > 0 && <div className="ham-pill"><img src={img('capsule_gold')} alt="抽獎券" />{s.tickets}</div>}
-          <div className="ham-pill ham-needs">
+          <div className="ham-needs">
             {needsOf(s, now).map((n) => (
-              <span key={n.key} className="ham-need"><span>{n.label}</span><i><b style={{ width: `${n.value}%`, background: n.bad ? 'var(--expense)' : 'var(--income)' }} /></i></span>
+              <button key={n.key} type="button" className={`ham-need ${n.key}${n.bad ? ' bad' : ''}`} style={{ '--p': `${Math.round(n.value)}%` }} aria-label={`${NEED_NAME[n.key]} ${Math.round(n.value)}%`}
+                onClick={() => toast(`${NEED_NAME[n.key]} ${Math.round(n.value)}%`)}><span>{NEED_ICON[n.key]}</span></button>
             ))}
           </div>
         </div>
@@ -1218,6 +1219,14 @@ function FurPicker({ s, tryDo }) {
     </div>
   );
 }
+
+/** 左上角三個狀態：圓圈是剩多少，低了變紅 */
+const NEED_NAME = { full: '飽足', water: '水', clean: '乾淨' };
+const NEED_ICON = {
+  full: <img src={img('food_strawberry')} alt="" />,
+  water: <svg viewBox="0 0 24 24"><path d="M12 2.5c3.6 4.6 6.5 7.9 6.5 11.9a6.5 6.5 0 0 1-13 0c0-4 2.900-7.300 6.500-11.900Z" fill="#8fd0f5" stroke="#6b4a3a" strokeWidth="1.8" strokeLinejoin="round" /><path d="M8.600 14.600a3.600 3.600 0 0 0 2.600 3.300" fill="none" stroke="#fff" strokeWidth="1.700" strokeLinecap="round" /></svg>,
+  clean: <svg viewBox="0 0 24 24"><path d="M10 4c1 5 2.800 6.800 7.800 7.800-5 1-6.800 2.800-7.800 7.800-1-5-2.800-6.800-7.800-7.800C7.200 10.800 9 9 10 4Z" fill="#ffe08a" stroke="#6b4a3a" strokeWidth="1.700" strokeLinejoin="round" /><path d="M18.500 2.500c.4 2 1.100 2.700 3 3.100-1.900.4-2.600 1.100-3 3.100-.4-2-1.100-2.700-3-3.100 1.900-.4 2.600-1.100 3-3.100Z" fill="#fff6d6" stroke="#6b4a3a" strokeWidth="1.300" strokeLinejoin="round" /></svg>,
+};
 
 /** 整套擺齊的特效：草莓牛奶飄花瓣、月光藍莓閃星星、橡果森林落葉。位置固定寫死，不用每次重算 */
 const FX_SHAPE = {
