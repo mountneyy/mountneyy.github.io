@@ -1162,12 +1162,15 @@ function BadgeSheet({ s, days, tryDo, save, latest, onClose }) {
                 <div className="pic"><img src={b.key === 'fur' ? imgFur('a_idle_1', 'peach') : img(b.icon)} alt="" /></div>
                 <div className="mid">
                   <div className="nm"><b>{b.name}</b><span className="dots">{b.steps.map((x) => <i key={x.id} className={x.claimed ? 'on' : x.done ? 'half' : ''} />)}</span></div>
-                  <div className="tx">{b.text}　{b.low ? <>{b.value || '—'} {b.unit}{b.finished ? '' : `（目標 ${b.cur.goal} 以內）`}</> : <>{num(b.value)}{b.finished ? '' : `／${b.cur.goal}`} {b.unit}</>}</div>
+                  <div className="tx">{b.text}　{b.low ? <>{b.value || '—'}{b.finished ? ` ${b.unit}` : `／${b.cur.goal} ${b.unit}內`}</> : <>{num(b.value)}{b.finished ? '' : `／${b.cur.goal}`} {b.unit}</>}</div>
                   <div className="ham-meter-line"><i style={{ width: `${b.finished ? 100 : Math.min(100, (b.low ? (b.value ? b.cur.goal / b.value : 0) : b.value / b.cur.goal) * 100)}%` }} /></div>
                 </div>
-                {b.finished ? <span className="ok">完成</span> : b.cur.done
-                  ? <button type="button" className="btn small primary" onClick={() => tryDo((x) => claimBadge(x, b.cur.id, days), `${b.cur.title}：${rewardText(b.cur.reward)}`)}>領取</button>
-                  : <span className="rw">{rewardText(b.cur.reward).split('、').map((x) => <em key={x}>{x}</em>)}</span>}
+                {b.finished ? <span className="ok">完成</span> : (
+                  <div className="end">
+                    <span className="rw">{rewardText(b.cur.reward).split('、').map((x) => <em key={x}>{x}</em>)}</span>
+                    {b.cur.done && <button type="button" className="btn small primary" onClick={() => tryDo((x) => claimBadge(x, b.cur.id, days), `${b.cur.title}：${rewardText(b.cur.reward)}`)}>領取</button>}
+                  </div>
+                )}
               </div>
             ))}
           </section>
