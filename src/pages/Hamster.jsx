@@ -5,7 +5,7 @@ import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
   drawPool, TIERS, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
-  signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
+  signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
@@ -713,7 +713,7 @@ function HamsterRoom() {
     if (key === game.spot) {
       const r = foundHamster(latest.current, today);
       save(note(r.s, today, { found: 1 }));
-      toast(r.reward ? `找到了！瓜子 +${r.reward.seeds}` : `找到了！（今天的獎勵 ${HIDE_DAILY} 次領完了）`);
+      toast(r.reward ? `找到了！瓜子 +${r.reward.seeds}` : '找到了！（今天遊戲的瓜子拿完了）');
       reveal(key);
     } else if (game.tries >= 1) { toast('在這裡！'); reveal(game.spot); }
     else { setGame({ ...game, tries: game.tries + 1, wrong: key }); toast('不在這裡，再猜一次'); }
@@ -975,7 +975,7 @@ function HamsterRoom() {
           <div className="ham-sec"><span className="ham-timer">{recordedToday ? <>今天還能拿 <img src={img('icon_coin')} alt="" style={{ width: 16, verticalAlign: -3 }} /> {gameSeedsLeft(s, today)}</> : '📒 記帳後才有瓜子'}</span></div>
           <div className="ham-grid">
             <button type="button" disabled={hideSpotsOf(s).length < 2} onClick={() => startHide()}>
-              <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b><span className="ham-dots">{'●'.repeat(Math.max(0, HIDE_DAILY - (s.log.day === today ? s.log.hides ?? 0 : 0)))}</span>
+              <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b>
             </button>
             {Object.entries(GAMES).map(([id, g]) => (
               <button key={id} type="button" onClick={() => { setSheet(null); setGame2(id); wake(); }}>

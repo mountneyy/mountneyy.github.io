@@ -598,16 +598,18 @@ export function buyLimited(s0, id, today) {
   return n;
 }
 
-// ---------- 躲貓貓：每天前 3 次找到有獎勵 ----------
-export const HIDE_DAILY = 3;
+// ---------- 躲貓貓：找到給 3 顆，跟其他小遊戲共用每天的瓜子上限 ----------
+export const HIDE_REWARD = 3;
 export const HIDE_SPOTS = ['house', 'tunnel', 'bed'];
 // 能躲的地方：小屋、隧道、床（任何款式，含稀有、主題款），再加上木屑堆（鑽進去）
 export const hideSpotsOf = (s) => [...HIDE_SPOTS.filter((k) => !!s.placed?.[k]), ...(s.decos?.bedding?.placed ? ['bedding'] : [])];
 export function foundHamster(s0, today) {
-  const s = bump(s0, 'hides', today);
-  const n = s.log.hides;
-  if (n > HIDE_DAILY) return { s, reward: null };
-  return { s: { ...s, seeds: s.seeds + 3 }, reward: { seeds: 3 } };
+  const s = ensure(bump(s0, 'hides', today));
+  const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
+  const got = Math.max(0, Math.min(HIDE_REWARD, GAME_SEEDS_DAILY - earned));
+  if (!got) return { s, reward: null };
+  const games = s.games.day === today ? { ...s.games, seeds: earned + got } : { day: today, n: {}, seeds: got };
+  return { s: { ...s, seeds: s.seeds + got, games }, reward: { seeds: got } };
 }
 
 
