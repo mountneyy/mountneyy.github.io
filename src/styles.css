@@ -1118,3 +1118,10 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-full .ham-menu span { padding: 0; }
 
 .code-box { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; padding: 14px; border: 1.5px dashed var(--muted); border-radius: 14px; background: var(--bg); color: var(--ink); font: 700 18px/1.4 ui-monospace, monospace; text-align: center; user-select: text; }
+/* 商店的升級 */
+.ham-up { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border: 2px solid #ecdcc3; border-radius: 18px; background: #fffcf5; }
+.ham-up > img { width: 64px; height: 60px; object-fit: contain; } .ham-up b { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ham-up .lv { display: inline-flex; gap: 3px; } .ham-up .lv i { width: 9px; height: 9px; border-radius: 50%; background: #e2d6c6; } .ham-up .lv i.on { background: #e0a23a; }
+.ham-up small { display: block; font-size: 12px; line-height: 1.45; color: #8b6f5c; } .ham-up small.nx { color: #b57a17; font-weight: 700; } .ham-up .btn { min-width: 74px; }
+.ham-furpick .row.four { grid-template-columns: repeat(5, 1fr); } .ham-furpick .row.four img { width: 44px; height: 44px; object-fit: contain; }
+.ham-pity.epic b { background: #9b5de5; }

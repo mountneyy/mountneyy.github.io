@@ -7,7 +7,10 @@ export const DECAY_HOURS = 0.14;     // 每 0.14 小時飽足度 -1：吃飽到�
 export const HUNGRY = 30;            // 低於這個就難過
 export const PET_DAILY = 1;          // 每天第一次摸摸給 1 顆星
 
-/** 家具：每種 3 級，[價格, 需要的星星] */
+/**
+ * 家具：每種 3 級，[價格, 需要的星星]。
+ * 抽獎管好看、商店管好用：等級（s.owned）跟著位置走，擺哪一種外觀都有效；外觀（主題、傳說、裝飾）只從抽獎拿。
+ */
 export const FURNITURE = {
   house:  { name: '小屋', tiers: [[0, 0], [180, 5], [600, 30]] },
   bowl:   { name: '食物碗', tiers: [[0, 0], [120, 5], [400, 25]] },
@@ -16,7 +19,22 @@ export const FURNITURE = {
   bed:    { name: '床', tiers: [[50, 0], [200, 10], [550, 30]] },
   tunnel: { name: '隧道', tiers: [[40, 0], [160, 8], [500, 25]] },
 };
-/** 主題款：一套 8 件（6 種家具＋砂盆＋夜燈），每件單買；星星夠了才開放那一套 */
+/** 現在幾級（還沒買、但抽到外觀先擺的算 1 級） */
+export const levelOf = (s, slot) => Math.max(1, Math.min(3, s.owned?.[slot] ?? 1));
+const byLevel = (s, slot, list) => list[levelOf(s, slot) - 1];
+export const HOUSE_SLOW = [1, 1.15, 1.3];        // 小屋：睡得好，餓得慢（吃飽到會餓：約 10／11／13 小時）
+export const BOTTLE_LAST = [1, 1.5, 2];          // 水瓶：加滿撐 24／36／48 小時
+export const FIND_SEEDS = [0, 8, 15];            // 床（睡飽）、跑輪（跑完）一天一次帶回來的瓜子
+/** 升級頁的說明：每一級有什麼 */
+export const LEVEL_TEXT = {
+  house: ['吃飽撐 10 小時', '吃飽撐 11 小時', '吃飽撐 13 小時'],
+  bowl: ['放 12 份', '放 16 份', '放 20 份'],
+  bottle: ['加滿撐 1 天', '加滿撐 1 天半', '加滿撐 2 天'],
+  wheel: ['自己跑步', `跑完帶回 ${FIND_SEEDS[1]} 顆瓜子`, `跑完帶回 ${FIND_SEEDS[2]} 顆瓜子`],
+  bed: ['可以睡', `睡飽送你 ${FIND_SEEDS[1]} 顆瓜子`, `睡飽送你 ${FIND_SEEDS[2]} 顆瓜子`],
+  tunnel: ['可以鑽', '鑽一鑽找到食物', '鑽一鑽找到好吃的'],
+};
+/** 主題款：一套 8 件（6 種家具＋砂盆＋夜燈），從抽獎拿 */
 const needSeeds = (s, n) => { if (s.seeds < n) throw new Error(`還差 ${n - s.seeds} 顆瓜子`); };
 const needStars = (s, n) => { if (s.stars < n) throw new Error(`再 ${n - s.stars} 顆星星就能解鎖`); };
 export const THEMES = {
@@ -29,16 +47,6 @@ const PIECE_NAME = { house: '小屋', bowl: '食碗', bottle: '水瓶', wheel: '
 export const themedName = (piece, theme) => `${THEMES[theme].name}${PIECE_NAME[piece]}`;
 /** 主題夜燈是裝飾（lamp_berry…） */
 export const isThemeLamp = (k) => /^lamp_(berry|moon|acorn)$/.test(k);
-export function buyThemed(s0, piece, theme) {
-  const s = ensure(s0);
-  const key = `${piece}_${theme}`;
-  if (s.themed[key]) throw new Error('已經有了');
-  needStars(s, THEMES[theme].stars);
-  const price = THEME_PRICE[piece];
-  needSeeds(s, price);
-  const n = { ...s, seeds: s.seeds - price, themed: { ...s.themed, [key]: true } };
-  return putThemed(n, piece, theme);
-}
 /** 把一件主題款擺上去（家具換掉同一格、砂盆換外觀、夜燈擺出來） */
 function putThemed(s, piece, theme) {
   if (FURNITURE[piece]) return { ...s, placed: { ...s.placed, [piece]: theme } };
@@ -163,10 +171,11 @@ export function initHamster(now = Date.now()) {
 }
 
 /** 現在的飽足度（0–100） */
+const decayH = (s) => DECAY_HOURS * byLevel(s, 'house', HOUSE_SLOW);
 export const fullNow = (s, now = Date.now()) => {
   // 吃了蛋白質（slowUntil 之前）餓得慢一半
   const slow = Math.max(0, Math.min(now, s.slowUntil ?? 0) - s.fullAt);
-  return Math.max(0, Math.min(100, s.full - (now - s.fullAt - slow * SLOW_RATE) / (DECAY_HOURS * HOUR)));
+  return Math.max(0, Math.min(100, s.full - (now - s.fullAt - slow * SLOW_RATE) / (decayH(s) * HOUR)));
 };
 
 /** 有自己記帳的日子（照新增的時間算，補記以前的帳也算今天；自動產生、匯入的不算） */
@@ -290,14 +299,17 @@ export function pet(s, today) {
   return { ...s, pet: { day: today, n: n + 1 }, stars: s.stars + (n < PET_DAILY ? 1 : 0) };
 }
 
-/** 買家具：只能一級一級買 */
-export function buyFurniture(s, slot, tier) {
+/** 買家具、升級：只能一級一級來。擺著主題或傳說外觀的話，外觀不換 */
+export function buyFurniture(s, slot, tier, now = Date.now()) {
   const cur = s.owned[slot] ?? 0;
   if (tier !== cur + 1) throw new Error('要先買前一級');
   const [price, stars] = FURNITURE[slot].tiers[tier - 1];
   needStars(s, stars);
   needSeeds(s, price);
-  return { ...s, seeds: s.seeds - price, owned: { ...s.owned, [slot]: tier }, placed: { ...s.placed, [slot]: tier } };
+  const look = s.placed?.[slot];
+  // 先把飽足、水算到現在，升級之後才用新的速度，前面的不會跟著變
+  const settle = slot === 'house' ? { full: fullNow(s, now), fullAt: now } : slot === 'bottle' ? { water: waterNow(s, now), waterAt: now } : {};
+  return { ...s, ...settle, seeds: s.seeds - price, owned: { ...s.owned, [slot]: tier }, placed: { ...s.placed, [slot]: look && typeof look !== 'number' ? look : tier } };
 }
 
 export function setScene(s, key) {
@@ -306,14 +318,6 @@ export function setScene(s, key) {
   needStars(s, sc.stars);
   return { ...s, scene: key };
 }
-export function buyDeco(s, key) {
-  const d = DECOS[key];
-  if (s.decos[key]) throw new Error('已經有了');
-  needStars(s, d.stars);
-  needSeeds(s, d.price);
-  return { ...s, seeds: s.seeds - d.price, decos: { ...s.decos, [key]: { placed: true } } };
-}
-
 /** 補償／禮物：裝飾（沒有的才加、直接擺出來）、瓜子、星星、抽獎券。回傳 [新存檔, 收到的名字] */
 export function applyGift(s, g = {}) {
   let n = { ...s, decos: { ...s.decos } };
@@ -379,7 +383,7 @@ export function ensure(s) {
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
     stash: s.stash ?? [],
-    furPicks: s.furPicks ?? 0, fresh: s.fresh ?? [],
+    furPicks: s.furPicks ?? 0, themedPicks: s.themedPicks ?? 0, found: s.found ?? {}, fresh: s.fresh ?? [],
     bowl: s.bowl ?? [], bowlAt: s.bowlAt ?? null,
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
@@ -585,9 +589,10 @@ export function claimAllBadges(s0, days) {
   return { s, n, reward: { seeds: s.seeds - a.seeds, stars: s.stars - a.stars, tickets: s.tickets - a.tickets } };
 }
 
-// ---------- 抽獎：50 瓜子或 1 張券抽一次；30 抽內沒出稀有，第 30 抽必出 ----------
+// ---------- 抽獎：50 瓜子或 1 張券抽一次。保底：主題 20 抽（自選）、傳說 50 抽、神話 200 抽（自選） ----------
 export const DRAW_COST = 50;
 export const PITY = 50;
+export const EPIC_PITY = 20;       // 連 20 抽沒出主題家具，第 20 抽必出，而且自己選
 export const MYTH_PITY = 200;      // 連 200 抽沒出神話，第 200 抽必出（還有沒拿到的毛色才算）
 export const MYTH_RATE = 0.3;      // 神話（毛色）0.3%           // 連 50 抽沒出傳說，第 50 抽必出
 /** 獎品品質：名稱和顏色 */
@@ -609,14 +614,23 @@ export function chooseFur(s0, key) {
   if (!FURS[key] || s.furs?.[key]) throw new Error('這個毛色已經有了');
   return { ...s, furPicks: s.furPicks - 1, furs: { ...(s.furs ?? {}), [key]: true }, fur: key };
 }
+/** 還沒有的主題家具 */
+export const themedLeft = (s) => Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => `${p}_${th}`)).filter((k) => !s.themed?.[k]);
+/** 主題保底：用掉一次自選，先收著（要擺再擺） */
+export function chooseThemed(s0, key) {
+  const s = ensure(s0);
+  if (s.themedPicks < 1) throw new Error('沒有自選次數');
+  if (!themedLeft(s).includes(key)) throw new Error('這件已經有了');
+  return { ...s, themedPicks: s.themedPicks - 1, themed: { ...(s.themed ?? {}), [key]: true }, fresh: [...new Set([...s.fresh, key])] };
+}
 export function drawPool(s0, availableArt) {
   const s = ensure(s0);
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
-  const themed = Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => [p, th])).filter(([p, th]) => !s.themed?.[`${p}_${th}`]);
+  const themed = themedLeft(s).length > s.themedPicks ? themedLeft(s).map((k) => k.split('_')) : []; // 剩下的都選得完就不再出
   const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
   const furs = furLeft(s).length > s.furPicks ? 1 : 0; // 神話：抽到可以自己選一種毛色；剩下的都選得完就不再出
-  // 期望值：收藏品照商店價算、稀有算 300，一抽約回本 45／50 瓜子（九成）；商店買不到的稀有只有這裡有
+  // 外觀只從這裡出（商店賣升級）；抽一次能再花的瓜子和食物大約 15 瓜子
   // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾）＞史詩（主題家具）＞傳說（稀有款）
   // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
@@ -648,9 +662,11 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   const pool = drawPool(s, availableArt);
   const rares = pool.filter((p) => p.kind === 'rare');
   const furs = pool.filter((p) => p.kind === 'fur');
+  const themed = pool.filter((p) => p.kind === 'themed');
   let pick;
   if (furs.length && (s.stats.sinceMyth ?? 0) + 1 >= MYTH_PITY) pick = furs[Math.floor(rnd * furs.length) % furs.length];
   else if (rares.length && s.stats.sinceRare + 1 >= PITY) pick = rares[Math.floor(rnd * rares.length) % rares.length];
+  else if (themed.length && (s.stats.sinceEpic ?? 0) + 1 >= EPIC_PITY) pick = { tier: 'epic', kind: 'themedPick', label: '主題家具自選' };
   else {
     // 先照固定比例抽品質（傳說就是 2%），再在那一級裡抽一個；「上一抽的不再出」只在同一級裡換，不會讓別級的機率變高
     const tiers = {};
@@ -672,13 +688,14 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: false };
   // 抽到的都先收著，不動玩家擺好的房間；要擺按結果畫面的「擺出來」或到布置（placePrize）
   if (pick.kind === 'themed') n.themed = { ...(s.themed ?? {}), [pick.key]: true };
+  if (pick.kind === 'themedPick') n.themedPicks = s.themedPicks + 1;
   if (pick.kind === 'fur') n.furPicks = s.furPicks + 1; // 選哪一種由玩家決定（chooseFur），沒選就先存著
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };
   }
   if (['deco', 'rare', 'themed'].includes(pick.kind)) n.fresh = [...new Set([...(s.fresh ?? []), pick.key])]; // 布置裡標 NEW
-  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, sinceMyth: pick.kind === 'fur' ? 0 : (s.stats.sinceMyth ?? 0) + 1, lastPrize: prizeId(pick) };
+  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, sinceEpic: pick.tier === 'epic' ? 0 : (s.stats.sinceEpic ?? 0) + 1, sinceMyth: pick.kind === 'fur' ? 0 : (s.stats.sinceMyth ?? 0) + 1, lastPrize: prizeId(pick) };
   return { s: n, prize: pick };
 }
 
@@ -754,7 +771,7 @@ export const POOP_MAX = 5;
 export const POOP_BAD = 4;            // 4 坨以上就不開心
 const MIN = 60e3;
 
-export const waterNow = (s, now = Date.now()) => Math.max(0, Math.min(100, (s.water ?? 100) - (now - (s.waterAt ?? now)) / (WATER_HOURS * HOUR)));
+export const waterNow = (s, now = Date.now()) => Math.max(0, Math.min(100, (s.water ?? 100) - (now - (s.waterAt ?? now)) / (WATER_HOURS * byLevel(s, 'bottle', BOTTLE_LAST) * HOUR)));
 /** 地上現在有幾個（瓜子／便便）：從上次清到現在經過的時間算，有上限；晚上睡覺不會便便 */
 const countOf = (at, every, max, now) => (at == null ? 0 : Math.max(0, Math.min(max, Math.floor((now - at) / (every * MIN)))));
 export const dropsNow = (s, now = Date.now()) => countOf(s.dropsAt ?? now, DROP_MIN, DROP_MAX, now);
@@ -791,12 +808,25 @@ export function dropSpot(kind, i, at) {
 
 
 // ---------- 食盆：一次放好幾份，餓了自己去吃（關著 app 也算） ----------
-export const BOWL_CAP = { 1: 6, 2: 10, 3: 16 };
-export const BOWL_CAP_THEME = 12;
+export const BOWL_CAP = [12, 16, 20];
 export const BOWL_EAT_AT = 40;    // 飽足度掉到 40 就去吃（30 以下才會難過，不會餓到）
 export const BOWL_EAT_TO = 70;    // 一餐吃到 70 左右就停，剩的留著下一餐
-/** 現在擺的食盆能放幾份（越好的盆放越多；收起來就是 0） */
-export const bowlCap = (s) => { const t = s.placed?.bowl; return !t ? 0 : BOWL_CAP[t] ?? BOWL_CAP_THEME; };
+/** 食盆能放幾份（看等級；收起來就是 0） */
+export const bowlCap = (s) => (s.placed?.bowl ? byLevel(s, 'bowl', BOWL_CAP) : 0);
+/**
+ * 倉鼠帶東西回來：床（睡飽）、跑輪（跑完）、隧道（鑽出來）升到 2 級以上，一天各一次。
+ * 回傳 { s, got: { seeds } | { food } | null }
+ */
+export function bringBack(s0, slot, today, rnd = Math.random()) {
+  const s = ensure(s0);
+  const lv = levelOf(s, slot);
+  if (lv < 2 || !s.placed?.[slot] || (s.found[slot] ?? '') >= today) return { s, got: null };
+  const n = { ...s, found: { ...s.found, [slot]: today } };
+  if (slot !== 'tunnel') { const seeds = FIND_SEEDS[lv - 1]; return { s: { ...n, seeds: n.seeds + seeds }, got: { seeds } }; }
+  const list = Object.keys(FOODS).filter((k) => (lv === 2 ? FOODS[k].price <= 9 : FOODS[k].price >= 10));
+  const food = list[Math.floor(rnd * list.length) % list.length];
+  return { s: { ...n, food: { ...n.food, [food]: (n.food[food] ?? 0) + 1 } }, got: { food } };
+}
 export function putBowl(s0, key, now = Date.now()) {
   const s = ensure(s0);
   if (!bowlCap(s)) throw new Error('先把食盆擺出來');
@@ -829,7 +859,7 @@ export function fillBowl(s0, now = Date.now()) {
 }
 /** 飽足度掉到 at 的時間 */
 function fullFallsTo(s, at) {
-  const need = (s.full - at) * DECAY_HOURS * HOUR;
+  const need = (s.full - at) * decayH(s) * HOUR;
   if (need <= 0) return s.fullAt;
   const slow = Math.max(0, (s.slowUntil ?? 0) - s.fullAt); // 吃過蛋白質的那段掉得慢
   const inSlow = slow * (1 - SLOW_RATE);
@@ -895,7 +925,7 @@ export function takeStash(s0) {
 }
 
 // ---------- 跑輪里程：有跑輪時，醒著的時間每小時跑一段（越高級跑越多），看得到的跑輪也算 ----------
-export const KM_PER_HOUR = [0, 0.25, 0.32, 0.4];
+export const KM_PER_HOUR = [0.25, 0.32, 0.4];
 export const RUN_GOALS = [[10, { seeds: 50 }], [50, { seeds: 150, tickets: 1 }], [100, { seeds: 300, tickets: 2 }], [500, { tickets: 5 }]];
 const awakeHours = (from, to) => {
   // from～to 之間醒著（7–23 點）的小時數
@@ -910,9 +940,8 @@ const awakeHours = (from, to) => {
 };
 export function runTick(s0, now = Date.now()) {
   const s = ensure(s0);
-  const tier = s.placed.wheel ?? 0;
   const from = Math.max(s.run.at ?? now, now - 7 * 24 * HOUR);
-  const km = tier ? Math.round(awakeHours(from, now) * KM_PER_HOUR[tier] * 1000) / 1000 : 0;
+  const km = s.placed.wheel ? Math.round(awakeHours(from, now) * byLevel(s, 'wheel', KM_PER_HOUR) * 1000) / 1000 : 0; // 以前拿外觀當等級查，主題和傳說跑輪查不到就不算里程
   return addKm({ ...s, run: { ...s.run, at: now } }, km, now);
 }
 export function addKm(s0, km, now = Date.now()) {

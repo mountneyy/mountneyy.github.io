@@ -1,5 +1,5 @@
-import { test, expect } from 'bun:test';
-import { HOUR, buyDeco, buyFood, buyFurniture, claim, feed, fullNow, initHamster, moodOf, pet, place, recordDays, streakOf, tasksOf } from '../src/lib/hamster.js';
+import { describe, test, expect } from 'bun:test';
+import { HOUR, buyFood, buyFurniture, claim, feed, fullNow, initHamster, moodOf, pet, place, recordDays, streakOf, tasksOf } from '../src/lib/hamster.js';
 
 const at = (d, h = 12) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`).getTime();
 const txn = (d, source = 'manual') => ({ created_at: new Date(at(d)).toISOString(), source });
@@ -57,8 +57,6 @@ test('家具一級一級買、要星星；摸摸每天第一次給 1 顆星', ()
   s = place(s, 'wheel', 1);
   expect(s.placed.wheel).toBe(1);
   expect(() => place(s, 'bed', 1)).toThrow();
-  s = buyDeco(s, 'rug');
-  expect(() => buyDeco(s, 'rug')).toThrow();
 });
 
 import { BADGES, PITY, badgeList, buyLimited, bump, claimBadge, claimExtra, draw, ensure, extraOfDay, extraTasks, limitedOfWeek, signIn, signinState, todayTxns } from '../src/lib/hamster.js';
@@ -303,16 +301,10 @@ test('記帳獎勵自動入帳：忘記領的前幾天也會補，領過不會�
   expect(again.seeds).toBe(0); expect(again.stars).toBe(0);
 });
 
-import { buyThemed, placeTheme, setSkin, THEMES } from '../src/lib/hamster.js';
-test('主題款：星星夠才買得到；買了直接擺上；整套換上；砂盆換外觀', () => {
-  let s = { ...ensure(initHamster(0)), seeds: 5000, stars: 0 };
-  expect(() => buyThemed(s, 'house', 'berry')).toThrow();
-  s = { ...s, stars: THEMES.berry.stars };
-  s = buyThemed(s, 'house', 'berry');
-  expect(s.placed.house).toBe('berry');
-  expect(() => buyThemed(s, 'house', 'berry')).toThrow();
-  s = buyThemed(s, 'sandbath', 'berry'); expect(s.skins.sandbath).toBe('berry');
-  s = buyThemed(s, 'lamp', 'berry'); expect(s.decos.lamp_berry.placed).toBe(true);
+import { placeTheme, setSkin } from '../src/lib/hamster.js';
+test('主題款：整套換上；砂盆換外觀；沒有的不能擺', () => {
+  let s = { ...ensure(initHamster(0)), themed: { house_berry: true, sandbath_berry: true, lamp_berry: true } };
+  s = placeTheme(s, 'berry'); expect(s.placed.house).toBe('berry'); expect(s.decos.lamp_berry.placed).toBe(true);
   s = place(s, 'house', 1); expect(s.placed.house).toBe(1);
   s = setSkin(s, 'sandbath', null); expect(s.skins.sandbath).toBe(null);
   s = placeTheme(s, 'berry'); expect(s.placed.house).toBe('berry'); expect(s.skins.sandbath).toBe('berry');
@@ -443,13 +435,13 @@ test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不
 test('食盆：放多份、餓了自己吃、關著 app 也算、結果跟檢查次數無關', async () => {
   const H = await import('../src/lib/hamster.js');
   const t0 = new Date('2026-12-22T08:00:00').getTime();
-  let s = H.ensure({ ...H.initHamster(t0), full: 80, fav: 'seed', favKnown: true, trait: '好奇', water: 100, waterAt: t0, dropsAt: t0, poopsAt: t0, food: { corn: 3, carrot: 3, chicken: 1, seed: 5 } });
-  expect(H.bowlCap(s)).toBe(6);
+  let s = H.ensure({ ...H.initHamster(t0), full: 80, fav: 'seed', favKnown: true, trait: '好奇', water: 100, waterAt: t0, dropsAt: t0, poopsAt: t0, food: { corn: 3, carrot: 3, chicken: 1, seed: 6 } });
+  expect(H.bowlCap(s)).toBe(12);
   s = H.putBowl(s, 'corn', t0);
   expect(s.food.corn).toBe(2); expect(s.bowl).toEqual(['corn']);
   expect(H.takeBowl(s, 'corn').food.corn).toBe(3);
   s = H.fillBowl(s, t0);
-  expect(s.bowl.length).toBe(6); expect(new Set(s.bowl).size).toBe(4);
+  expect(s.bowl.length).toBe(12); expect(new Set(s.bowl).size).toBe(4);
   expect(() => H.putBowl(s, 'seed', t0)).toThrow('滿');
   expect(H.runBowl(s, t0 + 60e3).ate).toEqual([]); // 還不餓不吃
   const hrs = H.bowlHours(s, t0); expect(hrs).toBeGreaterThan(10);
@@ -520,4 +512,55 @@ test('沒有待確認時，每天任務不會出現「確認一筆」', () => {
     const ids = extraT({}, [], day, 0).map((t) => t.key);
     expect(ids).not.toContain('confirm'); expect(new Set(ids).size).toBe(ids.length);
   }
+});
+
+describe('抽獎管好看、商店管好用', async () => {
+  const H = await import('../src/lib/hamster.js');
+  const T = new Date('2026-12-22T12:00:00').getTime();
+  const base = { ...H.ensure(H.initHamster(T)), seeds: 9999, stars: 99, full: 100, fullAt: T, water: 100, waterAt: T };
+  test('升級不換掉主題、傳說外觀；等級對任何外觀都有效', () => {
+    let s = { ...base, themed: { bowl_berry: true }, placed: { ...base.placed, bowl: 'berry' } };
+    expect(H.bowlCap(s)).toBe(12);
+    s = H.buyFurniture(s, 'bowl', 2, T); expect(s.placed.bowl).toBe('berry'); expect(H.bowlCap(s)).toBe(16);
+    s = H.buyFurniture(s, 'bowl', 3, T); expect(H.bowlCap(s)).toBe(20); expect(H.bowlCap({ ...s, placed: { ...s.placed, bowl: 0 } })).toBe(0);
+    expect(H.buyFurniture(base, 'bowl', 2, T).placed.bowl).toBe(2);
+  });
+  test('小屋餓得慢、水瓶撐得久；升級當下的飽足和水不會跳', () => {
+    const later = T + 5 * H.HOUR;
+    for (const [slot, f] of [['house', H.fullNow], ['bottle', H.waterNow]]) {
+      const up = H.buyFurniture(base, slot, 2, later);
+      expect(f(up, later)).toBeCloseTo(f(base, later), 5);
+      expect(f(up, later + 3 * H.HOUR)).toBeGreaterThan(f(base, later + 3 * H.HOUR));
+    }
+    const top = { ...base, owned: { ...base.owned, bottle: 3, house: 3 } };
+    expect(H.waterNow(top, T + 24 * H.HOUR)).toBeCloseTo(50, 5);
+    expect(H.fullNow(top, T + 12.7 * H.HOUR)).toBeGreaterThan(30);
+    // 食盆的吃飯時間也跟著小屋等級算
+    const bowl = { ...top, bowl: ['corn'], bowlAt: T }; expect(H.runBowl(bowl, T + 9 * H.HOUR).ate).toEqual([]); expect(H.runBowl(bowl, T + 12 * H.HOUR).ate).toEqual(['corn']);
+  });
+  test('帶東西回來：2 級以上、有擺、一天一次；時間調回去不能再拿', () => {
+    expect(H.bringBack(base, 'bed', '2026-12-22').got).toBe(null);
+    const s = { ...base, owned: { ...base.owned, bed: 2, wheel: 3, tunnel: 3 }, placed: { ...base.placed, bed: 'r', wheel: 1, tunnel: 'moon' } };
+    let r = H.bringBack(s, 'bed', '2026-12-22'); expect(r.got).toEqual({ seeds: 8 }); expect(r.s.seeds).toBe(s.seeds + 8);
+    expect(H.bringBack(r.s, 'bed', '2026-12-22').got).toBe(null); expect(H.bringBack(r.s, 'bed', '2026-12-21').got).toBe(null); expect(H.bringBack(r.s, 'bed', '2026-12-23').got).toEqual({ seeds: 8 });
+    expect(H.bringBack(s, 'wheel', '2026-12-22').got).toEqual({ seeds: 15 });
+    for (const rnd of [0, 0.5, 0.999]) { r = H.bringBack(s, 'tunnel', '2026-12-22', rnd); expect(H.FOODS[r.got.food].price).toBeGreaterThanOrEqual(10); expect(r.s.food[r.got.food]).toBe((s.food[r.got.food] ?? 0) + 1); }
+    expect(H.bringBack({ ...s, placed: { ...s.placed, bed: 0 } }, 'bed', '2026-12-22').got).toBe(null);
+  });
+  test('主題和傳說跑輪也會累積里程', () => {
+    const s = { ...base, placed: { ...base.placed, wheel: 'r' }, owned: { ...base.owned, wheel: 1 }, run: { ...base.run, km: 5, at: T } };
+    expect(H.runTick(s, T + 4 * H.HOUR).run.km).toBeCloseTo(6, 3);
+  });
+  test('主題保底：連 20 抽沒出，第 20 抽給自選；抽到就重算；選完就不再出', () => {
+    const art = new Set(Object.keys(H.RARES));
+    let s = { ...base, stats: { ...base.stats, sinceEpic: 18, sinceRare: 0, sinceMyth: 0 } };
+    let r = H.draw(s, { availableArt: art, rnd: 0 }); expect(r.prize.tier).toBe('common'); expect(r.s.stats.sinceEpic).toBe(19);
+    r = H.draw(r.s, { availableArt: art, rnd: 0 }); expect(r.prize.kind).toBe('themedPick'); expect(r.s.themedPicks).toBe(1); expect(r.s.stats.sinceEpic).toBe(0);
+    s = H.chooseThemed(r.s, 'wheel_moon'); expect(s.themed.wheel_moon).toBe(true); expect(s.themedPicks).toBe(0); expect(s.placed.wheel).toBe(r.s.placed.wheel); expect(s.fresh).toContain('wheel_moon');
+    expect(() => H.chooseThemed(s, 'bed_moon')).toThrow('自選次數'); expect(() => H.chooseThemed({ ...s, themedPicks: 1 }, 'wheel_moon')).toThrow('已經有');
+    const all = Object.fromEntries(H.themedLeft(base).slice(1).map((k) => [k, true]));
+    expect(H.drawPool({ ...base, themed: all, themedPicks: 1 }, art).some((p) => p.kind === 'themed')).toBe(false);
+    // 傳說、神話保底先給，主題的留到下一抽
+    r = H.draw({ ...base, stats: { ...base.stats, sinceEpic: 25, sinceRare: H.PITY - 1 } }, { availableArt: art, rnd: 0 }); expect(r.prize.kind).toBe('rare'); expect(H.draw(r.s, { availableArt: art, rnd: 0 }).prize.kind).toBe('themedPick');
+  });
 });

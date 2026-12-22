@@ -15,8 +15,10 @@ const clamp = (n: number) => Math.max(0, Math.min(100, n));
 // deno-lint-ignore no-explicit-any
 function pick(h: any, now: number) {
   const step = 0.1 * HOUR;
+  const lv = (slot: string) => Math.max(1, Math.min(3, Number(h.owned?.[slot]) || 1)) - 1;
+  const eatH = 0.14 * [1, 1.15, 1.3][lv('house')]; const drinkH = 0.24 * [1, 1.5, 2][lv('bottle')]; // 小屋、水瓶升級後掉得慢
   let t = Number(h.fullAt) || now; let full = Number(h.full ?? 100); let slow = Number(h.slowUntil) || 0;
-  let water = clamp(Number(h.water ?? 100) - (t - (Number(h.waterAt) || t)) / (0.24 * HOUR));
+  let water = clamp(Number(h.water ?? 100) - (t - (Number(h.waterAt) || t)) / (drinkH * HOUR));
   const bowl: string[] = h.placed?.bowl && Array.isArray(h.bowl) ? h.bowl.filter((k: string) => FOODS[k]) : [];
   const bowlAt = Number(h.bowlAt) || 0; const poopsAt = Number(h.poopsAt) || now;
   if (now - t > 60 * 24 * HOUR) { t = now; full = 0; water = 0; }
@@ -27,7 +29,7 @@ function pick(h: any, now: number) {
       do { const [f, kind] = FOODS[bowl.shift()!]; full = clamp(full + f); if (kind === 'meat') slow = t + 4 * HOUR; if (kind === 'veg') water = clamp(water + Math.round(f * 0.8)); } while (bowl.length && full < 70);
     }
     const d = Math.min(step, Math.max(1, next - t));
-    full = clamp(full - (d * (t < slow ? 0.5 : 1)) / (0.14 * HOUR)); water = clamp(water - d / (0.24 * HOUR)); t += d;
+    full = clamp(full - (d * (t < slow ? 0.5 : 1)) / (eatH * HOUR)); water = clamp(water - d / (drinkH * HOUR)); t += d;
   }
   const slug = (v: unknown) => (/^[a-z0-9_]{1,16}$/i.test(String(v ?? '')) ? String(v) : null);
   return { name: String(h.name ?? '').slice(0, 12), fur: slug(h.fur), house: slug(h.placed?.house), at: now, points };
