@@ -311,6 +311,37 @@ select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 select t.ok((select payload->>'merchant' = '測試咖啡' and payload->>'account_id' = 'b0000000-0000-0000-0000-0000000000cc' and payload->'vias' = '["notify"]'
                from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 77 order by payload->>'at' limit 1), '刷卡：推播那筆有店名、對到帳戶');
 select t.ok((select count(*) from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 77) = 2, '刷卡：同管道兩筆都留著');
+
+-- Android（MacroDroid 純文字）。除了國泰，下面都是自己編的寫法
+select t.ok((public.card_parse_any('【刷卡通知】金額NT$1,029元 卡號末四碼1234於 2026/01/02 10:17 在測試便利商店某某店刷卡，點擊查看消費明細') - 'at') = '{"amount":"1029","currency":"TWD","last4":"1234","merchant":"測試便利商店某某店"}'::jsonb, 'Android：國泰格式');
+select t.ok((public.card_parse_any(E'消費通知\n您的信用卡（末四碼1234）於12/20 14:30在測試超市消費新臺幣350元，如有疑問請洽客服。') - 'at') = '{"amount":"350","currency":"TWD","last4":"1234","merchant":"測試超市"}'::jsonb, 'Android：句子格式');
+select t.ok((public.card_parse_any(E'信用卡消費通知\n消費金額：NT$1,280\n卡號末四碼：1234\n授權時間：2026/12/20 09:05\n商店名稱：測試書店') - 'at') = '{"amount":"1280","currency":"TWD","last4":"1234","merchant":"測試書店"}'::jsonb, 'Android：欄位格式');
+select t.ok((public.card_parse_any('您尾號後4碼1234信用卡於115年12月20日14:30刷卡消費NT$99元，可用額度NT$50,000元') - 'at') = '{"amount":"99","currency":"TWD","last4":"1234"}'::jsonb, 'Android：民國年、不抓可用額度');
+select t.ok((public.card_parse_any('交易通知：卡號****-1234 於測試加油站消費 $1,500') - 'at') = '{"amount":"1500","currency":"TWD","last4":"1234","merchant":"測試加油站"}'::jsonb, 'Android：星號卡號');
+select t.ok((public.card_parse_any('刷卡通知 您的卡片末四碼1234 於 TEST STORE 消費 USD 12.50，實際金額以帳單為準') - 'at') = '{"amount":"12.50","currency":"USD","last4":"1234","merchant":"TEST STORE"}'::jsonb, 'Android：外幣');
+select t.ok((public.card_parse_any('【消費通知】卡片末四碼1234於測試活動中心刷卡200元') - 'at') = '{"amount":"200","currency":"TWD","last4":"1234","merchant":"測試活動中心"}'::jsonb, 'Android：店名有「活動」');
+select t.ok(public.card_parse_any('刷卡滿NT$3,000享優惠，立即登錄') is null, 'Android：不收行銷');
+select t.ok(public.card_parse_any('網路交易NT$300元，驗證碼 123456，卡號末四碼1234') is null, 'Android：不收驗證碼');
+select t.ok(public.card_parse_any('信用卡末四碼1234退款NT$300元已完成交易') is null, 'Android：不收退款');
+select t.ok(public.card_parse_any('卡號末四碼1234刷卡消費NT$300元交易失敗') is null, 'Android：不收失敗');
+select t.ok(public.card_parse_any('信用卡本期應繳金額NT$5,000元 末四碼1234 消費明細') is null, 'Android：不收帳單');
+select t.ok(public.card_parse_any('轉帳交易通知：轉出NT$1,000元') is null, 'Android：不收轉帳');
+select t.ok(public.card_parse_any('您的包裹已送達') is null, 'Android：不收無關的通知');
+select t.ok(public.card_parse_any('【刷卡通知】末四碼1234 於 測試店 消費NT$50元 ' || to_char(now() at time zone 'Asia/Taipei', 'MM/DD') || ' 00:00')->>'at' = to_char(now() at time zone 'Asia/Taipei', 'YYYY-MM-DD') || ' 00:00:00+08', 'Android：只有月日時補今年');
+select t.as_user(null);
+set role anon;
+select t.throws($$select public.card_parse_any('x')$$, 'permission', 'Android：未登入不能直接叫解析');
+select t.throws($$select public.inbox_add_text(E'wrong-token-0123456789-0123456789-0123\n【刷卡通知】末四碼1234 消費NT$88元')$$, '記帳碼', 'Android：記帳碼錯了會擋');
+select t.throws($$select public.inbox_add_text(E'wrong-token-0123456789-0123456789-0123\n')$$, '記帳碼', 'Android：記帳碼錯了連測試也會擋');
+select t.ok(public.inbox_add_text(E'b-token-0123456789-0123456789-0123456789\n{not_title}\n{notification}\n{not_text_big}')->>'summary' = '連線成功', 'Android：按測試動作（沒有通知內容）回連線成功');
+select t.ok(public.inbox_add_text(E'b-token-0123456789-0123456789-0123456789\n消費"通知"\n卡片末四碼1234\n於測試"小店"消費NT$88元\n{not_text_big}')->'results'->0->>'status' = 'pending', 'Android：有引號和換行也收得到');
+select public.inbox_add_text(E'b-token-0123456789-0123456789-0123456789\r\n【刷卡通知】金額NT$89元 卡號末四碼1234於 2026/01/03 09:00 在測試咖啡刷卡');
+select public.inbox_add_text(E'b-token-0123456789-0123456789-0123456789\n【刷卡通知】金額NT$89元 卡號末四碼1234於 2026/01/03 09:00 在測試咖啡刷卡');
+select t.ok(public.inbox_add_text(E'b-token-0123456789-0123456789-0123456789\n您的包裹已送達')->>'summary' = 'ignored', 'Android：無關的通知略過');
+reset role;
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.ok((select count(*) from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 89) = 1, 'Android：同一則通知重送只有一筆');
+select t.ok((select payload->>'account_id' = 'b0000000-0000-0000-0000-0000000000cc' and payload->>'merchant' = '測試"小店"' from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 88), 'Android：對到帳戶和店名');
 select set_config('role', 'postgres', false);
 select set_config('role', 'postgres', false);
 

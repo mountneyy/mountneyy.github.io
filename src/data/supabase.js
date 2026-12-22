@@ -141,6 +141,9 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     },
     inboxUrl: `${url.replace(/\/$/, '')}/rest/v1/rpc/inbox_add`,
     cardUrl: `${url.replace(/\/$/, '')}/rest/v1/rpc/inbox_add_card`,
+    cardTextUrl: `${url.replace(/\/$/, '')}/rest/v1/rpc/inbox_add_text`,
+    /** 試解析一則通知（Android 教學頁用，不會存） */
+    parseCardText: async (text) => unwrap(await sb.rpc('card_parse_any', { p_text: text })),
     inboxKey: key,
 
     /** 多筆改成同樣的內容（一次 100 筆） */

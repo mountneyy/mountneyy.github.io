@@ -1,8 +1,9 @@
-// 刷卡自動記帳：銀行 App 的刷卡推播（iPhone 捷徑「收到通知」自動化）→ 送到 Mountney → 首頁「待確認」
+// 刷卡自動記帳：銀行 App 的刷卡推播 → 送到 Mountney → 首頁「待確認」
+// iPhone 用捷徑的「收到通知」自動化；Android 用 MacroDroid（Android 的步驟照官方說明寫，還沒在實機上跑過）
 // 教學寫得很細：每個捷徑裡的選項都標中文和英文（手機語言不同時看得懂）
 import { useEffect, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Page, Section, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Page, Section, Seg, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { newToken } from './Inbox.jsx';
 
 /** 捷徑畫面上的字：中文（英文） */
@@ -10,7 +11,76 @@ const L = ({ zh, en }) => <><b>「{zh}」</b><span className="muted">（{en}）<
 /** 分享版捷徑（記帳碼用匯入問題填，裡面沒有任何人的記帳碼） */
 export const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/e95ae7f692684b199f19f78b05ed5545';
 
+export const MACRODROID_URL = 'https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid';
+/** MacroDroid 要送的內容：第一行記帳碼，後面是通知標題、內文、展開後的內文 */
+export const macroBody = (token) => `${token}\n{not_title}\n{notification}\n{not_text_big}`;
+const isAndroid = () => /android/i.test(navigator.userAgent);
+const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+function AndroidSteps({ backend, fresh, Copy }) {
+  const [run, busy] = useAction();
+  const [text, setText] = useState('');
+  const [res, setRes] = useState(undefined);
+  const [last, setLast] = useState(undefined);
+  const check = () => run(async () => {
+    const used = (await backend.inboxTokens.list()).map((t) => t.last_used_at).filter(Boolean).sort();
+    setLast(used.at(-1) ?? null);
+  });
+  const parse = () => run(async () => setRes((await backend.parseCardText(text)) ?? null));
+  return (
+    <>
+      <Section title="3. 設定 MacroDroid">
+        <a className="btn primary block" href={MACRODROID_URL} target="_blank" rel="noreferrer">安裝 MacroDroid（免費）</a>
+        <div className="small" style={{ margin: '12px 4px 4px' }}><b>A. 選銀行 App</b></div>
+        <ol className="card steps">
+          <li>打開 MacroDroid，點 <L zh="新增巨集" en="Add Macro" />。</li>
+          <li>點紅色 <L zh="觸發器" en="Triggers" /> 的 <b>＋</b>，搜尋 <b>notification</b>，選 <L zh="通知" en="Notification" />。</li>
+          <li>選 <L zh="收到通知" en="Notification Received" /> → <L zh="選擇應用程式" en="Select Application(s)" /> → 勾你的銀行 App → <L zh="任何內容" en="Any Content" />。</li>
+          <li>跳出「通知存取權」時，把 MacroDroid 打開，再按返回。</li>
+        </ol>
+        <div className="small" style={{ margin: '12px 4px 4px' }}><b>B. 送到 Mountney</b></div>
+        <ol className="card steps" start={5}>
+          <li>點藍色 <L zh="動作" en="Actions" /> 的 <b>＋</b>，搜尋 <b>http</b>，選 <L zh="HTTP 請求" en="HTTP Request" />。</li>
+          <li>方法（Method）選 <b>POST</b>，網址（URL）貼上：
+            <div className="kv"><span>網址</span><code>{backend.cardTextUrl}</code></div>
+            <Copy text={backend.cardTextUrl} label="網址" /></li>
+          <li>切到 <L zh="標頭參數" en="Header Params" />，按 <b>＋</b>：名稱填 <code>apikey</code>，值貼上：
+            <div className="kv"><span>apikey</span><code style={{ fontSize: 11 }}>{backend.inboxKey}</code></div>
+            <Copy text={backend.inboxKey} label=" apikey" /></li>
+          <li>切到 <L zh="內容主體" en="Content Body" />，類型（Content Type）選 <b>text/plain</b>，內容貼上：
+            {fresh ? <><pre className="code" style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{macroBody(fresh)}</pre><Copy text={macroBody(fresh)} label="內容" /></>
+              : <div className="small muted">先按上面的「產生記帳碼」，這裡就會出現要貼的內容。</div>}</li>
+          <li>按 <b>✓</b> 存好，巨集取名 Mountney，再存檔，確認開關是開的。</li>
+        </ol>
+        <div className="small" style={{ margin: '12px 4px 4px' }}><b>C. 不要讓手機把它關掉</b></div>
+        <div className="card small">手機「設定 › 應用程式 › MacroDroid › 電池」選 <b>不受限制</b>（Unrestricted）。沒改的話，過一陣子可能就收不到。</div>
+      </Section>
+
+      <Section title="4. 試試看">
+        <ol className="card steps">
+          <li>在 MacroDroid 長按剛剛的 HTTP 動作，選 <L zh="測試動作" en="Test Action" />。</li>
+          <li>回來按下面的按鈕，時間是剛剛就代表連上了。
+            <div className="row-flex" style={{ gap: 8, marginTop: 6 }}>
+              <button type="button" className="btn small" disabled={busy} onClick={check}>檢查連線</button>
+              {last !== undefined && <span className="small">{last ? `上次收到：${when(last)}` : '還沒收到過'}</span>}
+            </div></li>
+          <li>刷一筆，看首頁「待確認」。</li>
+        </ol>
+        <details className="card small" style={{ marginTop: 8 }}>
+          <summary>連上了，但刷卡沒進來？</summary>
+          <p>把銀行的刷卡通知貼進來，看抓不抓得到。這裡不會存。</p>
+          <textarea className="input" rows={3} value={text} aria-label="刷卡通知內容" onChange={(e) => { setText(e.target.value); setRes(undefined); }} style={{ width: '100%' }} />
+          <button type="button" className="btn small" style={{ marginTop: 8 }} disabled={busy || !text.trim()} onClick={parse}>試試看</button>
+          {res === null && <p>抓不到。把這則通知截圖（遮掉卡號）傳給 Mountney 的管理者。</p>}
+          {res && <p>抓得到：{res.currency} {res.amount}・{res.merchant ?? '沒有店名'}・{res.last4 ? `末四碼 ${res.last4}` : '沒有末四碼'}</p>}
+        </details>
+      </Section>
+    </>
+  );
+}
+
 export default function CardCapture() {
+  const [os, setOs] = useState(() => (isAndroid() ? 'android' : 'iphone'));
   const { backend, user, data } = useLedger();
   const { toast } = useUI();
   const [run, busy] = useAction();
@@ -38,6 +108,7 @@ export default function CardCapture() {
   return (
     <Page title="刷卡自動記帳" onBack={() => back('more')}>
       <div className="card small">刷卡後銀行跳通知，Mountney 首頁「待確認」就會多一筆，按確認就記好。</div>
+      <Seg label="手機" value={os} onChange={setOs} options={[{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }]} />
 
       <Section title="1. 填卡號末四碼">
         <div className="list">
@@ -61,6 +132,7 @@ export default function CardCapture() {
         )}
       </Section>
 
+      {os === 'android' ? <AndroidSteps backend={backend} fresh={fresh} Copy={Copy} /> : (<>
       <Section title="3. 加入捷徑">
         <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入捷徑</a>
         <ol className="card steps" style={{ marginTop: 8 }}>
@@ -121,6 +193,7 @@ export default function CardCapture() {
       <Section title="4. 刷一筆試試">
         <div className="card small">刷卡後回首頁看「待確認」。沒出現的話：確認銀行 App 通知有開、記帳碼有貼對（貼錯就重新產生一組）。</div>
       </Section>
+      </>)}
     </Page>
   );
 }
