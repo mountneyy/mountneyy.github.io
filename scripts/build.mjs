@@ -19,6 +19,15 @@ for (const f of (await readdir(hamDir)).filter((f) => f.endsWith('.webp')).sort(
   hamV[f.slice(0, -5)] = new Bun.CryptoHasher('sha1').update(buf).digest('hex').slice(0, 8);
 }
 
+// 毛色：每個毛色一個資料夾，整組共用一個指紋；每張原圖都要有對應的檔案，少一張就不給過
+const furV = {};
+const sprites = Object.keys(hamV).filter((n) => /^(a_|w_\d|f_|hamster|ov_)/.test(n));
+for (const d of (await readdir(join(hamDir, 'fur'))).sort()) {
+  const h = new Bun.CryptoHasher('sha1');
+  for (const n of sprites) h.update(await readFile(join(hamDir, 'fur', d, `${n}.webp`)));
+  furV[d] = h.digest('hex').slice(0, 8);
+}
+
 const result = await Bun.build({
   entrypoints: [r('src/main.jsx')],
   outdir: r('dist/assets'),
@@ -27,7 +36,7 @@ const result = await Bun.build({
   minify: true,
   sourcemap: 'none',
   naming: { entry: '[name]-[hash].[ext]', asset: '[name]-[hash].[ext]', chunk: '[name]-[hash].[ext]' },
-  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(version), __HAM_V__: JSON.stringify(hamV) },
+  define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(version), __HAM_V__: JSON.stringify(hamV), __FUR_V__: JSON.stringify(furV) },
 });
 if (!result.success) {
   for (const m of result.logs) console.error(m);
@@ -46,7 +55,7 @@ const html = tpl
 await writeFile(r('dist/index.html'), html);
 const files = ['./', './index.html', './manifest.webmanifest', ...outs.map((p) => `./${p}`),
   ...(await readdir(r('public/icons'))).map((f) => `./icons/${f}`)];
-const sw = (await readFile(r('public/sw.js'), 'utf8')).replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(files)).replace('__HAM_URLS__', JSON.stringify(Object.entries(hamV).map(([n, v]) => `hamster/${n}.webp?v=${v}`)));
+const sw = (await readFile(r('public/sw.js'), 'utf8')).replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(files)).replace('__FUR_V__', JSON.stringify(furV)).replace('__HAM_URLS__', JSON.stringify(Object.entries(hamV).map(([n, v]) => `hamster/${n}.webp?v=${v}`)));
 await writeFile(r('dist/sw.js'), sw);
 await writeFile(r('dist/404.html'), html); // GitHub Pages：任何路徑都回到 app
 await writeFile(r('dist/.nojekyll'), '');

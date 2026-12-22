@@ -6,6 +6,11 @@ const CACHE = `ledger-${VERSION}`;
 // 倉鼠圖另外一個快取，更新版本也不清掉（網址帶內容指紋，圖換了網址就不同）；只把這一版沒用到的舊圖刪掉
 const HAM_CACHE = 'ham-assets';
 const HAM_URLS = new Set(__HAM_URLS__);
+const FUR_V = __FUR_V__; // 毛色 → 指紋（hamster/fur/<毛色>/*.webp?v=指紋）
+const hamKeep = (u) => {
+  const m = u.pathname.match(/\/hamster\/fur\/([^/]+)\//);
+  return m ? u.search === `?v=${FUR_V[m[1]]}` : HAM_URLS.has(`${u.pathname.split('/').slice(-2).join('/')}${u.search}`);
+};
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -13,10 +18,10 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('ledger-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('ledger-') && k !== CACHE) || k === 'ham-fur').map((k) => caches.delete(k))))
     .then(() => caches.open(HAM_CACHE))
     .then((c) => c.keys().then((reqs) => Promise.all(reqs
-      .filter((q) => { const u = new URL(q.url); return !HAM_URLS.has(`${u.pathname.split('/').slice(-2).join('/')}${u.search}`); })
+      .filter((q) => !hamKeep(new URL(q.url)))
       .map((q) => c.delete(q)))))
     .then(() => self.clients.claim()));
 });

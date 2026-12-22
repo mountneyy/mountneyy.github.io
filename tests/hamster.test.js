@@ -416,7 +416,7 @@ test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上�
 
 test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不出', async () => {
   const { draw, drawPool, initHamster, ensure, setFur, MYTH_PITY, RARES } = await import('../src/lib/hamster.js');
-  const { FURS, recolorStripe } = await import('../src/lib/fur.js');
+  const { FURS } = await import('../src/lib/fur.js');
   const s = ensure({ ...initHamster(0), seeds: 10000 });
   const pool = drawPool(s, new Set(Object.keys(RARES)));
   const total = pool.reduce((a, p) => a + p.w, 0);
@@ -432,11 +432,6 @@ test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不
   expect(drawPool(all, new Set()).some((p) => p.tier === 'myth')).toBe(false);
   expect(() => setFur(s, 'caramel')).toThrow();
   expect(setFur(all, null).fur).toBe(null);
-  // 換色：灰色條紋變色，白毛、描邊、粉紅耳朵不動
-  const px = new Uint8ClampedArray([192, 184, 184, 255, 245, 240, 236, 255, 110, 80, 64, 255, 230, 180, 170, 255]);
-  recolorStripe(px, [205, 125, 65]);
-  expect(px[0]).toBeGreaterThan(px[2] + 50);
-  expect([...px.slice(4)]).toEqual([245, 240, 236, 255, 110, 80, 64, 255, 230, 180, 170, 255]);
 });
 
 test('食盆：放多份、餓了自己吃、關著 app 也算、結果跟檢查次數無關', async () => {
@@ -465,4 +460,13 @@ test('食盆：放多份、餓了自己吃、關著 app 也算、結果跟檢查
   // 早就餓著才放：從放進去那刻開始吃，不會倒回去吃
   const late = H.putBowl({ ...s, bowl: [], full: 10, food: { corn: 1 } }, 'corn', t0 + 5 * H.HOUR);
   const r = H.runBowl(late, t0 + 5 * H.HOUR); expect(r.ate).toEqual(['corn']); expect(r.s.fullAt).toBe(t0 + 5 * H.HOUR);
+});
+
+test('毛色：每個毛色、每張倉鼠圖都有檔案', async () => {
+  const { FURS, isHamSprite } = await import('../src/lib/fur.js');
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('../public/hamster/', import.meta.url);
+  const want = readdirSync(dir).filter((f) => f.endsWith('.webp') && isHamSprite(f)).sort();
+  expect(want.length).toBeGreaterThan(300);
+  for (const k of Object.keys(FURS)) expect(readdirSync(new URL(`fur/${k}/`, dir)).sort()).toEqual(want);
 });

@@ -12,7 +12,7 @@ import {
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
   setFur, MYTH_PITY, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
-import { FURS, furPreview, furTick, furUrl, subscribeFur, warmFur } from '../lib/fur.js';
+import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
 const ART = new Set(Object.keys(RARES));
@@ -82,14 +82,14 @@ const messSpot = (s, i, ar) => { // ar：房間寬高比（滿版時隨螢幕）
 // 網址帶這張圖的內容指紋（打包時算），圖沒換就一直用快取
 const HAM_V = typeof __HAM_V__ !== 'undefined' ? __HAM_V__ : {};
 const rawImg = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamster/${n}.webp`);
-// 毛色：倉鼠的圖換成上了色的版本（還沒做好先用原圖，做好畫面自己換）
+// 毛色：倉鼠的圖換成那個毛色的檔案（整組下載好才一次換上）
 let activeFur = null;
 const img = (n) => furUrl(n, rawImg(n), activeFur);
-const imgFur = (n, fur) => furPreview(n, rawImg(n), fur);
+const imgFur = (n, fur) => furFile(n, fur);
 const useFur = (fur) => {
   activeFur = fur ?? null;
   useSyncExternalStore(subscribeFur, furTick, furTick);
-  useEffect(() => { if (fur) warmFur(fur, Object.keys(HAM_V).map((n) => [n, rawImg(n)])); }, [fur]);
+  useEffect(() => { warmFur(fur, Object.keys(HAM_V)); }, [fur]);
 };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -893,7 +893,7 @@ function HamsterRoom({ live = true }) {
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z }} />
         ))}
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
-        {overlay && <img className={`ham-thing${ovAct === 'wheel' ? ' ham-ov-tap' : ''}`} src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }}
+        {overlay && <img className={`ham-thing${ovAct === 'wheel' ? ' ham-ov-tap' : ''}`} src={overlay.src} alt="" decoding="sync" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }}
           onPointerDown={ovAct === 'wheel' ? (e) => { // 跑輪上也能摸、能抓：先從跑輪下來，再照平常的摸摸／拖著走
             if (moving || game || holding) return;
             act('hamster_walk_1', 2500, { onWheel: false, x: wheel.x - 4, y: Math.min(AREA.y1, wheel.y + 4) });
@@ -967,7 +967,7 @@ function HamsterRoom({ live = true }) {
             left: `${h.onWheel ? wheel.x - 1 : h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * ar * 0.2 : h.walk ? gaitAt(h.walk).y : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : h.inBed ? '21%' : '25%',
             zIndex: h.grabbed ? 2600 : h.onWheel ? zOfThing(slotImg('wheel', s.placed.wheel), wheel, ar) + 1 : h.inBed && s.placed.bed ? bedZ + 1 : depth(h.y), transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
           }}>
-          <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" draggable="false"
+          <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" decoding="sync" draggable="false"
             style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '50% 88%' }} />
           {meAct === 'hold' && h.food && h.food !== 'seed' && !h.anim && (() => { // 兩手捧著吃：食物跟著每一格的手
             const [cx, cy, fw] = HOLD_AT[OV_ORDER[meStep] - 1]; const x = (12 + cx * 360) / 3.84; const w = (fw * 360) / 3.84;
@@ -1465,7 +1465,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
           <div className="small muted" style={{ margin: '0 4px 6px' }}>毛色</div>
           <div className="ham-grid three">
             {[null, ...Object.keys(FURS).filter((k) => s.furs?.[k])].map((k) => (
-              <button key={k ?? 'base'} type="button" className={(s.fur ?? null) === k ? 'own' : ''} onClick={() => tryDo((x) => setFur(x, k))}>
+              <button key={k ?? 'base'} type="button" className={(s.fur ?? null) === k ? 'own' : ''} onClick={() => tryDo((x) => setFur(x, k), k && !isReady(k) ? '毛色下載中，好了會自動換上' : undefined)}>
                 <img src={k ? imgFur('a_idle_1', k) : rawImg('a_idle_1')} alt="" /><span>{k ? FURS[k].name : '銀狐（原本）'}</span>
               </button>
             ))}
