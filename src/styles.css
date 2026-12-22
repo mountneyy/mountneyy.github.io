@@ -987,3 +987,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-thing.picked { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #e0a526); }
 .ham-wait { align-items: center; color: #f3e6d6; }
 .ham-wait .ham-back { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px; }
+/* 快照畫面：先看得到房間，同步完才能動 */
+.ham-snap .ham-room, .ham-snap .ham-room * { pointer-events: none; }
+.ham-snap .ham-room .ham-back { pointer-events: auto; }
+.ham-syncing { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); z-index: 9000; padding: 6px 14px; border-radius: 999px; background: rgba(58, 45, 38, .78); color: #f3e6d6; font-size: 13px; pointer-events: none; }

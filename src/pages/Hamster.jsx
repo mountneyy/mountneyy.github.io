@@ -266,8 +266,9 @@ function useHamsterAI(state, mood, onRun, arRef) {
 // 秒開時畫面先用上次存在手機的資料，那份可能是舊的；拿舊的存檔寫回去會把之後買的東西蓋掉，
 // 所以要等這次從伺服器讀到最新的才打開房間
 export default function Hamster() {
-  const { status } = useLedger();
-  if (status.synced) return <HamsterRoom />;
+  const { status, data } = useLedger();
+  // 手機裡有上次的存檔就先把房間畫出來（只能看、不能動），讀到最新的再換成真的
+  if (status.synced || data.settings.hamster) return <HamsterRoom key={status.synced ? 'live' : 'snap'} live={!!status.synced} />;
   return (
     <div className="ham-full ham-wait">
       <button type="button" className="ham-pill ham-back" aria-label="返回" onClick={() => back('more')}><Icon name="back" /></button>
@@ -276,7 +277,7 @@ export default function Hamster() {
   );
 }
 
-function HamsterRoom() {
+function HamsterRoom({ live = true }) {
   const { data, actions, backend } = useLedger();
   const { toast, confirm } = useUI();
   const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
@@ -306,12 +307,14 @@ function HamsterRoom() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []);
   const save = (next) => {
     latest.current = next; setS(next);
+    if (!live) return; // 快照畫面：不存
     clearTimeout(saveT.current);
     saveT.current = setTimeout(() => { saveT.current = null; actions.updateSettings({ hamster: latest.current }).catch((e) => toast(`倉鼠存檔失敗：${e.message}`)); }, 800);
   };
   useEffect(() => () => { if (saveT.current) { clearTimeout(saveT.current); actions.updateSettings({ hamster: latest.current }).catch(() => {}); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!data.settings.hamster?.fav) save(s); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (live && !data.settings.hamster?.fav) save(s); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!live) return undefined;
     const t = setTimeout(() => takeGifts(backend, async (apply) => {
       const [n, got] = apply(latest.current);
       clearTimeout(saveT.current); saveT.current = null;
@@ -777,7 +780,8 @@ function HamsterRoom() {
   };
 
   return (
-    <div className="ham-full">
+    <div className={`ham-full${live ? '' : ' ham-snap'}`}>
+      {!live && <div className="ham-syncing">同步中…</div>}
       <div ref={roomRef} className={`ham-room${moving ? ' moving' : ''}${holding ? ' holding' : ''}${dim ? ' dim' : ''}`} style={{ backgroundImage: `url(${img(bg)})` }}
         onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="ham-top">
