@@ -42,6 +42,9 @@ export function LedgerProvider({ backend, user, children }) {
   // 匯率、股價讀完了沒（讀完之前不要說「缺少匯率」）
   const [sharedReady, setSharedReady] = useState(false);
   const [status, setStatus] = useState({ loading: true, error: null, offline: false });
+  // 這次開 app 有沒有從伺服器讀到最新資料（秒開時畫面先用上次存的快照，那份可能是舊的，不能拿來寫回去）
+  const [synced, setSynced] = useState(false);
+  const syncedRef = useRef(false);
   const tablesRef = useRef(null);
   tablesRef.current = tables;
   const sharedRef = useRef(shared);
@@ -49,6 +52,15 @@ export function LedgerProvider({ backend, user, children }) {
   // 每次寫入都先算出新的資料，同步放進 tablesRef，下一個動作讀到的一定是最新的
   // writes 記錄寫入次數：背景重新載入時如果中途有寫入，就再載一次，避免剛記的帳被舊資料蓋掉
   const writes = useRef(0);
+  // 快照跟著改：不然下次秒開看到的是上次開 app 時的樣子
+  const snapT = useRef(null);
+  const saveSnap = () => {
+    if (backend.kind !== 'supabase' || backend.pending || !syncedRef.current || !tablesRef.current) return;
+    clearTimeout(snapT.current);
+    snapT.current = setTimeout(() => {
+      try { localStorage.setItem(snapKey(user.id), JSON.stringify({ tables: tablesRef.current, shared: sharedRef.current, at: Date.now() })); } catch { /* 太大就不存 */ }
+    }, 1500);
+  };
   const commit = (fn) => { writes.current += 1; const next = fn(tablesRef.current); tablesRef.current = next; setTables(next); };
 
   // ---------- 離線待上傳 ----------
@@ -240,6 +252,7 @@ export function LedgerProvider({ backend, user, children }) {
       t = await bootstrap(t);
       setTables(t);
       tablesRef.current = t;
+      setSynced(true); syncedRef.current = true;
       // 股價、匯率讀不到不影響記帳：顯示提醒，其他照常（固定收支、股票損益照樣同步）
       let sh = { fx_rates: [], stock_prices: [] };
       let warning = null;
@@ -730,6 +743,7 @@ export function LedgerProvider({ backend, user, children }) {
           if (now && settingsPending.current.length) setLocal(withPending(now.settings));
         }
       });
+      run.then(() => saveSnap()).catch(() => {});
       settingsQ.current = run.catch(() => {});
       return run;
     }
@@ -959,7 +973,7 @@ export function LedgerProvider({ backend, user, children }) {
   // 股票頁開著時每分鐘重讀股價（排程盤中每 10 分鐘寫一次）
   const refreshPrices = useCallback(() => (tablesRef.current ? loadShared(tablesRef.current) : Promise.resolve()), [loadShared]);
 
-  const fullStatus = useMemo(() => ({ ...status, queued }), [status, queued]);
+  const fullStatus = useMemo(() => ({ ...status, queued, synced }), [status, queued, synced]);
   const value = useMemo(() => ({ backend, user, status: fullStatus, data: derived, actions, refreshPrices }), [backend, user, fullStatus, derived, actions, refreshPrices]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

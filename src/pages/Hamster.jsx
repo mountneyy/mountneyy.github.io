@@ -4,7 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
   drawPool, TIERS, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
-  autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
+  applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf, HIDE_DAILY,
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
@@ -263,7 +263,20 @@ function useHamsterAI(state, mood, onRun, arRef) {
   return { h, walkTo, act, set, stop: stopWalk };
 }
 
+// 秒開時畫面先用上次存在手機的資料，那份可能是舊的；拿舊的存檔寫回去會把之後買的東西蓋掉，
+// 所以要等這次從伺服器讀到最新的才打開房間
 export default function Hamster() {
+  const { status } = useLedger();
+  if (status.synced) return <HamsterRoom />;
+  return (
+    <div className="ham-full ham-wait">
+      <button type="button" className="ham-pill ham-back" aria-label="返回" onClick={() => back('more')}><Icon name="back" /></button>
+      <p className="center muted">{status.offline ? '沒有網路，倉鼠要連上線才能玩' : status.error ? `讀取失敗：${status.error}` : '倉鼠同步中…'}</p>
+    </div>
+  );
+}
+
+function HamsterRoom() {
   const { data, actions } = useLedger();
   const { toast, confirm } = useUI();
   const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
@@ -1585,7 +1598,8 @@ function Intro({ s, onDone }) {
  * 在倉鼠頁時不做（那頁自己會做，避免兩邊同時寫存檔互相蓋掉）。
  */
 export function HamsterAuto({ route }) {
-  const { data, actions } = useLedger();
+  const { data, actions, status, backend } = useLedger();
+  const synced = !!status.synced;
   const { toast } = useUI();
   const raw = data.settings.hamster;
   const today = dayOf(Date.now());
@@ -1593,7 +1607,7 @@ export function HamsterAuto({ route }) {
   const ref = useRef(null);
   ref.current = { data, days, today };
   useEffect(() => {
-    if (!raw || route === 'hamster') return undefined;
+    if (!raw || !synced || route === 'hamster') return undefined;
     // 等一下再做：剛離開倉鼠頁時，那頁的存檔可能還在路上，用最新的資料算才不會蓋掉
     const t = setTimeout(() => {
       const { data: d, days: ds, today: td } = ref.current;
@@ -1602,7 +1616,26 @@ export function HamsterAuto({ route }) {
       if (r.msg) actions.updateSettings({ hamster: r.s }).then(() => toast(r.msg)).catch(() => {});
     }, 2500);
     return () => clearTimeout(t);
-  }, [!!raw, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!raw, synced, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 補償／禮物：讀到就加進存檔，存好才刪掉（存失敗下次再領）
+  useEffect(() => {
+    if (!raw || !synced || route === 'hamster' || giftChecked || !backend.hamsterGifts) return undefined;
+    giftChecked = true;
+    const t = setTimeout(async () => {
+      try {
+        const rows = await backend.hamsterGifts.list();
+        if (!rows.length) return;
+        const d = ref.current.data;
+        if (!d.settings.hamster) { giftChecked = false; return; }
+        let s = ensure(d.settings.hamster); const got = [];
+        for (const r of rows) { const [n, g] = applyGift(s, r.gift); s = n; got.push(...g); }
+        await actions.updateSettings({ hamster: s });
+        await backend.hamsterGifts.remove(rows.map((r) => r.id));
+        toast(got.length ? `🎁 收到補償：${got.join('、')}` : '🎁 收到補償');
+      } catch { giftChecked = false; }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [!!raw, synced, route]); // eslint-disable-line react-hooks/exhaustive-deps
   // 在首頁閒著的時候先把倉鼠房間要用的圖抓好（存進手機快取），點進去就不用等
   useEffect(() => {
     if (!raw || warmed) return undefined;
@@ -1613,6 +1646,7 @@ export function HamsterAuto({ route }) {
 }
 
 let warmed = false;
+let giftChecked = false;
 async function warmRoom(s) {
   const names = new Set([SCENES[s.scene]?.day ?? SCENES.room.day, 'icon_coin', 'icon_star', 'icon_signin', 'icon_gacha', 'icon_limited', 'icon_trophy', 'icon_album', 'icon_camera', 'floor_blocks', 'icon_feed', 'icon_shop', 'icon_decor', 'icon_tasks', 'arrow_left', 'arrow_right', 'hamster_turn', 'hamster_front']);
   for (const slot of Object.keys(FURNITURE)) if (s.placed[slot]) names.add(slotImg(slot, s.placed[slot]));

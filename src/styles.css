@@ -985,3 +985,5 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-invite.pink .ham-invite-main { border-color: #e8a0b4; background: #fff5f8; }
 .ham-invite.pink .ham-invite-main em { background: #e07a98; }
 .ham-thing.picked { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #e0a526); }
+.ham-wait { align-items: center; color: #f3e6d6; }
+.ham-wait .ham-back { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px; }

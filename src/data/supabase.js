@@ -59,6 +59,11 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     async resetPassword(email) { return unwrap(await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() })); },
     async updatePassword(password) { return unwrap(await sb.auth.updateUser({ password })); },
     async signOut() { await sb.auth.signOut(); },
+    /** 倉鼠補償／禮物（只有道具名稱，由管理者放進去；領完刪掉） */
+    hamsterGifts: {
+      async list() { return unwrap(await sb.from('hamster_gifts').select('id, gift')); },
+      async remove(ids) { unwrap(await sb.from('hamster_gifts').delete().in('id', ids)); },
+    },
     /** 自動備份的狀態（上次快照、上次異地備份的時間），只有時間沒有資料內容 */
     async backupStatus() { return unwrap(await sb.rpc('backup_status')); },
     /** 用備份檔的資料覆蓋自己帳號的全部資料（覆蓋前資料庫會自動再存一份快照） */

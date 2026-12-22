@@ -396,3 +396,16 @@ test('每天記帳送一張抽獎券（自動入帳）', () => {
   expect(r.tickets).toBe(1); expect(r.s.tickets).toBe(1);
   expect(autoCollect(r.s, new Set([today]), [], today, 0).tickets).toBe(0); // 同一天不會再送
 });
+
+test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上去', async () => {
+  const { applyGift, initHamster } = await import('../src/lib/hamster.js');
+  const s = { ...initHamster(0), decos: { rug: { placed: false } }, tickets: 1 };
+  const [n, got] = applyGift(s, { decos: ['rug', 'seesaw', 'sofa', 'nope'], seeds: 100, tickets: 2 });
+  expect(n.decos.rug).toEqual({ placed: false });
+  expect(n.decos.seesaw).toEqual({ placed: true });
+  expect(n.decos.sofa).toEqual({ placed: true });
+  expect(n.decos.nope).toBeUndefined();
+  expect(n.seeds).toBe(160);
+  expect(n.tickets).toBe(3);
+  expect(got).toEqual(['蹺蹺板', '迷你沙發', '瓜子 100', '抽獎券 2']);
+});

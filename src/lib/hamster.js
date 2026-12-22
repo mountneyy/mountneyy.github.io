@@ -302,6 +302,20 @@ export function buyDeco(s, key) {
   return { ...s, seeds: s.seeds - d.price, decos: { ...s.decos, [key]: { placed: true } } };
 }
 
+/** 補償／禮物：裝飾（沒有的才加、直接擺出來）、瓜子、星星、抽獎券。回傳 [新存檔, 收到的名字] */
+export function applyGift(s, g = {}) {
+  let n = { ...s, decos: { ...s.decos } };
+  const got = [];
+  for (const k of g.decos ?? []) {
+    if (!DECOS[k] || n.decos[k]) continue;
+    n.decos[k] = { placed: true }; got.push(DECOS[k].name);
+  }
+  for (const [f, label] of [['seeds', '瓜子'], ['stars', '星星'], ['tickets', '抽獎券']]) {
+    if (g[f] > 0) { n[f] = (n[f] ?? 0) + g[f]; got.push(`${label} ${g[f]}`); }
+  }
+  return [n, got];
+}
+
 /** 布置：家具換成已經有的某一級，或收起來（0） */
 export function place(s, slot, tier) {
   const ok = tier === 'r' ? !!s.rares?.[slot] : THEMES[tier] ? !!s.themed?.[`${slot}_${tier}`] : tier <= (s.owned[slot] ?? 0);
