@@ -92,17 +92,18 @@ export const FESTIVALS = [
 export const FESTIVAL_ITEMS = Object.fromEntries(FESTIVALS.flatMap((f) => Object.entries(f.items)));
 export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.from && today.slice(5) <= f.to) ?? null;
 /** 場景：星星夠了就能切換 */
-// 星星主要靠記帳（每天約 3 顆）：廚房約一週、花園約一個月、櫻花湖畔要記大半年
+// 星星主要靠記帳（每天約 3 顆，連續、累積記帳另外加）：大約每 1–2 週開一個。
+// 以後新增的場景接在後面，每個比上一個多 35–40 顆就好，不要越拉越遠
 export const SCENES = {
   room: { name: '房間', stars: 0, day: 'bg_room_day', night: 'bg_room_night' },
-  kitchen: { name: '廚房', stars: 15, day: 'bg_kitchen' },
-  jam: { name: '草莓果醬舖', stars: 40, day: 'bg_jam' },
-  garden: { name: '花園', stars: 80, day: 'bg_garden_day', night: 'bg_garden_night' },
-  maple: { name: '楓葉林地', stars: 130, day: 'bg_maple' },
-  beach: { name: '海邊', stars: 200, day: 'bg_beach' },
-  observatory: { name: '月光閣樓', stars: 300, day: 'bg_observatory', night: 'bg_observatory' },
-  snow: { name: '雪地', stars: 420, day: 'bg_snow' },
-  sakura: { name: '櫻花湖畔', stars: 600, day: 'bg_sakura' },
+  kitchen: { name: '廚房', stars: 10, day: 'bg_kitchen' },
+  jam: { name: '草莓果醬舖', stars: 25, day: 'bg_jam' },
+  garden: { name: '花園', stars: 45, day: 'bg_garden_day', night: 'bg_garden_night' },
+  maple: { name: '楓葉林地', stars: 70, day: 'bg_maple' },
+  beach: { name: '海邊', stars: 95, day: 'bg_beach' },
+  observatory: { name: '月光閣樓', stars: 125, day: 'bg_observatory', night: 'bg_observatory' },
+  snow: { name: '雪地', stars: 155, day: 'bg_snow' },
+  sakura: { name: '櫻花湖畔', stars: 190, day: 'bg_sakura' },
 };
 export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
 /** 瓜子罐：瓜子越多罐子越滿 */
@@ -317,6 +318,13 @@ export function applyGift(s, g = {}) {
     if (!FURS[k] || n.furs?.[k]) continue;
     n.furs = { ...(n.furs ?? {}), [k]: true }; got.push(`毛色${FURS[k].name}`);
   }
+  // 收回毛色（測試時送的）
+  const back = (Array.isArray(g.takeFurs) ? g.takeFurs : []).filter((k) => n.furs?.[k]);
+  if (back.length) {
+    n.furs = Object.fromEntries(Object.entries(n.furs).filter(([k]) => !back.includes(k)));
+    if (back.includes(n.fur)) n.fur = null;
+    got.push(`收回 ${back.length} 種測試毛色`);
+  }
   for (const [f, label] of [['seeds', '瓜子'], ['stars', '星星'], ['tickets', '抽獎券']]) {
     if (g[f] > 0) { n[f] = (n[f] ?? 0) + g[f]; got.push(`${label} ${g[f]}`); }
   }
@@ -363,6 +371,7 @@ export function ensure(s) {
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
     stash: s.stash ?? [],
+    furPicks: s.furPicks ?? 0,
     bowl: s.bowl ?? [], bowlAt: s.bowlAt ?? null,
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
@@ -462,30 +471,93 @@ export function bump(s0, key, today) {
   return { ...s, log: { ...log, day: today, [key]: (log[key] ?? 0) + 1 }, stats: { ...s.stats, [key]: (s.stats[key] ?? 0) + 1 } };
 }
 
+/** 稀有：slot 有寫的是家具的特別款（布置時可以換上），沒寫的是裝飾 */
+export const RARES = {
+  rare_wheel: { name: '金色跑輪', slot: 'wheel' }, rare_house: { name: '水晶小屋', slot: 'house' }, rare_lamp: { name: '星星燈' },
+  rare_bed: { name: '雲朵床', slot: 'bed' }, rare_tunnel: { name: '彩虹隧道', slot: 'tunnel' },
+};
+const hasRare = (s, k) => (RARES[k].slot ? !!s.rares?.[RARES[k].slot] : !!s.decos[k]);
+
 // ---------- 成就 ----------
-export const BADGES = [
-  { id: 'feed1', title: '第一次餵食', test: (s) => s.stats.feeds >= 1, reward: { stars: 2 } },
-  { id: 'feed50', title: '餵食 50 次', test: (s) => s.stats.feeds >= 50, reward: { seeds: 100 } },
-  { id: 'dex6', title: '吃過 6 種食物', test: (s) => Object.keys(s.ate ?? {}).length >= 6, reward: { seeds: 60 } },
-  { id: 'dex12', title: '吃過 12 種食物', test: (s) => Object.keys(s.ate ?? {}).length >= 12, reward: { seeds: 150, tickets: 1 } },
-  { id: 'dexAll', title: '每種食物都吃過', test: (s) => Object.keys(FOODS).every((k) => s.ate?.[k]), reward: { stars: 5 } },
-  { id: 'pet100', title: '摸摸 100 次', test: (s) => s.stats.pets >= 100, reward: { seeds: 100 } },
-  { id: 'sign7', title: '簽到 7 天', test: (s) => s.signin.total >= 7, reward: { seeds: 50 } },
-  { id: 'sign30', title: '簽到 30 天', test: (s) => s.signin.total >= 30, reward: { seeds: 200, tickets: 1 } },
-  { id: 'all1', title: '每種家具都有', test: (s) => Object.keys(FURNITURE).every((k) => (s.owned[k] ?? 0) >= 1), reward: { seeds: 80 } },
-  { id: 'top', title: '第一個最高級家具', test: (s) => Object.keys(FURNITURE).some((k) => (s.owned[k] ?? 0) >= 3), reward: { stars: 5 } },
-  { id: 'allTop', title: '全部家具升到最高級', test: (s) => Object.keys(FURNITURE).every((k) => (s.owned[k] ?? 0) >= 3), reward: { tickets: 3 } },
-  { id: 'draw10', title: '抽獎 10 次', test: (s) => s.stats.draws >= 10, reward: { tickets: 1 } },
-  { id: 'rare1', title: '抽到稀有', test: (s) => Object.keys(s.decos).some((k) => k.startsWith('rare_')) || Object.values(s.rares ?? {}).some(Boolean), reward: { stars: 5 } },
-  { id: 'days100', title: '記帳 100 天', test: (s, days) => days.size >= 100, reward: { tickets: 2 } },
-  ...[[10, { seeds: 50 }], [50, { seeds: 150, tickets: 1 }], [100, { seeds: 300, tickets: 2 }], [500, { tickets: 5 }]].map(([km, reward]) => ({ id: `km${km}`, title: `跑輪累積 ${km} 公里`, test: (s) => (s.run?.km ?? 0) >= km, reward })),
+// 每條成就分好幾階：val 是現在的數字，goals 是 [目標, 獎勵, id]。id 存在存檔裡（s.badges），不要改、不要重複
+const S = (seeds, tickets, stars) => ({ ...(seeds ? { seeds } : {}), ...(tickets ? { tickets } : {}), ...(stars ? { stars } : {}) });
+const count = (o) => Object.values(o ?? {}).filter(Boolean).length;
+const decoCount = (s) => Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).length;
+const rareCount = (s) => Object.keys(RARES).filter((k) => hasRare(s, k)).length;
+const maxed = (s) => Object.keys(FURNITURE).filter((k) => (s.owned[k] ?? 0) >= 3).length;
+/** 最長連續記帳天數 */
+export function longestStreak(days) {
+  let best = 0;
+  for (const d of days) { if (days.has(prevDay(d))) continue; let n = 0; let x = d; while (days.has(x)) { n += 1; x = addDays(x, 1); } best = Math.max(best, n); }
+  return best;
+}
+export const BADGE_GROUPS = { record: '記帳', care: '照顧', food: '美食', collect: '收藏', play: '遊玩', bond: '陪伴' };
+export const BADGE_SERIES = [
+  { key: 'days', group: 'record', name: '記帳達人', icon: 'icon_tasks', unit: '天', text: '累積記帳', val: (s, days) => days.size,
+    goals: [[7, S(50), 'days7'], [30, S(100, 1), 'days30'], [100, S(0, 2), 'days100'], [200, S(300, 3), 'days200'], [365, S(500, 5, 10), 'days365']] },
+  { key: 'streak', group: 'record', name: '不中斷', icon: 'icon_signin', unit: '天', text: '最長連續記帳', val: (s, days) => longestStreak(days),
+    goals: [[7, S(50), 'st7'], [30, S(150, 2), 'st30'], [60, S(200, 3, 5), 'st60'], [100, S(300, 5, 10), 'st100']] },
+  { key: 'sign', group: 'record', name: '每天報到', icon: 'stamp_paw', unit: '天', text: '簽到', val: (s) => s.signin.total,
+    goals: [[7, S(50), 'sign7'], [30, S(200, 1), 'sign30'], [100, S(300, 3), 'sign100']] },
+  { key: 'feed', group: 'care', name: '好好吃飯', icon: 'icon_feed', unit: '次', text: '餵食', val: (s) => s.stats.feeds,
+    goals: [[1, S(0, 0, 2), 'feed1'], [50, S(100), 'feed50'], [200, S(150, 1), 'feed200'], [1000, S(300, 3), 'feed1000']] },
+  { key: 'pet', group: 'care', name: '摸不停', icon: 'hamster_t_idle', unit: '次', text: '摸摸', val: (s) => s.stats.pets,
+    goals: [[10, S(20), 'pet10'], [100, S(100), 'pet100'], [500, S(150, 1), 'pet500'], [2000, S(300, 3), 'pet2000']] },
+  { key: 'clean', group: 'care', name: '愛乾淨', icon: 'floor_sandbath', unit: '次', text: '清理', val: (s) => s.stats.cleans ?? 0,
+    goals: [[10, S(40), 'clean10'], [100, S(120, 1), 'clean100'], [500, S(250, 2), 'clean500']] },
+  { key: 'dex', group: 'food', name: '美食家', icon: 'food_strawberry', unit: '種', text: '吃過的食物', val: (s) => count(s.ate),
+    goals: [[6, S(60), 'dex6'], [12, S(150, 1), 'dex12'], [Object.keys(FOODS).length, S(0, 0, 5), 'dexAll']] },
+  { key: 'fav', group: 'food', name: '最懂牠', icon: 'food_seed', unit: '', text: '找出最愛的食物', val: (s) => (s.favKnown ? 1 : 0), goals: [[1, S(50), 'fav1']] },
+  { key: 'kinds', group: 'collect', name: '住得舒服', icon: 'house_1', unit: '種', text: '擁有的家具種類', val: (s) => Object.keys(FURNITURE).filter((k) => (s.owned[k] ?? 0) >= 1).length,
+    goals: [[Object.keys(FURNITURE).length, S(80), 'all1']] },
+  { key: 'max', group: 'collect', name: '豪華裝潢', icon: 'house_3', unit: '件', text: '最高級家具', val: maxed,
+    goals: [[1, S(0, 0, 5), 'top'], [3, S(150, 1), 'top3'], [Object.keys(FURNITURE).length, S(0, 3), 'allTop']] },
+  { key: 'deco', group: 'collect', name: '佈置高手', icon: 'deco_plant', unit: '件', text: '裝飾', val: decoCount,
+    goals: [[3, S(50), 'deco3'], [8, S(120, 1), 'deco8'], [Object.keys(DECOS).filter((k) => !DECOS[k].basic).length, S(200, 2, 5), 'decoAll']] },
+  { key: 'themed', group: 'collect', name: '主題收藏家', icon: 'house_berry', unit: '件', text: '主題家具', val: (s) => count(s.themed),
+    goals: [[1, S(50), 'th1'], [8, S(150, 2), 'th8'], [Object.keys(THEMES).length * Object.keys(THEME_PRICE).length, S(500, 5, 10), 'thAll']] },
+  { key: 'rare', group: 'collect', name: '傳說獵人', icon: 'rare_wheel', unit: '件', text: '傳說家具', val: rareCount,
+    goals: [[1, S(0, 0, 5), 'rare1'], [3, S(150, 2), 'rare3'], [Object.keys(RARES).length, S(300, 5, 10), 'rareAll']] },
+  { key: 'fur', group: 'collect', name: '百變倉鼠', icon: 'icon_star', unit: '種', text: '神話毛色', val: (s) => count(s.furs),
+    goals: [[1, S(100, 2), 'fur1'], [3, S(200, 3), 'fur3'], [Object.keys(FURS).length, S(500, 5, 20), 'furAll']] },
+  { key: 'fest', group: 'collect', name: '節日限定', icon: 'gift_closed', unit: '件', text: '節日裝飾', val: (s) => Object.keys(FESTIVAL_ITEMS).filter((k) => s.decos[k]).length,
+    goals: [[1, S(40), 'fest1'], [4, S(120, 1), 'fest4'], [8, S(250, 3), 'fest8']] },
+  { key: 'scene', group: 'collect', name: '到處走走', icon: 'icon_camera', unit: '個', text: '解鎖的場景', val: (s) => Object.values(SCENES).filter((v) => s.stars >= v.stars).length,
+    goals: [[3, S(60), 'sc3'], [6, S(150, 1), 'sc6'], [9, S(250, 3), 'sc9']] },
+  { key: 'draw', group: 'play', name: '手氣', icon: 'gacha_machine', unit: '次', text: '抽獎', val: (s) => s.stats.draws,
+    goals: [[10, S(0, 1), 'draw10'], [50, S(0, 2), 'draw50'], [150, S(0, 3), 'draw150'], [400, S(0, 6), 'draw400']] },
+  { key: 'game', group: 'play', name: '玩伴', icon: 'floor_blocks', unit: '次', text: '小遊戲', val: (s) => s.stats.games ?? 0,
+    goals: [[10, S(40), 'game10'], [50, S(120, 1), 'game50'], [200, S(250, 2), 'game200']] },
+  { key: 'hide', group: 'play', name: '找到你了', icon: 'tunnel_1', unit: '次', text: '躲貓貓找到', val: (s) => s.stats.hides ?? 0,
+    goals: [[5, S(30), 'hide5'], [30, S(100, 1), 'hide30'], [100, S(200, 2), 'hide100']] },
+  { key: 'km', group: 'play', name: '跑步健將', icon: 'wheel_1', unit: '公里', text: '跑輪累積', val: (s) => Math.floor((s.run?.km ?? 0) * 10) / 10,
+    goals: [[10, S(50), 'km10'], [50, S(150, 1), 'km50'], [100, S(300, 2), 'km100'], [500, S(0, 5), 'km500']] },
+  { key: 'together', group: 'bond', name: '一起的日子', icon: 'hamster_front', unit: '天', text: '在一起', val: (s) => daysTogether(s, dayOf(Date.now())),
+    goals: [[7, S(50), 'bond7'], [30, S(150, 1), 'bond30'], [100, S(300, 3, 5), 'bond100'], [365, S(600, 6, 15), 'bond365']] },
 ];
+export const BADGES = BADGE_SERIES.flatMap((b) => b.goals.map(([goal, reward, id], i) => ({ id, series: b.key, level: i + 1, goal, reward, title: b.goals.length > 1 ? `${b.name} ${['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][i]}` : b.name, test: (s, days) => b.val(s, days) >= goal })));
 export const badgeList = (s0, days) => { const s = ensure(s0); return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: s.badges.includes(b.id) })); };
+/** 給畫面用：每條成就現在到哪一階、進度多少（now＝正在進行或等著領的那一階，全部領完是最後一階） */
+export function badgeSeries(s0, days) {
+  const s = ensure(s0); const list = badgeList(s, days);
+  return BADGE_SERIES.map((b) => {
+    const steps = list.filter((x) => x.series === b.key);
+    const cur = steps.find((x) => !x.claimed) ?? steps[steps.length - 1];
+    return { ...b, steps, cur, value: b.val(s, days), finished: steps.every((x) => x.claimed), ready: steps.filter((x) => x.done && !x.claimed).length };
+  });
+}
 export function claimBadge(s0, id, days) {
   const s = ensure(s0);
   const b = BADGES.find((x) => x.id === id);
   if (!b || !b.test(s, days) || s.badges.includes(id)) throw new Error('還不能領');
   return { ...s, seeds: s.seeds + (b.reward.seeds ?? 0), stars: s.stars + (b.reward.stars ?? 0), tickets: s.tickets + (b.reward.tickets ?? 0), badges: [...s.badges, id] };
+}
+/** 一次領完所有達成的。回傳 { s, n, reward: { seeds, stars, tickets } } */
+export function claimAllBadges(s0, days) {
+  let s = ensure(s0); const a = s; let n = 0;
+  for (let ids = badgeList(s, days).filter((b) => b.done && !b.claimed); ids.length; ids = badgeList(s, days).filter((b) => b.done && !b.claimed)) for (const b of ids) { s = claimBadge(s, b.id, days); n += 1; } // 領到星星可能又達成場景成就，再看一輪
+  if (!n) throw new Error('現在沒有可以領的');
+  return { s, n, reward: { seeds: s.seeds - a.seeds, stars: s.stars - a.stars, tickets: s.tickets - a.tickets } };
 }
 
 // ---------- 抽獎：50 瓜子或 1 張券抽一次；30 抽內沒出稀有，第 30 抽必出 ----------
@@ -503,31 +575,34 @@ export const TIERS = {
   common: { name: '普通', color: '#9a8f86' },
 };
 /** 獎池。art：圖到了才放進池子（沒有圖的稀有款先不出） */
-/** 稀有：slot 有寫的是家具的特別款（布置時可以換上），沒寫的是裝飾 */
-export const RARES = {
-  rare_wheel: { name: '金色跑輪', slot: 'wheel' }, rare_house: { name: '水晶小屋', slot: 'house' }, rare_lamp: { name: '星星燈' },
-  rare_bed: { name: '雲朵床', slot: 'bed' }, rare_tunnel: { name: '彩虹隧道', slot: 'tunnel' },
-};
-const hasRare = (s, k) => (RARES[k].slot ? !!s.rares?.[RARES[k].slot] : !!s.decos[k]);
+/** 還沒有的毛色 */
+export const furLeft = (s) => Object.keys(FURS).filter((k) => !s.furs?.[k]);
+/** 用掉一次自選：拿到那個毛色並直接換上 */
+export function chooseFur(s0, key) {
+  const s = ensure(s0);
+  if (s.furPicks < 1) throw new Error('沒有自選次數');
+  if (!FURS[key] || s.furs?.[key]) throw new Error('這個毛色已經有了');
+  return { ...s, furPicks: s.furPicks - 1, furs: { ...(s.furs ?? {}), [key]: true }, fur: key };
+}
 export function drawPool(s0, availableArt) {
   const s = ensure(s0);
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
   const themed = Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => [p, th])).filter(([p, th]) => !s.themed?.[`${p}_${th}`]);
   const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
-  const furs = Object.keys(FURS).filter((k) => !s.furs?.[k]);
+  const furs = furLeft(s).length > s.furPicks ? 1 : 0; // 神話：抽到可以自己選一種毛色；剩下的都選得完就不再出
   // 期望值：收藏品照商店價算、稀有算 300，一抽約回本 45／50 瓜子（九成）；商店買不到的稀有只有這裡有
   // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾）＞史詩（主題家具）＞傳說（稀有款）
   // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
-    { w: 28 - (furs.length ? MYTH_RATE : 0), tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
+    { w: 28 - (furs ? MYTH_RATE : 0), tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
     ...foods.map((k) => ({ w: 48 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
     { w: 6, tier: 'good', kind: 'seeds', n: 60, label: '瓜子 ×60' },
     ...((s.signin?.cards ?? 0) < 3 ? [{ w: 4, tier: 'good', kind: 'card', n: 1, label: '補簽卡' }] : []),
     ...decos.map((k) => ({ w: 8 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
     ...themed.map(([p, th]) => ({ w: 4 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ...rares.map((k) => ({ w: 2 / rares.length, tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
-    ...furs.map((k) => ({ w: MYTH_RATE / furs.length, tier: 'myth', kind: 'fur', key: k, label: `毛色：${FURS[k].name}` })),
+    ...(furs ? [{ w: MYTH_RATE, tier: 'myth', kind: 'fur', label: '毛色自選' }] : []),
   ];
   return pool;
 }
@@ -562,7 +637,7 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
   if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: true };
   if (pick.kind === 'themed') Object.assign(n, putThemed({ ...n, themed: { ...(s.themed ?? {}), [pick.key]: true } }, pick.piece, pick.theme)); // 抽到直接擺上（夜燈以前只收進來，房間裡、布置裡都找不到）
-  if (pick.kind === 'fur') { n.furs = { ...(s.furs ?? {}), [pick.key]: true }; n.fur = pick.key; } // 抽到直接換上
+  if (pick.kind === 'fur') n.furPicks = s.furPicks + 1; // 選哪一種由玩家決定（chooseFur），沒選就先存著
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };

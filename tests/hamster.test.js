@@ -263,7 +263,7 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(s.decos.xmas_tree.placed).toBe(true);
   expect(() => buyFestival(s, 'xmas_tree', '2026-12-24')).toThrow('已經');
   expect(() => setScene(s, 'snow')).toThrow('星');
-  expect(setScene({ ...s, stars: 420 }, 'snow').scene).toBe('snow');
+  expect(setScene({ ...s, stars: 155 }, 'snow').scene).toBe('snow');
   const art = new Set(['rare_wheel']);
   const r = draw({ ...s, stats: { ...s.stats, sinceRare: PITY - 1 } }, { availableArt: art, rnd: 0 });
   expect(r.prize.key).toBe('rare_wheel');
@@ -415,7 +415,7 @@ test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上�
 });
 
 test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不出', async () => {
-  const { draw, drawPool, initHamster, ensure, setFur, MYTH_PITY, RARES } = await import('../src/lib/hamster.js');
+  const { draw, drawPool, initHamster, ensure, setFur, chooseFur, MYTH_PITY, RARES } = await import('../src/lib/hamster.js');
   const { FURS } = await import('../src/lib/fur.js');
   const s = ensure({ ...initHamster(0), seeds: 10000 });
   const pool = drawPool(s, new Set(Object.keys(RARES)));
@@ -426,7 +426,12 @@ test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不
   const near = { ...s, stats: { ...s.stats, sinceMyth: MYTH_PITY - 1 } };
   const r = draw(near, { rnd: 0.5 });
   expect(r.prize.kind).toBe('fur');
-  expect(r.s.fur).toBe(r.prize.key);
+  expect(r.s.furPicks).toBe(1); expect(r.s.furs?.peach).toBeUndefined();
+  const c = chooseFur(r.s, 'peach'); // 自己選
+  expect(c.fur).toBe('peach'); expect(c.furs).toEqual({ peach: true }); expect(c.furPicks).toBe(0);
+  expect(() => chooseFur(c, 'matcha')).toThrow(); expect(() => chooseFur({ ...c, furPicks: 1 }, 'peach')).toThrow('已經有');
+  // 剩一種又還有一次沒選：不再出
+  expect(drawPool({ ...s, furPicks: 1, furs: Object.fromEntries(Object.keys(FURS).slice(1).map((k) => [k, true])) }, new Set()).some((p) => p.tier === 'myth')).toBe(false);
   expect(r.s.stats.sinceMyth).toBe(0);
   const all = { ...s, furs: Object.fromEntries(Object.keys(FURS).map((k) => [k, true])) };
   expect(drawPool(all, new Set()).some((p) => p.tier === 'myth')).toBe(false);
@@ -469,4 +474,19 @@ test('毛色：每個毛色、每張倉鼠圖都有檔案', async () => {
   const want = readdirSync(dir).filter((f) => f.endsWith('.webp') && isHamSprite(f)).sort();
   expect(want.length).toBeGreaterThan(300);
   for (const k of Object.keys(FURS)) expect(readdirSync(new URL(`fur/${k}/`, dir)).sort()).toEqual(want);
+});
+
+test('成就：id 不重複、舊的還在、進度、一次領完、收回測試毛色', async () => {
+  const H = await import('../src/lib/hamster.js');
+  const ids = H.BADGES.map((b) => b.id); expect(new Set(ids).size).toBe(ids.length);
+  for (const k of ['feed1', 'feed50', 'dex6', 'dex12', 'dexAll', 'pet100', 'sign7', 'sign30', 'all1', 'top', 'allTop', 'draw10', 'rare1', 'days100', 'km10', 'km50', 'km100', 'km500']) expect(ids).toContain(k);
+  for (const b of H.BADGE_SERIES) { const g = b.goals.map((x) => x[0]); expect([...g].sort((a, c) => a - c)).toEqual(g); expect(new Set(g).size).toBe(g.length); }
+  expect(H.longestStreak(new Set(['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-06', '2026-12-07']))).toBe(3);
+  let s = H.ensure({ ...H.initHamster(), stats: { feeds: 60, pets: 5, draws: 0, sinceRare: 0 }, badges: ['feed1'] });
+  const f = H.badgeSeries(s, new Set()).find((b) => b.key === 'feed');
+  expect(f.cur.id).toBe('feed50'); expect(f.ready).toBe(1); expect(f.value).toBe(60);
+  const r = H.claimAllBadges(s, new Set()); expect(r.n).toBe(1); expect(r.reward.seeds).toBe(100);
+  expect(() => H.claimAllBadges(r.s, new Set())).toThrow();
+  const [g, got] = H.applyGift({ ...s, furs: { peach: true, matcha: true }, fur: 'peach' }, { takeFurs: ['peach', 'caramel'] });
+  expect(g.furs).toEqual({ matcha: true }); expect(g.fur).toBe(null); expect(got).toEqual(['收回 1 種測試毛色']);
 });

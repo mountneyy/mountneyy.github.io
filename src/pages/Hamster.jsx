@@ -3,14 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
-  drawPool, TIERS, BADGES, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, TIERS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyDeco, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
   THEMES, THEME_PRICE, themedName, isThemeLamp, buyThemed, placeTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
-  setFur, MYTH_PITY, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
+  setFur, MYTH_PITY, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -372,6 +372,15 @@ function HamsterRoom({ live = true }) {
   }, [days, data.transactions.length, data.pending.length, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const extras = extraTasks(s, txnsToday, today, data.pending.length);
   const badges = badgeList(s, days);
+  // 剛達成的成就跳一下提醒（進來時就已經達成的不跳，看成就上的紅點）
+  const doneIds = badges.filter((b) => b.done).map((b) => b.id).join();
+  const seenDone = useRef(null);
+  useEffect(() => {
+    const ids = new Set(doneIds.split(','));
+    const fresh = seenDone.current ? badges.filter((b) => b.done && !b.claimed && !seenDone.current.has(b.id)) : [];
+    seenDone.current = ids;
+    if (fresh.length) setTimeout(() => toast(`🏆 達成成就：${fresh.map((b) => b.title).join('、')}`), 1200);
+  }, [doneIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const sign = signinState(s, today);
   const dots = {
     games: farmState(s, now).ready, // 只有種的瓜子可以收成才亮；遊戲本身隨時能玩，不提醒
@@ -1064,7 +1073,7 @@ function HamsterRoom({ live = true }) {
         </Sheet>
       )}
       {sheet === 'signin' && <SignInSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
-      {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} onClose={() => setSheet(null)} />}
+      {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
@@ -1083,6 +1092,8 @@ function HamsterRoom({ live = true }) {
       )}
       {sheet === 'scene' && (
         <Sheet title="場景" onClose={() => setSheet(null)}>
+          {(() => { const nx = Object.values(SCENES).filter((v) => v.stars > s.stars).sort((a, b) => a.stars - b.stars)[0]; const from = Math.max(...Object.values(SCENES).filter((v) => v.stars <= s.stars).map((v) => v.stars));
+            return nx ? <><div className="ham-bowl-head"><b>下一個：{nx.name}</b><span>還差 ⭐ {nx.stars - s.stars}</span></div><div className="ham-meter-line"><i style={{ width: `${((s.stars - from) / (nx.stars - from)) * 100}%` }} /></div></> : null; })()}
           <div className="ham-grid three">
             {Object.entries(SCENES).map(([k, v]) => {
               const locked = s.stars < v.stars;
@@ -1113,26 +1124,73 @@ function HamsterRoom({ live = true }) {
         </Sheet>
       )}
       {sheet === 'badges' && (
-        <Sheet title="成就" onClose={() => setSheet(null)}>
-          <div className="small muted" style={{ margin: '0 4px 6px' }}>吃過的食物 {Object.keys(s.ate ?? {}).length}／{Object.keys(FOODS).length}</div>
-          <div className="ham-dex">
-            {Object.keys(FOODS).map((k) => <img key={k} src={img(`food_${k}`)} alt={FOODS[k].name} title={FOODS[k].name} className={s.ate?.[k] ? '' : 'no'} />)}
-          </div>
-          <div className="list">
-            {badges.map((b) => (
-              <div key={b.id} className="item">
-                <img src={img(b.claimed ? 'icon_trophy' : 'badge_frame')} alt="" style={{ width: 40, height: 40, opacity: b.claimed ? 1 : 0.35, marginRight: 10 }} />
-                <div className="main"><div className="title">{b.title}</div><div className="sub">{rewardText(b.reward)}</div></div>
-                <button className="btn small primary" disabled={!b.done || b.claimed} onClick={() => tryDo((x) => claimBadge(x, b.id, days), '拿到成就')}>
-                  {b.claimed ? '已領' : b.done ? '領取' : '未達成'}
-                </button>
-              </div>
-            ))}
-          </div>
-          <p className="small muted center" style={{ margin: '8px 0 0' }}>{badges.filter((b) => b.claimed).length} / {BADGES.length}</p>
-        </Sheet>
+        <BadgeSheet s={s} days={days} tryDo={tryDo} save={save} latest={latest} onClose={() => setSheet(null)} />
       )}
       {sheet === 'name' && <NameSheet s={s} onSave={(name) => { save({ ...latest.current, name }); setSheet(null); }} onClose={() => setSheet(null)} />}
+    </div>
+  );
+}
+
+function BadgeSheet({ s, days, tryDo, save, latest, onClose }) {
+  const { toast } = useUI();
+  const list = badgeSeries(s, days);
+  const got = list.reduce((a, b) => a + b.steps.filter((x) => x.claimed).length, 0);
+  const all = list.reduce((a, b) => a + b.steps.length, 0);
+  const ready = list.reduce((a, b) => a + b.ready, 0);
+  const claimAll = () => { try { const r = claimAllBadges(latest.current, days); save(r.s); toast(`領了 ${r.n} 個成就：${rewardText(r.reward)}`); } catch (e) { toast(e.message); } };
+  const num = (n) => (Number.isInteger(n) ? n : n.toFixed(1));
+  return (
+    <Sheet title="成就" onClose={onClose}>
+      <div className="ham-ach-top">
+        <img src={img('icon_trophy')} alt="" />
+        <div><b>{got}<small>／{all}</small></b><div className="ham-meter-line"><i style={{ width: `${(got / all) * 100}%` }} /></div></div>
+        <button type="button" className="btn primary" disabled={!ready} onClick={claimAll}>{ready ? `全部領取（${ready}）` : '全部領取'}</button>
+      </div>
+      {Object.entries(BADGE_GROUPS).map(([g, name]) => {
+        const rows = list.filter((b) => b.group === g).sort((a, b) => (b.ready > 0) - (a.ready > 0) || a.finished - b.finished);
+        return (
+          <section key={g} className="ham-ach-group">
+            <h3>{name}<span>{rows.reduce((a, b) => a + b.steps.filter((x) => x.claimed).length, 0)}／{rows.reduce((a, b) => a + b.steps.length, 0)}</span></h3>
+            {g === 'food' && (
+              <div className="ham-dex">
+                {Object.keys(FOODS).map((k) => <img key={k} src={img(`food_${k}`)} alt={FOODS[k].name} title={FOODS[k].name} className={s.ate?.[k] ? '' : 'no'} />)}
+              </div>
+            )}
+            {rows.map((b) => (
+              <div key={b.key} className={`ham-ach${b.finished ? ' fin' : ''}${b.ready ? ' ready' : ''}`}>
+                <div className="pic"><img src={b.key === 'fur' ? imgFur('a_idle_1', 'peach') : img(b.icon)} alt="" /></div>
+                <div className="mid">
+                  <div className="nm"><b>{b.name}</b><span className="dots">{b.steps.map((x) => <i key={x.id} className={x.claimed ? 'on' : x.done ? 'half' : ''} />)}</span></div>
+                  <div className="tx">{b.text}　{num(b.value)}{b.finished ? '' : `／${b.cur.goal}`} {b.unit}</div>
+                  <div className="ham-meter-line"><i style={{ width: `${b.finished ? 100 : Math.min(100, (b.value / b.cur.goal) * 100)}%` }} /></div>
+                </div>
+                {b.finished ? <span className="ok">完成</span> : b.cur.done
+                  ? <button type="button" className="btn small primary" onClick={() => tryDo((x) => claimBadge(x, b.cur.id, days), `${b.cur.title}：${rewardText(b.cur.reward)}`)}>領取</button>
+                  : <span className="rw">{rewardText(b.cur.reward).split('、').map((x) => <em key={x}>{x}</em>)}</span>}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </Sheet>
+  );
+}
+
+/** 神話：自己選一種毛色。先點來看，按確定才算數 */
+function FurPicker({ s, tryDo }) {
+  const left = furLeft(s);
+  const [k0, setK] = useState(null);
+  const k = left.includes(k0) ? k0 : left[0];
+  if (!k) return null;
+  return (
+    <div className="ham-furpick" style={{ '--tier': TIERS.myth.color }}>
+      <span className="ham-tier-tag">神話</span>
+      <b>選一種毛色{s.furPicks > 1 ? `（可以選 ${s.furPicks} 次）` : ''}</b>
+      <img className="big" src={imgFur('a_idle_1', k)} alt={FURS[k].name} />
+      <div className="row">
+        {left.map((x) => <button key={x} type="button" className={x === k ? 'on' : ''} onClick={() => setK(x)}><img src={imgFur('a_idle_1', x)} alt="" /><span>{FURS[x].name}</span></button>)}
+      </div>
+      <button type="button" className="btn primary block" onClick={() => tryDo((x) => chooseFur(x, k), `選了${FURS[k].name}，下載好會自動換上`)}>就選{FURS[k].name}</button>
     </div>
   );
 }
@@ -1179,7 +1237,7 @@ function SignInSheet({ s, today, tryDo, onClose }) {
   );
 }
 
-function GachaSheet({ s, save, latest, onClose }) {
+function GachaSheet({ s, save, latest, tryDo, onClose }) {
   const { toast } = useUI();
   const [prize, setPrize] = useState(null);
   const [spin, setSpin] = useState(false);
@@ -1187,7 +1245,7 @@ function GachaSheet({ s, save, latest, onClose }) {
   const go1 = (useTicket) => {
     try {
       const r = draw(latest.current, { useTicket, availableArt: ART });
-      setCapColor(r.prize.tier === 'legend' ? 'gold' : r.prize.tier === 'epic' || r.prize.tier === 'rare' ? 'blue' : 'red');
+      setCapColor(r.prize.tier === 'legend' || r.prize.tier === 'myth' ? 'gold' : r.prize.tier === 'epic' || r.prize.tier === 'rare' ? 'blue' : 'red');
       setSpin(true); setPrize(null);
       setTimeout(() => { save(r.s); setPrize(r.prize); setSpin(false); }, 900);
     } catch (e) { toast(e.message); }
@@ -1196,7 +1254,7 @@ function GachaSheet({ s, save, latest, onClose }) {
   return (
     <Sheet title="抽獎" onClose={onClose}>
       <div className={`ham-gacha${spin ? ' spin' : ''}`}>
-        {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : prize ? (
+        {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : s.furPicks > 0 && (!prize || prize.kind === 'fur') ? <FurPicker s={s} tryDo={tryDo} /> : prize && prize.kind !== 'fur' ? (
           <div className={`ham-prize tier-${prize.tier}`} style={{ '--tier': TIERS[prize.tier]?.color }}>
             <span className="ham-tier-tag">{TIERS[prize.tier]?.name}</span>
             <img className="ham-cap-open" src={img('capsule_open')} alt="" />
@@ -1205,11 +1263,9 @@ function GachaSheet({ s, save, latest, onClose }) {
             {(prize.kind === 'deco' || prize.kind === 'rare') && <img src={img(RARES[prize.key]?.slot || RARES[prize.key] ? prize.key : decoImg(prize.key))} alt="" />}
             {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
             {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
-            {prize.kind === 'fur' && <img src={imgFur('a_idle_1', prize.key)} alt="" />}
             <b>{prize.label}</b>
             {(prize.kind === 'deco' || prize.kind === 'rare') && <span className="small muted">已經擺進房間，可以在布置調整</span>}
             {prize.kind === 'themed' && <span className="small muted">收進來了，到布置換上</span>}
-            {prize.kind === 'fur' && <span className="small muted">已經換上，可以在布置換回原本的</span>}
           </div>
         ) : <img className="ham-machine" src={img('gacha_machine')} alt="" />}
       </div>
@@ -1217,7 +1273,7 @@ function GachaSheet({ s, save, latest, onClose }) {
         <button className="btn primary" disabled={spin || s.seeds < DRAW_COST} onClick={() => go1(false)}>瓜子 {DRAW_COST} 抽一次</button>
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}>用券抽（{s.tickets} 張）</button>
       </div>
-      {Object.keys(FURS).some((k) => !s.furs?.[k]) && <div className="ham-pity myth"><span>神話保底</span><i><b style={{ width: `${((s.stats.sinceMyth ?? 0) / MYTH_PITY) * 100}%` }} /></i><span>{s.stats.sinceMyth ?? 0}/{MYTH_PITY}</span></div>}
+      {furLeft(s).length > s.furPicks && <div className="ham-pity myth"><span>神話保底</span><i><b style={{ width: `${((s.stats.sinceMyth ?? 0) / MYTH_PITY) * 100}%` }} /></i><span>{s.stats.sinceMyth ?? 0}/{MYTH_PITY}</span></div>}
       <div className="ham-pity"><span>傳說保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
       {(() => {
         const pool = drawPool(s, ART);
@@ -1225,7 +1281,7 @@ function GachaSheet({ s, save, latest, onClose }) {
         const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
         // 收藏品（稀有、史詩、傳說）：已經有的也列出來打勾，看得到收集進度；沒有的才在獎池裡
         const owned = {
-          myth: Object.keys(FURS).filter((k) => s.furs?.[k]).map((k) => ({ key: k, fur: k, src: 'a_idle_1', label: `毛色：${FURS[k].name}` })),
+          myth: Object.keys(FURS).filter((k) => s.furs?.[k]).map((k) => ({ key: k, fur: k, src: 'a_idle_1', label: FURS[k].name })),
           legend: Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name })),
           epic: Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((pc) => `${pc}_${th}`)).filter((k) => s.themed?.[k]).map((k) => { const [pc, th] = k.split('_'); return { key: k, src: k, label: themedName(pc, th) }; }),
           rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })),
@@ -1234,13 +1290,13 @@ function GachaSheet({ s, save, latest, onClose }) {
           const items = pool.filter((p) => p.tier === tier);
           const pct = (items.reduce((a, p) => a + p.w, 0) / total) * 100;
           // 食物合成一格（16 種共用機率）
-          const shown = items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
+          const shown = tier === 'myth' ? furLeft(s).map((k) => ({ kind: 'fur', key: k, label: FURS[k].name })) : items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
           const got = owned[tier] ?? [];
           if (!shown.length && !got.length) return null;
           const all = got.length + shown.length;
           return (
             <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
-              <div className="ham-tier-head"><b>{t.name}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
+              <div className="ham-tier-head"><b>{t.name}{tier === 'myth' ? '・抽到自選一種' : ''}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{pct >= 1 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
               <div className="ham-pool">
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
@@ -1460,6 +1516,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
           </div>
         </div>
       ))}
+      {s.furPicks > 0 && <FurPicker s={s} tryDo={tryDo} />}
       {Object.keys(s.furs ?? {}).length > 0 && (
         <div style={{ marginBottom: 12 }}>
           <div className="small muted" style={{ margin: '0 4px 6px' }}>毛色</div>
@@ -1795,7 +1852,7 @@ async function takeGifts(backend, use) {
   giftBusy = true;
   try {
     // 看不懂的禮物（以後才有的種類）先不要領，留給更新後的版本，不然會領了卻什麼都沒加
-    const KNOWN = new Set(['decos', 'furs', 'seeds', 'stars', 'tickets', 'set']);
+    const KNOWN = new Set(['decos', 'furs', 'seeds', 'stars', 'tickets', 'set', 'takeFurs']);
     const rows = (await backend.hamsterGifts.list()).filter((r) => Object.keys(r.gift ?? {}).every((k) => KNOWN.has(k)));
     if (rows.length) {
       await use((s0) => {

@@ -1007,3 +1007,30 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-meter-line { height: 8px; margin-bottom: 12px; border-radius: 4px; background: #e8dccb; overflow: hidden; }
 .ham-meter-line i { display: block; height: 100%; background: #e0a23a; }
 .ham-bowl-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* 成就 */
+.ham-ach-top { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; margin-bottom: 14px; padding: 12px; border-radius: 16px; background: var(--surface); }
+.ham-ach-top img { width: 52px; height: 52px; }
+.ham-ach-top b { font-size: 22px; } .ham-ach-top small { font-size: 13px; color: var(--muted); font-weight: 500; }
+.ham-ach-top .ham-meter-line { margin: 4px 0 0; }
+.ham-ach-group { margin-bottom: 16px; }
+.ham-ach-group h3 { display: flex; justify-content: space-between; margin: 0 4px 6px; font-size: 15px; }
+.ham-ach-group h3 span { font-size: 12px; font-weight: 500; color: var(--muted); }
+.ham-ach { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; margin-bottom: 6px; padding: 9px 10px; border: 2px solid transparent; border-radius: 14px; background: var(--surface); }
+.ham-ach.ready { border-color: #e0a23a; }
+.ham-ach .pic { width: 48px; height: 48px; border-radius: 12px; background: #fff1dc; display: grid; place-items: center; }
+.ham-ach .pic img { width: 40px; height: 40px; object-fit: contain; }
+.ham-ach.fin .pic { background: #f6d88c; }
+.ham-ach .nm { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ham-ach .dots { display: inline-flex; gap: 3px; }
+.ham-ach .dots i { width: 8px; height: 8px; border-radius: 50%; background: #e2d6c6; } .ham-ach .dots i.on { background: #e0a23a; } .ham-ach .dots i.half { background: #fff; box-shadow: inset 0 0 0 2px #e0a23a; }
+.ham-ach .tx { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
+.ham-ach .ham-meter-line { height: 6px; margin: 0; }
+.ham-ach .rw { display: grid; justify-items: end; font-size: 11px; color: var(--muted); } .ham-ach .rw em { font-style: normal; white-space: nowrap; }
+.ham-ach .ok { font-size: 12px; font-weight: 700; color: #b57a17; }
+/* 毛色自選 */
+.ham-furpick { display: grid; justify-items: center; gap: 8px; width: 100%; margin-bottom: 12px; padding: 12px; box-sizing: border-box; border: 2px solid var(--tier); border-radius: 16px; background: color-mix(in srgb, var(--tier) 6%, #fff); color: #4a3a2e; }
+.ham-furpick .big { width: 130px; height: 130px; }
+.ham-furpick .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+.ham-furpick .row button { display: grid; justify-items: center; padding: 6px 2px; border: 2px solid transparent; border-radius: 12px; background: #fff; font-size: 12px; color: #4a3a2e; }
+.ham-furpick .row button.on { border-color: var(--tier); }
+.ham-furpick .row img { width: 48px; height: 48px; }
