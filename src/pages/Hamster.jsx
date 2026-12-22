@@ -10,7 +10,7 @@ import {
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
-  setFur, MYTH_PITY, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
+  setFur, MYTH_PITY, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -952,7 +952,8 @@ function HamsterRoom({ live = true }) {
               return n;
             });
             const capped = recordedToday && got === 0 && leftBefore === 0;
-            toast(!recordedToday ? '📒 今天還沒記帳，沒有瓜子' : capped ? `今天的遊戲瓜子拿滿了（${GAME_SEEDS_DAILY}）` : `瓜子 +${got}`);
+            const rec = latest.current.newBest ? `🎉 新紀錄 ${bestText(latest.current, id)}　` : '';
+            toast(rec + (!recordedToday ? '📒 今天還沒記帳，沒有瓜子' : capped ? `今天的遊戲瓜子拿滿了（${GAME_SEEDS_DAILY}）` : `瓜子 +${got}`));
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
         })()}
@@ -1084,7 +1085,7 @@ function HamsterRoom({ live = true }) {
             </button>
             {Object.entries(GAMES).map(([id, g]) => (
               <button key={id} type="button" onClick={() => { setSheet(null); setGame2(id); wake(); }}>
-                <img src={img(GAME_ICON[id])} alt="" /><b>{g.name}</b>
+                <img src={img(GAME_ICON[id])} alt="" /><b>{g.name}</b><span className="small muted">{bestText(s, id) ? `最佳 ${bestText(s, id)}` : ' '}</span>
               </button>
             ))}
           </div>
@@ -1138,7 +1139,7 @@ function BadgeSheet({ s, days, tryDo, save, latest, onClose }) {
   const all = list.reduce((a, b) => a + b.steps.length, 0);
   const ready = list.reduce((a, b) => a + b.ready, 0);
   const claimAll = () => { try { const r = claimAllBadges(latest.current, days); save(r.s); toast(`領了 ${r.n} 個成就：${rewardText(r.reward)}`); } catch (e) { toast(e.message); } };
-  const num = (n) => (Number.isInteger(n) ? n : n.toFixed(1));
+  const num = (n) => (Number.isInteger(n) ? n : Number(n.toFixed(2)));
   return (
     <Sheet title="成就" onClose={onClose}>
       <div className="ham-ach-top">
@@ -1161,8 +1162,8 @@ function BadgeSheet({ s, days, tryDo, save, latest, onClose }) {
                 <div className="pic"><img src={b.key === 'fur' ? imgFur('a_idle_1', 'peach') : img(b.icon)} alt="" /></div>
                 <div className="mid">
                   <div className="nm"><b>{b.name}</b><span className="dots">{b.steps.map((x) => <i key={x.id} className={x.claimed ? 'on' : x.done ? 'half' : ''} />)}</span></div>
-                  <div className="tx">{b.text}　{num(b.value)}{b.finished ? '' : `／${b.cur.goal}`} {b.unit}</div>
-                  <div className="ham-meter-line"><i style={{ width: `${b.finished ? 100 : Math.min(100, (b.value / b.cur.goal) * 100)}%` }} /></div>
+                  <div className="tx">{b.text}　{b.low ? <>{b.value || '—'} {b.unit}{b.finished ? '' : `（目標 ${b.cur.goal} 以內）`}</> : <>{num(b.value)}{b.finished ? '' : `／${b.cur.goal}`} {b.unit}</>}</div>
+                  <div className="ham-meter-line"><i style={{ width: `${b.finished ? 100 : Math.min(100, (b.low ? (b.value ? b.cur.goal / b.value : 0) : b.value / b.cur.goal) * 100)}%` }} /></div>
                 </div>
                 {b.finished ? <span className="ok">完成</span> : b.cur.done
                   ? <button type="button" className="btn small primary" onClick={() => tryDo((x) => claimBadge(x, b.cur.id, days), `${b.cur.title}：${rewardText(b.cur.reward)}`)}>領取</button>

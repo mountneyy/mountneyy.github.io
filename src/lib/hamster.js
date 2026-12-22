@@ -493,7 +493,10 @@ export function longestStreak(days) {
   for (const d of days) { if (days.has(prevDay(d))) continue; let n = 0; let x = d; while (days.has(x)) { n += 1; x = addDays(x, 1); } best = Math.max(best, n); }
   return best;
 }
-export const BADGE_GROUPS = { record: '記帳', care: '照顧', food: '美食', collect: '收藏', play: '遊玩', bond: '陪伴' };
+export const BADGE_GROUPS = { record: '記帳', care: '照顧', food: '美食', collect: '收藏', play: '遊玩', skill: '高手', bond: '陪伴' };
+const SKILL = ([a, b, c], id) => [[a, S(40), `${id}G1`], [b, S(80, 1), `${id}G2`], [c, S(150, 2, 2), `${id}G3`]];
+/** 達到了沒：low 的是越少越好（0 是還沒玩過） */
+const reached = (b, v, goal) => (b.low ? v > 0 && v <= goal : v >= goal);
 export const BADGE_SERIES = [
   { key: 'days', group: 'record', name: '記帳達人', icon: 'icon_tasks', unit: '天', text: '累積記帳', val: (s, days) => days.size,
     goals: [[50, S(150, 1), 'days50'], [100, S(0, 2), 'days100'], [200, S(300, 3), 'days200'], [500, S(600, 6, 15), 'days500']] },
@@ -533,10 +536,18 @@ export const BADGE_SERIES = [
     goals: [[5, S(30), 'hide5'], [30, S(100, 1), 'hide30'], [100, S(200, 2), 'hide100']] },
   { key: 'km', group: 'play', name: '跑步健將', icon: 'wheel_1', unit: '公里', text: '跑輪累積', val: (s) => Math.floor((s.run?.km ?? 0) * 10) / 10,
     goals: [[10, S(50), 'km10'], [50, S(150, 1), 'km50'], [100, S(300, 2), 'km100'], [500, S(0, 5), 'km500']] },
+  // 玩得好：看單局最佳成績（s.best）。門檻用模擬訂的：接瓜子一局約掉 55 顆、哪個洞出現 16 次、翻翻看記憶完美約 8–10 步
+  { key: 'bCatch', group: 'skill', name: '神接手', icon: 'food_seed', unit: '顆', text: '接瓜子一局最多', val: (s) => s.best?.catch ?? 0, goals: SKILL([25, 38, 48], 'catch') },
+  { key: 'bMemory', group: 'skill', name: '過目不忘', icon: 'icon_album', unit: '步', text: '翻翻看最少步數', low: true, val: (s) => s.best?.memory ?? 0, goals: SKILL([13, 10, 8], 'memory') },
+  { key: 'bSprint', group: 'skill', name: '飛毛腿', icon: 'wheel_3', unit: '公里', text: '跑輪衝刺一局最遠', val: (s) => Math.round((s.best?.sprint ?? 0) * 0.4) / 100, goals: SKILL([0.2, 0.3, 0.4], 'sprint') },
+  { key: 'bPeek', group: 'skill', name: '火眼金睛', icon: 'tunnel_1', unit: '次', text: '哪個洞一局最多', val: (s) => s.best?.peek ?? 0, goals: SKILL([8, 12, 15], 'peek') },
+  { key: 'bStuff', group: 'skill', name: '無底頰囊', icon: 'hamster_cheeks', unit: '顆', text: '塞頰囊一局最多', val: (s) => s.best?.stuff ?? 0, goals: SKILL([5, 9, 12], 'stuff') },
+  { key: 'bAll', group: 'skill', name: '全能高手', icon: 'icon_trophy', unit: '個', text: '遊戲達到最高門檻', val: (s) => BADGE_SERIES.filter((b) => b.group === 'skill' && b.key !== 'bAll' && reached(b, b.val(s), b.goals[2][0])).length,
+    goals: [[1, S(100, 1), 'ace1'], [3, S(200, 3, 5), 'ace3'], [5, S(500, 5, 15), 'ace5']] },
   { key: 'together', group: 'bond', name: '一起的日子', icon: 'hamster_front', unit: '天', text: '在一起', val: (s) => daysTogether(s, dayOf(Date.now())),
     goals: [[7, S(50), 'bond7'], [30, S(150, 1), 'bond30'], [100, S(300, 3, 5), 'bond100'], [365, S(600, 6, 15), 'bond365']] },
 ];
-export const BADGES = BADGE_SERIES.flatMap((b) => b.goals.map(([goal, reward, id], i) => ({ id, series: b.key, level: i + 1, goal, reward, title: b.goals.length > 1 ? `${b.name} ${['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][i]}` : b.name, test: (s, days) => b.val(s, days) >= goal })));
+export const BADGES = BADGE_SERIES.flatMap((b) => b.goals.map(([goal, reward, id], i) => ({ id, series: b.key, level: i + 1, goal, reward, title: b.goals.length > 1 ? `${b.name} ${['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][i]}` : b.name, test: (s, days) => reached(b, b.val(s, days), goal) })));
 export const badgeList = (s0, days) => { const s = ensure(s0); const top = {}; for (const b of BADGES) if (s.badges.includes(b.id)) top[b.series] = b.level; return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: b.level <= (top[b.series] ?? 0) })); }; // 領過高階的，下面的都算領過
 /** 給畫面用：每條成就現在到哪一階、進度多少（now＝正在進行或等著領的那一階，全部領完是最後一階） */
 export function badgeSeries(s0, days) {
@@ -904,12 +915,16 @@ export const GAME_SEEDS_DAILY = 60;
 const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
 export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
 /** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */
+/** 最佳成績的文字 */
+export const bestText = (s, id) => { const v = s.best?.[id]; return v == null ? '' : id === 'memory' ? `${v} 步` : id === 'sprint' ? `${(v * 0.004).toFixed(2)} 公里` : id === 'peek' ? `${v} 次` : `${v} 顆`; };
 export function finishGame(s0, score, today, id = 'catch', recorded = true) {
   const s = ensure(s0);
   const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
   const got = recorded ? Math.max(0, Math.min(GAME_SEEDS_DAILY - earned, Math.round(GAMES[id].reward(score)))) : 0;
   const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
-  return { ...s, seeds: s.seeds + got, games: { day: today, n, seeds: earned + got }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got };
+  // 單局最佳（翻翻看是步數，越少越好）；沒記帳的日子玩也算
+  const old = s.best?.[id]; const better = score > 0 && (old == null || (id === 'memory' ? score < old : score > old));
+  return { ...s, seeds: s.seeds + got, games: { day: today, n, seeds: earned + got }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got, best: better ? { ...(s.best ?? {}), [id]: score } : s.best ?? {}, newBest: better && old != null };
 }
 /** 今天遊戲還能拿多少瓜子 */
 export const gameSeedsLeft = (s0, today) => { const s = ensure(s0); return Math.max(0, GAME_SEEDS_DAILY - (s.games.day === today ? (s.games.seeds ?? 0) : 0)); };

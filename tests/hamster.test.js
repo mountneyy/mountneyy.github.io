@@ -480,7 +480,7 @@ test('成就：id 不重複、舊的還在、進度、一次領完、收回測�
   const H = await import('../src/lib/hamster.js');
   const ids = H.BADGES.map((b) => b.id); expect(new Set(ids).size).toBe(ids.length);
   for (const k of ['feed1', 'feed50', 'dex6', 'dex12', 'dexAll', 'pet100', 'sign7', 'sign30', 'all1', 'top', 'allTop', 'draw10', 'rare1', 'days100', 'km10', 'km50', 'km100', 'km500']) expect(ids).toContain(k);
-  for (const b of H.BADGE_SERIES) { const g = b.goals.map((x) => x[0]); expect([...g].sort((a, c) => a - c)).toEqual(g); expect(new Set(g).size).toBe(g.length); }
+  for (const b of H.BADGE_SERIES) { const g = b.goals.map((x) => x[0]); expect([...g].sort((a, c) => (b.low ? c - a : a - c))).toEqual(g); expect(new Set(g).size).toBe(g.length); }
   expect(H.longestStreak(new Set(['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-06', '2026-12-07']))).toBe(3);
   let s = H.ensure({ ...H.initHamster(), stats: { feeds: 60, pets: 5, draws: 0, sinceRare: 0 }, badges: ['feed1'] });
   const f = H.badgeSeries(s, new Set()).find((b) => b.key === 'feed');
@@ -495,4 +495,20 @@ test('成就：id 不重複、舊的還在、進度、一次領完、收回測�
   expect(days.filter((d) => H.TOTAL_GOALS.some(([n]) => n === d))).toEqual([100]); expect(st.filter((d) => H.STREAK_GOALS.some(([n]) => n === d))).toEqual([]);
   const [g, got] = H.applyGift({ ...s, furs: { peach: true, matcha: true }, fur: 'peach' }, { takeFurs: ['peach', 'caramel'] });
   expect(g.furs).toEqual({ matcha: true }); expect(g.fur).toBe(null); expect(got).toEqual(['收回 1 種測試毛色']);
+});
+
+test('小遊戲玩得好：記最佳成績、翻翻看越少越好、全能高手', async () => {
+  const H = await import('../src/lib/hamster.js');
+  const d = '2026-12-22'; const on = (s) => H.badgeList(s, new Set()).filter((b) => b.done).map((b) => b.id);
+  let s = H.finishGame(H.initHamster(), 40, d, 'catch', false); // 沒記帳也記成績
+  expect(s.best.catch).toBe(40); expect(s.newBest).toBe(false);
+  s = H.finishGame(s, 30, d, 'catch'); expect(s.best.catch).toBe(40);
+  s = H.finishGame(s, 48, d, 'catch'); expect(s.best.catch).toBe(48); expect(s.newBest).toBe(true);
+  expect(on(H.initHamster())).not.toContain('memoryG1'); // 沒玩過不算 0 步
+  s = H.finishGame(s, 11, d, 'memory'); s = H.finishGame(s, 15, d, 'memory'); expect(s.best.memory).toBe(11);
+  expect(on(s)).toContain('memoryG1'); expect(on(s)).not.toContain('memoryG2');
+  s = H.finishGame(s, 0, d, 'stuff'); expect(s.best.stuff).toBeUndefined();
+  s = H.finishGame(s, 75, d, 'sprint'); expect(on(s)).toContain('sprintG2'); expect(on(s)).not.toContain('sprintG3'); expect(H.bestText(s, 'sprint')).toBe('0.30 公里');
+  expect(on(s)).toContain('ace1'); expect(on(s)).not.toContain('ace3');
+  s = { ...s, best: { catch: 48, memory: 8, sprint: 100, peek: 15, stuff: 12 } }; expect(on(s)).toContain('ace5');
 });
