@@ -274,7 +274,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
           [bd ? 12 : 0, () => walkTo(bd.x + rand(-7, 7), Math.min(AREA.y1, bd.y - 1), () => act(Math.random() < 0.5 ? 'hamster_push' : 'hamster_dig', rand(3500, 5000)))],
           [bd ? 5 : 0, () => walkTo(bd.x, Math.min(AREA.y1, bd.y - 1), () => walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), () => act('hamster_push', 2500), { carry: true }))],
           [sb ? 5 : 0, () => walkTo(sb.x, Math.min(AREA.y1, sb.y - 1), () => { act('hamster_idle', 5000, { x: sb.x, y: sb.y - 1, hidden: true, inSand: true }); setTimeout(() => act('hamster_wash', 3000, { hidden: false, inSand: false, x: Math.min(AREA.x1, sb.x + 10), y: Math.min(AREA.y1, sb.y) }), 5000); })],
-          [w ? (trait === '愛跑' ? 22 : 10) : 0, () => walkTo(w.x - 4, w.y + 4, () => { act('hamster_walk_1', 8000, { onWheel: true }); onRun?.(0.03); setTimeout(() => act(rest, 3000, { onWheel: false, x: w.x - 4, y: w.y + 6 }), 8000); })],
+          [w ? (trait === '愛跑' ? 22 : 10) : 0, () => walkTo(w.x - 4, w.y + 4, () => { act('hamster_walk_1', 8000, { onWheel: true }); onRun?.(0.03); setTimeout(() => { if (hNow.current.onWheel) act(rest, 3000, { onWheel: false, x: w.x - 4, y: w.y + 6 }); }, 8000); })],
           [tun ? (trait === '膽小' ? 10 : 5) : 0, () => walkTo(tun.x + 4, tun.y - 1, () => {
             act('hamster_idle', 6200, { inTunnel: 'hamster_hide', hidden: true });
             setTimeout(() => set({ inTunnel: 'hamster_peek' }), 3800);
@@ -645,8 +645,8 @@ function HamsterRoom({ live = true }) {
 
   // 抓倉鼠：按住拖超過一點點就是抓起來，沒拖就是摸摸
   const grab = useRef(null);
-  const startGrab = (e) => {
-    if (moving || game || holding || h.hidden || h.onWheel) return;
+  const startGrab = (e, force = false) => {
+    if (moving || game || holding || h.hidden || (h.onWheel && !force)) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const g = { sx: e.clientX, sy: e.clientY, moved: false };
@@ -860,7 +860,12 @@ function HamsterRoom({ live = true }) {
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z }} />
         ))}
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
-        {overlay && <img className="ham-thing" src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }} />}
+        {overlay && <img className={`ham-thing${ovAct === 'wheel' ? ' ham-ov-tap' : ''}`} src={overlay.src} alt="" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z }}
+          onPointerDown={ovAct === 'wheel' ? (e) => { // 跑輪上也能摸、能抓：先從跑輪下來，再照平常的摸摸／拖著走
+            if (moving || game || holding) return;
+            act('hamster_walk_1', 2500, { onWheel: false, x: wheel.x - 4, y: Math.min(AREA.y1, wheel.y + 4) });
+            startGrab(e, true);
+          } : undefined} />}
         {houseDoor && (
           <div className="ham-thing ham-door" role="button" aria-label="叫牠出來" onClick={() => { if (!moving && !game) wake(); }} style={{ left: `${houseDoor.x}%`, top: `${houseDoor.y}%`, width: `${houseDoor.w}%`, zIndex: houseDoor.z + 1, WebkitMaskImage: `url(${img(`door_${houseDoor.name}`)})`, maskImage: `url(${img(`door_${houseDoor.name}`)})` }}>
             <img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }} />

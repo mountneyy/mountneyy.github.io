@@ -996,3 +996,4 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-door { aspect-ratio: 1; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 .ham-door img { position: absolute; transform: translate(-50%, -93%); }
 .ham-room .ham-door { pointer-events: auto; cursor: pointer; }
+.ham-room .ham-ov-tap { pointer-events: auto; }
