@@ -1,11 +1,11 @@
 // 明細：按月份（或自訂期間、全部）看交易；可依帳戶、分類、備註、類型、例外、金額篩選
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useDeferredValue } from 'react';
 import { useLedger } from '../store.jsx';
 import { Page, Seg, back } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { PeriodNav } from '../ui/PeriodPicker.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
-import { monthLabel, monthRange, thisMonth, todayStr, ymd } from '../lib/dates.js';
+import { monthLabel, monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { summarize, twdOf } from '../lib/ledger.js';
 import { fmt } from '../lib/money.js';
 
@@ -37,24 +37,26 @@ export default function Transactions() {
   const [showAdv, setShowAdv] = useState(false);
   const advCount = ['type', 'exc'].filter((k) => adv[k] !== 'all').length + (num(adv.min) != null || num(adv.max) != null ? 1 : 0);
 
+  const find = useDeferredValue(q); // 打字優先，清單晚一點點更新
   const list = useMemo(() => {
     let lo = -Infinity; let hi = Infinity;
     if (period === 'month') { const r = monthRange(month); lo = r.from.getTime(); hi = r.to.getTime(); }
     if (period === 'custom') { lo = new Date(`${range.from}T00:00:00`).getTime(); hi = new Date(`${range.to}T00:00:00`).getTime() + 86400e3; }
     const cats = categoryId ? data.tree.descendants(categoryId) : null;
-    const text = q.trim().toLowerCase();
+    const text = find.trim().toLowerCase();
+    const hit = text ? new Set(data.categories.filter((c) => data.tree.path(c.id).toLowerCase().includes(text)).map((c) => c.id)) : null;
     return data.transactions.filter((t) => {
-      const ms = Date.parse(t.occurred_at);
+      const ms = tms(t.occurred_at);
       if (ms < lo || ms >= hi) return false;
       if (accountId && t.account_id !== accountId && t.to_account_id !== accountId) return false;
       if (cats && !cats.has(t.category_id)) return false;
       if (text && !(t.note ?? '').toLowerCase().includes(text) && !(t.counterparty ?? '').toLowerCase().includes(text)
-        && !(t.category_id && data.tree.path(t.category_id).toLowerCase().includes(text))) return false;
+        && !hit.has(t.category_id)) return false;
       return matchAdvanced(t, adv);
     });
-  }, [data, period, month, range, accountId, categoryId, q, adv]);
+  }, [data, period, month, range, accountId, categoryId, find, adv]);
   // 退款算成負支出（跟報表一樣）
-  const s = summarize(list.map((t) => (t.refund_of ? { ...t, type: 'expense', amount: -Number(t.amount) } : t)), data.accById, { from: new Date(0), to: new Date(8.64e15) });
+  const s = useMemo(() => summarize(list.map((t) => (t.refund_of ? { ...t, type: 'expense', amount: -Number(t.amount) } : t)), data.accById, { from: new Date(0), to: new Date(8.64e15) }), [list, data.accById]);
   const setA = (k) => (v) => setAdv((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
 
   return (

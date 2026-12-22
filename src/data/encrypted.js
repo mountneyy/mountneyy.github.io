@@ -75,10 +75,13 @@ export function createEncryptedBackend(inner, { key, userId, onSymbols }) {
       return inner.signOut(...a);
     },
 
-    async loadAll() {
-      const t = await inner.loadAll();
+    async loadAll(prev) {
+      const t = await inner.loadAll(prev);
       const out = {};
-      for (const [table, rows] of Object.entries(t)) out[table] = await decryptRows(table, rows);
+      for (const [table, rows] of Object.entries(t)) {
+        const list = await decryptRows(table, rows);
+        out[table] = rows && list.every((r, i) => r === rows[i]) ? rows : list; // 都沒變就沿用原本的陣列
+      }
       return out;
     },
 

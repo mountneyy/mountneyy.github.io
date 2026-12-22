@@ -1,6 +1,6 @@
 // 預算：一般支出每月一個額度、例外一年一個額度，主分類可以另外設（只算一般支出）；股票虧損不算
 import { counts, twdOf } from './ledger.js';
-import { parseYmd } from './dates.js';
+import { parseYmd, tms } from './dates.js';
 
 /** 這段期間的支出：一般、例外、各主分類（一般） */
 export function spending({ txns, accById, tree, from, to }) {
@@ -9,7 +9,7 @@ export function spending({ txns, accById, tree, from, to }) {
   const byRoot = new Map();
   for (const t of txns) {
     if (t.type !== 'expense' || !counts(t, accById, true)) continue;
-    const ms = Date.parse(t.occurred_at);
+    const ms = tms(t.occurred_at);
     if (ms < lo || ms >= hi) continue;
     const chain = t.category_id ? tree.chain(t.category_id) : [];
     if (chain.some((c) => c.system_key === 'stock_loss')) continue; // 股票虧損是投資，不算生活花費

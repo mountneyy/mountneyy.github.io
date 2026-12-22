@@ -28,22 +28,29 @@ for (const d of (await readdir(join(hamDir, 'fur'))).sort()) {
   furV[d] = h.digest('hex').slice(0, 8);
 }
 
-const result = await Bun.build({
+// supabase-js 裡沒用到的部分換成空的
+const UNUSED = { '@supabase/realtime-js': 'no-realtime.js', '@supabase/storage-js': 'no-storage.js' };
+const plugins = [{ name: 'unused', setup(b) { b.onResolve({ filter: /^@supabase\/(realtime|storage)-js$/ }, (a) => ({ path: r('src/vendor', UNUSED[a.path]) })); } }];
+const options = {
   entrypoints: [r('src/main.jsx')],
-  outdir: r('dist/assets'),
+  plugins,
   target: 'browser',
   format: 'esm',
   minify: true,
   sourcemap: 'none',
   naming: { entry: '[name]-[hash].[ext]', asset: '[name]-[hash].[ext]', chunk: '[name]-[hash].[ext]' },
   define: { 'process.env.NODE_ENV': '"production"', __APP_VERSION__: JSON.stringify(version), __HAM_V__: JSON.stringify(hamV), __FUR_V__: JSON.stringify(furV) },
-});
-if (!result.success) {
-  for (const m of result.logs) console.error(m);
-  process.exit(1);
+};
+async function bundle(extra) {
+  const res = await Bun.build({ ...options, ...extra });
+  if (!res.success) { for (const m of res.logs) console.error(m); process.exit(1); }
+  return res;
 }
-const outs = result.outputs.map((o) => relative(r('dist'), o.path));
-const js = outs.find((p) => p.endsWith('.js'));
+// 正式版：常用的一包、其他頁各自一包（全部都會先存進手機，沒網路也打得開）
+const result = await bundle({ outdir: r('dist/assets'), splitting: true });
+const rel = (o) => relative(r('dist'), o.path);
+const outs = result.outputs.map(rel);
+const js = rel(result.outputs.find((o) => o.kind === 'entry-point' && o.path.endsWith('.js')));
 const css = outs.find((p) => p.endsWith('.css'));
 
 // 正式版
@@ -69,7 +76,7 @@ await writeFile(r('dist/.nojekyll'), '');
 
 // 試用版：把 CSS、JS 都塞進同一個 HTML
 await mkdir(r('dist-demo'), { recursive: true });
-const jsText = (await readFile(r('dist', js), 'utf8')).replace(/<\/script/gi, '<\\/script');
+const jsText = (await (await bundle({})).outputs.find((o) => o.kind === 'entry-point' && o.path.endsWith('.js')).text()).replace(/<\/script/gi, '<\\/script');
 const cssText = css ? await readFile(r('dist', css), 'utf8') : '';
 const demo = tpl
   .replace('<script src="config.js"></script>', '<script>window.APP_CONFIG={appName:"Mountney",demoOnly:true}</script>')
@@ -80,4 +87,4 @@ const demo = tpl
 await writeFile(r('dist-demo/index.html'), demo);
 
 const size = (await readFile(r('dist', js))).length;
-console.log(`版本 ${version}：${js}（${(size / 1024).toFixed(0)} KB）、${css}`);
+console.log(`版本 ${version}：${js}（${(size / 1024).toFixed(0)} KB，共 ${outs.length} 個檔案）、${css}`);

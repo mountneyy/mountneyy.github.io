@@ -4,6 +4,8 @@
 
 import { createClient as sdkClient } from '@supabase/supabase-js';
 import { TABLES } from './relations.js';
+import { matchesStamp, mergeRows, micros, newestOf } from './sync.js';
+import { isNetworkError } from './outbox.js';
 
 const PAGE = 1000;
 // 分頁要有固定順序；不是每張表都有 id 欄位
@@ -21,9 +23,9 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
   const toUser = (u) => (u ? { id: u.id, email: u.email, demo: false } : null);
 
   /** 讀整張表：第一頁順便拿總筆數，剩下的頁同時抓 */
-  async function selectAll(table, build = (q) => q) {
+  async function selectAll(table, build = (q) => q, columns = '*') {
     const page = (from, count) => {
-      let q = build(sb.from(table).select('*', count ? { count: 'exact' } : undefined));
+      let q = build(sb.from(table).select(columns, count ? { count: 'exact' } : undefined));
       for (const col of ORDER[table] ?? ['id']) q = q.order(col);
       return q.range(from, from + PAGE - 1);
     };
@@ -35,6 +37,33 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     const rest = await Promise.all(Array.from({ length: Math.ceil(total / PAGE) - 1 }, (_, i) => page((i + 1) * PAGE).then(unwrap)));
     for (const rows of rest) out.push(...rows);
     return out;
+  }
+
+  /**
+   * 交易：手機上已經有一份（prev）時只抓有變動的，併進去之後跟伺服器核對。
+   * 對不上（別台刪過帳、還原過備份…）就比對每一筆的編號和更新時間，只補差的；差太多就整份重抓。
+   */
+  async function loadTxns(prev) {
+    const full = () => selectAll('transactions');
+    const newest = prev?.length ? newestOf(prev) : null;
+    if (!newest) return full();
+    try {
+      const since = new Date(Date.parse(newest) - 10 * 60e3).toISOString();
+      const [fresh, stamp] = await Promise.all([selectAll('transactions', (q) => q.gte('updated_at', since)), sb.rpc('txn_stamp').then(unwrap)]);
+      const merged = mergeRows(prev, fresh);
+      if (!merged) return await full();
+      if (matchesStamp(merged, stamp)) return merged;
+      const ids = await selectAll('transactions', undefined, 'id,updated_at');
+      const have = new Map(merged.map((r) => [r.id, r]));
+      const miss = ids.filter((x) => { const r = have.get(x.id); return !r || micros(r.updated_at) !== micros(x.updated_at); }).map((x) => x.id);
+      if (miss.length > 600) return await full();
+      const chunks = Array.from({ length: Math.ceil(miss.length / 100) }, (_, i) => miss.slice(i * 100, i * 100 + 100));
+      for (const rows of await Promise.all(chunks.map((c) => sb.from('transactions').select('*').in('id', c).then(unwrap)))) rows.forEach((r) => have.set(r.id, r));
+      return ids.map((x) => have.get(x.id)).filter(Boolean);
+    } catch (e) {
+      if (isNetworkError(e)) throw e;
+      return full(); // 核對出了狀況：用最保險的方式
+    }
   }
 
   const redirect = () => `${location.origin}${location.pathname}`;
@@ -62,12 +91,12 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
       async list() { return unwrap(await sb.from('hamster_gifts').select('id, gift')); },
       async remove(ids) { unwrap(await sb.from('hamster_gifts').delete().in('id', ids)); },
     },
-    /** 自動備份的狀態（上次快照、上次異地備份的時間），只有時間沒有資料內容 */
     /** 備份密碼（只有管理者拿得到，其他人回 null）、確認抄好了 */
     backupSecret: {
       get: async () => unwrap(await sb.rpc('my_backup_secret')),
       saved: async (tail) => unwrap(await sb.rpc('my_backup_secret_saved', { p_tail: tail })),
     },
+    /** 自動備份的狀態（上次快照、上次異地備份的時間），只有時間沒有資料內容 */
     async backupStatus() { return unwrap(await sb.rpc('backup_status')); },
     /** 用備份檔的資料覆蓋自己帳號的全部資料（覆蓋前資料庫會自動再存一份快照） */
     async restoreBackup(data, fromUser) { return unwrap(await sb.rpc('restore_my_backup', { p_data: data, p_from_user: fromUser })); },
@@ -83,16 +112,17 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
       remove: async (passkeyId) => unwrap(await sb.auth.passkey.delete({ passkeyId })),
     },
 
-    async loadAll() {
-      const entries = await Promise.all(TABLES.map(async (t) => [t, await selectAll(t)]));
+    /** prev：手機上已經有的那份（有給就只抓有變動的交易） */
+    async loadAll(prev = null) {
+      const entries = await Promise.all(TABLES.map(async (t) => [t, await (t === 'transactions' ? loadTxns(prev?.transactions) : selectAll(t))]));
       return Object.fromEntries(entries);
     },
 
-    /** 公開資料：用到的幣別的匯率、持有股票最近 13 個月的收盤價 */
-    async loadShared({ currencies = [], symbols = [], since }) {
+    /** 公開資料：用到的幣別的匯率、持有股票的收盤價；recent 有給就只抓那天之後的 */
+    async loadShared({ currencies = [], symbols = [], since, recent = null }) {
       const [fx_rates, stock_prices] = await Promise.all([
-        currencies.length ? selectAll('fx_rates', (q) => q.in('currency', currencies)) : [],
-        symbols.length ? selectAll('stock_prices', (q) => q.in('symbol', symbols).gte('price_date', since)) : [],
+        currencies.length ? selectAll('fx_rates', (q) => (recent ? q.in('currency', currencies).gte('rate_date', recent) : q.in('currency', currencies))) : [],
+        symbols.length ? selectAll('stock_prices', (q) => q.in('symbol', symbols).gte('price_date', recent && recent > since ? recent : since)) : [],
       ]);
       return { fx_rates, stock_prices };
     },

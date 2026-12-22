@@ -9,7 +9,7 @@ import { AccountSheet, GoalsStrip } from './Accounts.jsx';
 import { useMoreLinks } from './Manage.jsx';
 import { counts, twdOf, accountTypeLabel, orderedTypes } from '../lib/ledger.js';
 import { fmt } from '../lib/money.js';
-import { localDate, monthRange, parseYmd, shiftMonth, todayStr, daysInMonth, pad } from '../lib/dates.js';
+import { localDate, monthRange, parseYmd, shiftMonth, todayStr, daysInMonth, pad, tms } from '../lib/dates.js';
 import { HomeStocks } from './Stocks.jsx';
 import { HamsterInvite, HomeHamster } from './Hamster.jsx';
 import { APP } from '../config.js';
@@ -105,7 +105,7 @@ export function PinkHome() {
   const net = income - expense;
   const monthTxns = useMemo(() => {
     const { from, to } = monthRange(month);
-    return data.transactions.filter((t) => { const ms = Date.parse(t.occurred_at); return ms >= from.getTime() && ms < to.getTime(); });
+    return data.transactions.filter((t) => { const ms = tms(t.occurred_at); return ms >= from.getTime() && ms < to.getTime(); });
   }, [data.transactions, month]);
   const dayTxns = useMemo(() => data.transactions.filter((t) => localDate(t.occurred_at) === day), [data.transactions, day]);
   const moveMonth = (k) => { const next = shiftMonth(month, k); setMonth(next); setDay(next === today.slice(0, 7) ? today : `${next}-01`); };

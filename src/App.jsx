@@ -1,7 +1,8 @@
 // App 外框：決定用哪個後端（Supabase 或試用模式）、登入狀態、頁面切換、底部分頁列
 import Budget from './pages/Budget.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { LedgerProvider, hasSnapshot, useLedger } from './store.jsx';
+import { LedgerProvider, useLedger } from './store.jsx';
+import { clearSnapshot, hasSnapshot } from './data/snapshot.js';
 import { Cute, Icon, PinkProvider, UIProvider, go, useRoute } from './ui/kit.jsx';
 import { PinkAccounts, PinkHome, PinkMore } from './pages/Pink.jsx';
 import EntrySheet from './ui/EntrySheet.jsx';
@@ -13,25 +14,29 @@ import Transactions from './pages/Transactions.jsx';
 import Reports, { ReportCategory, ReportTxns } from './pages/Reports.jsx';
 import Stocks, { StockDetail, TradeSheet } from './pages/Stocks.jsx';
 import { Categories, More, Recurring, Templates } from './pages/Manage.jsx';
-import Subscriptions from './pages/Subscriptions.jsx';
-import Import from './pages/Import.jsx';
-import Inbox from './pages/Inbox.jsx';
-import CardCapture from './pages/CardCapture.jsx';
-import Friends from './pages/Friends.jsx';
-import Groups, { GroupDetail, SplitRoute } from './pages/Groups.jsx';
-import { GuestSplit } from './pages/SplitBook.jsx';
 import Hamster, { HamsterAuto } from './pages/Hamster.jsx';
-import Worth from './pages/Worth.jsx';
 import Goals from './pages/Goals.jsx';
-import Year from './pages/Year.jsx';
-import { Export, Privacy, Settings } from './pages/Settings.jsx';
 import { createLocalBackend } from './data/local.js';
 import { E2EEGate } from './ui/E2EEGate.jsx';
 import { Onboarding, RouteTip } from './ui/Guide.jsx';
-import { createSupabaseBackend } from './data/supabase.js';
-import { seedDemo } from './data/sample.js';
 import { hasSupabase, SUPABASE } from './config.js';
 import { appearanceOf, statusBarColor } from './lib/themes.js';
+import { PageFrame, lazyPage, warmPages } from './ui/lazy.jsx';
+
+const Subscriptions = lazyPage(() => import('./pages/Subscriptions.jsx'));
+const Inbox = lazyPage(() => import('./pages/Inbox.jsx'));
+const Friends = lazyPage(() => import('./pages/Friends.jsx'));
+const Year = lazyPage(() => import('./pages/Year.jsx'));
+const Worth = lazyPage(() => import('./pages/Worth.jsx'));
+const Groups = lazyPage(() => import('./pages/Groups.jsx'));
+const GroupDetail = lazyPage(() => import('./pages/Groups.jsx'), 'GroupDetail');
+const SplitRoute = lazyPage(() => import('./pages/Groups.jsx'), 'SplitRoute');
+const GuestSplit = lazyPage(() => import('./pages/SplitBook.jsx'), 'GuestSplit');
+const Settings = lazyPage(() => import('./pages/Settings.jsx'), 'Settings');
+const Export = lazyPage(() => import('./pages/Settings.jsx'), 'Export');
+const Privacy = lazyPage(() => import('./pages/Settings.jsx'), 'Privacy');
+const CardCapture = lazyPage(() => import('./pages/CardCapture.jsx'));
+const Import = lazyPage(() => import('./pages/Import.jsx'));
 
 const MODE_KEY = 'ledger.mode';
 const THEME_KEY = 'ledger.theme';
@@ -105,6 +110,7 @@ function Shell({ openEntry }) {
       meta.content = statusBarColor(look) ?? meta.dataset.orig;
     });
   }, [theme, look.accent]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => warmPages(), []);
   if (status.loading && !data) return <div className="auth"><p className="center muted">載入中…</p></div>;
   if (status.error && !data) {
     return (
@@ -147,6 +153,7 @@ function Shell({ openEntry }) {
     case 'privacy': page = <Privacy />; break;
     default: page = pink ? <PinkHome /> : <Home />;
   }
+  page = <PageFrame key={route.name || 'home'}>{page}</PageFrame>;
   const current = TAB_OF[route.name] ?? (TABS.some((t) => t.name === route.name) ? route.name : 'home');
   const banners = (
     <>
@@ -258,6 +265,7 @@ export default function App() {
       if (!hasSupabase) { setState((s) => ({ ...s, ready: true })); return; }
       let sb;
       try {
+        const { createSupabaseBackend } = await import('./data/supabase.js'); // 晚一點才執行：先把存好的資料畫出來
         sb = await createSupabaseBackend(SUPABASE);
       } catch {
         const last = store.get(LAST_USER);
@@ -272,6 +280,7 @@ export default function App() {
           store.set(MODE_KEY, 'supabase'); store.set(LAST_USER, JSON.stringify(u));
           setState((s) => (s.user?.id === u.id && s.backend === sb ? s : { ...s, ready: true, backend: sb, user: u }));
         } else if (event === 'SIGNED_OUT') {
+          try { const last = JSON.parse(store.get(LAST_USER) || 'null'); if (last?.id) clearSnapshot(last.id); } catch { /* ignore */ }
           store.set(LAST_USER, null);
           setState((s) => (s.backend === sb ? { ...s, backend: null, user: null } : s));
         }
@@ -291,10 +300,11 @@ export default function App() {
   if (!state.backend || !state.user) {
     // 沒登入、拿分帳本連結進來：直接當訪客用
     const sp = location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/);
-    if (sp && supa?.split) return <GuestSplit api={supa.split} token={sp[1]} />;
+    if (sp && supa?.split) return <PageFrame><GuestSplit api={supa.split} token={sp[1]} /></PageFrame>;
     return (
       <Auth supa={supa} hasDemoData={local.hasData()} onDemo={async () => {
         store.set(MODE_KEY, 'demo');
+        const { seedDemo } = await import('./data/sample.js');
         const u = await local.startDemo(seedDemo);
         setState({ ready: true, backend: local, user: u });
       }} />

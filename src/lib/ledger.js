@@ -2,7 +2,7 @@
 // 原則：餘額不存，每次都從「期初餘額＋所有交易」重算 → 改舊帳會自動修正。
 
 import { round2 } from './money.js';
-import { localDate, monthKey, monthRange, ymd } from './dates.js';
+import { localDate, monthKey, monthRange, sortByTime, tms, ymd } from './dates.js';
 
 export const ACCOUNT_TYPES = [
   { value: 'cash', label: '現金' },
@@ -38,7 +38,7 @@ export function effects(t) {
 export function computeBalances(accounts, txns, asOf = Date.now()) {
   const bal = new Map(accounts.map((a) => [a.id, Number(a.opening_balance) || 0]));
   for (const t of txns) {
-    if (asOf != null && Date.parse(t.occurred_at) > asOf) continue;
+    if (asOf != null && tms(t.occurred_at) > asOf) continue;
     for (const [id, d] of effects(t)) if (bal.has(id)) bal.set(id, bal.get(id) + d);
   }
   for (const [k, v] of bal) bal.set(k, round2(v));
@@ -60,7 +60,7 @@ export function counts(t, accById, includeExceptions = true) {
 }
 
 const inRange = (t, from, to) => {
-  const ms = Date.parse(t.occurred_at);
+  const ms = tms(t.occurred_at);
   return ms >= from.getTime() && ms < to.getTime();
 };
 
@@ -149,12 +149,12 @@ export function netWorth({ accounts, balances, fx, stockValue }) {
 export function netWorthSeries({ accounts, txns, monthKeys, fx, stockValueAt, now = new Date(), includeStocks = true, stockStart = null }) {
   const visible = accounts.filter((a) => !a.hidden);
   const bal = new Map(accounts.map((a) => [a.id, Number(a.opening_balance) || 0]));
-  const sorted = [...txns].sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
+  const sorted = sortByTime(txns);
   let p = 0;
   const out = [];
   for (const key of monthKeys) {
     const end = Math.min(monthRange(key).to.getTime() - 1, now.getTime());
-    while (p < sorted.length && Date.parse(sorted[p].occurred_at) <= end) {
+    while (p < sorted.length && tms(sorted[p].occurred_at) <= end) {
       for (const [id, d] of effects(sorted[p])) if (bal.has(id)) bal.set(id, bal.get(id) + d);
       p++;
     }
@@ -253,9 +253,8 @@ export const foreignToTwd = (amount, rate, feePct = 0) => (amount > 0 && rate > 
  */
 export function costRate(txns, account, until, excludeId = null) {
   if (!account || account.currency === 'TWD') return 1;
-  const list = txns
-    .filter((t) => t.id !== excludeId && (t.account_id === account.id || t.to_account_id === account.id) && localDate(t.occurred_at) <= until)
-    .sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
+  const list = sortByTime(txns
+    .filter((t) => t.id !== excludeId && (t.account_id === account.id || t.to_account_id === account.id) && localDate(t.occurred_at) <= until));
   let qty = 0; let cost = 0; let seen = false;
   for (const t of list) {
     const inflow = t.type === 'transfer' ? t.to_account_id === account.id : t.type === 'income';

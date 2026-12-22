@@ -6,7 +6,7 @@ import { Field, Group, Icon, Item, Page, Section, Seg, Toggle, back, downloadTex
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { Sheet } from '../ui/kit.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
-import { monthRange, thisMonth, todayStr, ymd } from '../lib/dates.js';
+import { monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
 import { APP } from '../config.js';
 import { useBackupHealth } from '../ui/useBackup.js';
@@ -134,7 +134,7 @@ export function Export() {
     const lo = new Date(`${f.from}T00:00:00`).getTime(); const hi = new Date(`${f.to}T23:59:59.999`).getTime();
     const cats = f.categoryId ? data.tree.descendants(f.categoryId) : null;
     return data.transactions.filter((t) => {
-      const ms = Date.parse(t.occurred_at);
+      const ms = tms(t.occurred_at);
       if (ms < lo || ms > hi) return false;
       if (f.accountId && t.account_id !== f.accountId && t.to_account_id !== f.accountId) return false;
       if (cats && !cats.has(t.category_id)) return false;

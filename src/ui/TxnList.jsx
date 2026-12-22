@@ -1,8 +1,9 @@
 // 交易清單（依日期分組）。給首頁、明細頁、帳戶頁共用。
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Tile, categoryIcon, useUI } from './kit.jsx';
 import { fmt } from '../lib/money.js';
-import { dayLabel, localDate, timeLabel } from '../lib/dates.js';
+import { dayLabel, localDate, timeLabel, tms } from '../lib/dates.js';
 import { counts, twdOf } from '../lib/ledger.js';
 
 /** 分類名稱：太長時只顯示最後兩層 */
@@ -16,7 +17,7 @@ export function TxnRow({ t, accountId }) {
   const { openEntry } = useUI();
   const { accById, tree } = data;
   const a = accById.get(t.account_id); const to = accById.get(t.to_account_id);
-  const future = Date.parse(t.occurred_at) > Date.now();
+  const future = tms(t.occurred_at) > Date.now();
   let title; let amount; let cur = a?.currency ?? 'TWD'; let cls = '';
   if (t.type === 'transfer') {
     title = `${a?.name ?? '?'} → ${to?.name ?? '?'}`;
@@ -59,18 +60,45 @@ export function TxnRow({ t, accountId }) {
   );
 }
 
+const FIRST = 60;
+const STEP = 150;
+/** 很長的清單：先畫前面一段，快滑到底時再補（幾千筆一次全畫手機會卡好幾秒） */
+function useMore(list) {
+  const [limit, setLimit] = useState(FIRST);
+  const last = useRef(list);
+  // 換了篩選條件就從頭開始；只是多一筆、少一筆（剛改完一筆帳）就停在原本滑到的地方
+  if (last.current !== list) {
+    if (Math.abs(last.current.length - list.length) > 2 && limit !== FIRST) setLimit(FIRST);
+    last.current = list;
+  }
+  const [el, setEl] = useState(null);
+  useEffect(() => {
+    if (!el) return undefined;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setLimit((n) => n + STEP); }, { rootMargin: '1500px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, limit]);
+  return [limit, setEl];
+}
+
 export function TxnList({ txns, accountId, empty = '還沒有紀錄', dayTotals = true }) {
   const { data } = useLedger();
+  const days = useMemo(() => {
+    const out = [];
+    for (const t of txns) {
+      const d = localDate(t.occurred_at);
+      if (!out.length || out[out.length - 1].day !== d) out.push({ day: d, items: [] });
+      out[out.length - 1].items.push(t);
+    }
+    return out;
+  }, [txns]);
+  const [limit, more] = useMore(txns);
   if (!txns.length) return <div className="list"><div className="empty">{empty}</div></div>;
-  const days = [];
-  for (const t of txns) {
-    const d = localDate(t.occurred_at);
-    if (!days.length || days[days.length - 1].day !== d) days.push({ day: d, items: [] });
-    days[days.length - 1].items.push(t);
-  }
+  let left = limit;
+  const shown = days.filter((g) => { const on = left > 0; left -= g.items.length; return on; });
   return (
     <div className="list">
-      {days.map((g) => {
+      {shown.map((g) => {
         let exp = 0;
         for (const t of g.items) {
           if (!counts(t, data.accById, true)) continue;
@@ -85,6 +113,7 @@ export function TxnList({ txns, accountId, empty = '還沒有紀錄', dayTotals 
           </div>
         );
       })}
+      {shown.length < days.length && <div ref={more} style={{ height: 60 }} aria-hidden="true" />}
     </div>
   );
 }

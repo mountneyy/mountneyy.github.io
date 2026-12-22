@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { TABLES, applyDelete, planDelete } from './data/relations.js';
 import { friendlyError } from './data/errors.js';
 import { OFFLINE_TABLES, applyOp, applyOps, flushOps, isNetworkError, readOutbox, stampRows, writeOutbox } from './data/outbox.js';
+import { SNAP_VERSION, hasSnapshot, readSnapshot, writeSnapshot } from './data/snapshot.js';
+import { keepSame, mergeShared, sharedPlan } from './data/sync.js';
 import { buildTree } from './lib/categories.js';
 import { makeFx } from './lib/fx.js';
 import { computeBalances, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
@@ -13,15 +15,13 @@ import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
 import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
-import { addDays, startOfDayIso, todayStr } from './lib/dates.js';
+import { addDays, cmp, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
 import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
 
 const Ctx = createContext(null);
 export const useLedger = () => useContext(Ctx);
 
-const snapKey = (id) => `ledger.snapshot.${id}`;
-/** 這台有沒有上次存的資料（有的話開 app 可以先用它把畫面打開） */
-export const hasSnapshot = (id) => { try { return !!id && localStorage.getItem(snapKey(id)) != null; } catch { return false; } };
+export { hasSnapshot };
 const isNetwork = isNetworkError;
 
 function mergeById(list, rows) {
@@ -52,15 +52,24 @@ export function LedgerProvider({ backend, user, children }) {
   // 每次寫入都先算出新的資料，同步放進 tablesRef，下一個動作讀到的一定是最新的
   // writes 記錄寫入次數：背景重新載入時如果中途有寫入，就再載一次，避免剛記的帳被舊資料蓋掉
   const writes = useRef(0);
-  // 快照跟著改：不然下次秒開看到的是上次開 app 時的樣子
+  // 手機存的那份跟著改（只寫有變的表）：下次秒開看到的就是最後的樣子；切到背景時馬上存
   const snapT = useRef(null);
-  const saveSnap = () => {
+  const snapNow = useRef(() => {});
+  snapNow.current = () => {
+    clearTimeout(snapT.current); snapT.current = null;
     if (backend.kind !== 'supabase' || backend.pending || !syncedRef.current || !tablesRef.current) return;
-    clearTimeout(snapT.current);
-    snapT.current = setTimeout(() => {
-      try { localStorage.setItem(snapKey(user.id), JSON.stringify({ tables: tablesRef.current, shared: sharedRef.current, at: Date.now() })); } catch { /* 太大就不存 */ }
-    }, 1500);
+    writeSnapshot(user.id, { tables: tablesRef.current, shared: sharedRef.current });
   };
+  useEffect(() => {
+    if (backend.kind !== 'supabase' || !syncedRef.current) return;
+    clearTimeout(snapT.current);
+    snapT.current = setTimeout(() => snapNow.current(), 1200);
+  }, [tables, shared, synced]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden' && snapT.current) snapNow.current(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); clearTimeout(snapT.current); };
+  }, []);
   // 設定是整份寫回去：還在用快照（可能是舊的）的時候先等，讀到最新的再合併送出
   const waitSynced = () => new Promise((res) => {
     const t0 = Date.now();
@@ -176,10 +185,12 @@ export function LedgerProvider({ backend, user, children }) {
     // 股價從第一筆股票交易開始（淨資產走勢要用當時的市價），沒有交易就只抓近一年
     const first = t.stock_trades.reduce((m, x) => (x.trade_date < m ? x.trade_date : m), addDays(todayStr(), -400));
     const since = addDays(first, -14);
-    const sh = await backend.loadShared({ currencies, symbols, since });
+    const plan = sharedPlan(sharedRef.current, { currencies, symbols, since });
+    const got = await backend.loadShared({ currencies, symbols, since, recent: plan.recent });
+    const sh = plan.recent ? mergeShared(sharedRef.current, got, plan.meta) : { ...got, meta: plan.meta };
+    sharedRef.current = sh;
     setShared(sh);
     setSharedReady(true);
-    sharedRef.current = sh;
     return sh;
   }, [backend]);
 
@@ -230,16 +241,19 @@ export function LedgerProvider({ backend, user, children }) {
     if (plan.remove.length) await removeRows('transactions', plan.remove);
   }
 
+  const prevOk = useRef(false); // 手上這份能不能拿來跟伺服器比對（只抓有變動的）
   const load = useCallback(async () => {
     // 先用上次存在這台裝置的資料把畫面打開，再到背景抓最新的換上去
     let cached = null;
     if (backend.kind === 'supabase' && !tablesRef.current) {
-      try { cached = JSON.parse(localStorage.getItem(snapKey(user.id)) || 'null'); } catch { /* ignore */ }
+      cached = await readSnapshot(user.id);
+      if (tablesRef.current) cached = null; // 讀的時候另一次載入已經放好了
     }
     if (cached?.tables) {
+      prevOk.current = cached.v === SNAP_VERSION; // 版本不同的舊資料只拿來先畫，不拿來比對
       cached.tables = applyOps(cached.tables, outbox.current);
       tablesRef.current = cached.tables; setTables(cached.tables);
-      sharedRef.current = cached.shared; setShared(cached.shared);
+      if (cached.shared) { sharedRef.current = cached.shared; setShared(cached.shared); }
       if (cached.shared?.fx_rates?.length) setSharedReady(true);
       setStatus({ loading: false, refreshing: true, error: null, offline: false });
     } else if (!tablesRef.current) {
@@ -252,31 +266,27 @@ export function LedgerProvider({ backend, user, children }) {
       let t;
       for (let i = 0; i < 3; i++) {
         const before = writes.current;
-        t = await backend.loadAll();
+        t = await backend.loadAll(prevOk.current ? tablesRef.current : null);
         if (writes.current === before) break;
       }
-      t = await bootstrap(t);
+      t = keepSame(tablesRef.current, await bootstrap(t));
+      prevOk.current = true;
       setTables(t);
       tablesRef.current = t;
       setSynced(true); syncedRef.current = true;
       // 股價、匯率讀不到不影響記帳：顯示提醒，其他照常（固定收支、股票損益照樣同步）
-      let sh = { fx_rates: [], stock_prices: [] };
       let warning = null;
-      try { sh = await loadShared(t); } catch (e) { warning = `股價、匯率讀取失敗：${friendlyError(e)}`; console.error(e); }
+      try { await loadShared(t); } catch (e) { warning = `股價、匯率讀取失敗：${friendlyError(e)}`; console.error(e); }
       setStatus({ loading: false, refreshing: false, error: null, offline: false, warning });
-      if (backend.kind === 'supabase') {
-        try { localStorage.setItem(snapKey(user.id), JSON.stringify({ tables: t, shared: sh, at: Date.now() })); } catch { /* 太大就不存 */ }
-      }
       await syncRecurring(t);
       await syncRealized();
     } catch (e) {
-      let snap = null;
-      try { snap = JSON.parse(localStorage.getItem(snapKey(user.id)) || 'null'); } catch { /* ignore */ }
-      if (snap && isNetwork(e)) {
-        const offTables = applyOps(snap.tables, outbox.current);
-        tablesRef.current = offTables; setTables(offTables); setShared(snap.shared);
-        setStatus({ loading: false, refreshing: false, error: null, offline: true, snapshotAt: snap.at });
-      } else if (cached?.tables) {
+      // 畫面上已經有資料（剛才用快照打開的、或開著時斷線）就接著用
+      if (tablesRef.current && isNetwork(e)) {
+        const offTables = applyOps(tablesRef.current, outbox.current);
+        tablesRef.current = offTables; setTables(offTables);
+        setStatus({ loading: false, refreshing: false, error: null, offline: true });
+      } else if (tablesRef.current) {
         // 已經用快取打開了：不要整個畫面變錯誤頁，顯示提醒就好
         setStatus({ loading: false, refreshing: false, error: null, offline: false, warning: `更新失敗：${friendlyError(e)}` });
       } else {
@@ -311,15 +321,31 @@ export function LedgerProvider({ backend, user, children }) {
   }, [backend, load, loadShared]);
 
   // ---------- 衍生資料 ----------
-  const derived = useMemo(() => {
-    if (!tables) return null;
-    const accounts = [...tables.accounts].sort((a, b) => (a.sort_order - b.sort_order) || String(a.created_at).localeCompare(String(b.created_at)));
+  // 換日、或未來日期的交易（例如股票交割）到時間了：重算一次。資料沒變時畫面不會自己重算，所以要另外看時間
+  const [dayTick, setDayTick] = useState(() => todayStr());
+  useEffect(() => {
+    const born = Date.now();
+    const futures = (tables?.transactions ?? []).map((t) => tms(t.occurred_at)).filter((x) => x > born);
+    const look = () => {
+      const due = futures.filter((x) => x <= Date.now()).length;
+      setDayTick(due ? `${todayStr()}|${due}` : todayStr());
+    };
+    const id = setInterval(() => { if (document.visibilityState === 'visible') look(); }, 60e3);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', look); };
+  }, [tables?.transactions]);
+
+  // 分兩段：帳本數字只看帳戶、交易、分類、股票；改設定（倉鼠每個動作都會存設定）不用重算整本帳
+  const { accounts: tA, categories: tC, transactions: tT, stock_trades: tS, manual_prices: tP } = tables ?? {};
+  const book = useMemo(() => {
+    if (!tA) return null;
+    const accounts = [...tA].sort((a, b) => (a.sort_order - b.sort_order) || cmp(String(a.created_at), String(b.created_at)));
     const accById = new Map(accounts.map((a) => [a.id, a]));
-    const tree = buildTree(tables.categories);
+    const tree = buildTree(tC);
     const fx = makeFx(shared.fx_rates);
-    const priceBook = makePriceBook(shared.stock_prices, tables.manual_prices);
-    const balances = computeBalances(accounts, tables.transactions);
-    const positions = runFifo(tables.stock_trades);
+    const priceBook = makePriceBook(shared.stock_prices, tP);
+    const balances = computeBalances(accounts, tT);
+    const positions = runFifo(tS);
     const holdings = valuePositions(positions, priceBook, fx);
     const stockValue = stockValueByAccount(holdings);
     // 證券戶市值換成證券戶的幣別（台幣交割的美股戶顯示台幣）
@@ -329,38 +355,43 @@ export function LedgerProvider({ backend, user, children }) {
       if (rate) v.native = Math.round((v.twd / rate) * 100) / 100;
     }
     // 股票成交日就算進持股，交割款要到交割日才扣；淨資產先把「已成交、待交割」的款項算進去，避免重複計算
-    const today = todayStr();
-    const tradeDateOf = new Map(tables.stock_trades.flatMap((t) => [[t.settlement_txn_id, t.trade_date], [t.pnl_txn_id, t.trade_date]]).filter(([id]) => id));
-    const worthTxns = tables.transactions.map((t) => (tradeDateOf.has(t.id) ? { ...t, occurred_at: startOfDayIso(tradeDateOf.get(t.id)) } : t));
-    const worthBalances = computeBalances(accounts, worthTxns.filter((t) => Date.parse(t.occurred_at) <= Date.now() || (tradeDateOf.get(t.id) ?? '9999') <= today), null);
+    const today = todayStr(); const nowMs = Date.now();
+    const tradeDateOf = new Map(tS.flatMap((t) => [[t.settlement_txn_id, t.trade_date], [t.pnl_txn_id, t.trade_date]]).filter(([id]) => id));
+    const worthTxns = !tradeDateOf.size ? tT : tT.map((t) => (tradeDateOf.has(t.id) ? { ...t, occurred_at: startOfDayIso(tradeDateOf.get(t.id)) } : t));
+    const worthBalances = computeBalances(accounts, worthTxns.filter((t) => tms(t.occurred_at) <= nowMs || (tradeDateOf.get(t.id) ?? '9999') <= today), null);
     const unsettled = new Map(accounts.map((a) => [a.id, Math.round((worthBalances.get(a.id) - balances.get(a.id)) * 100) / 100]).filter(([, v]) => v !== 0));
     const worth = netWorth({ accounts, balances: worthBalances, fx, stockValue });
     const worthStocks = worth.rows.filter((r) => r.account.type === 'brokerage').reduce((x, r) => x + r.twd, 0);
     const worthNoStocks = Math.round((worth.total - worthStocks) * 100) / 100;
-    const stockValueAt = (date) => stockValueByAccount(valuePositions(runFifo(tables.stock_trades, { until: date }), priceBook, fx, date));
+    const stockValueAt = (date) => stockValueByAccount(valuePositions(runFifo(tS, { until: date }), priceBook, fx, date));
     const stockStart = new Map();
-    for (const t of tables.stock_trades) {
+    for (const t of tS) {
       const cur = stockStart.get(t.brokerage_account_id);
       if (!cur || t.trade_date < cur) stockStart.set(t.brokerage_account_id, t.trade_date);
     }
     const worthSeries = (monthKeys, includeStocks = true) => netWorthSeries({
       accounts, txns: worthTxns, monthKeys, fx, stockValueAt, includeStocks, stockStart,
     });
-    const settings = { ...DEFAULT_SETTINGS, ...(tables.profiles[0]?.settings ?? {}) };
-    // 設定關掉「例外」：統計全部當一般收支，首頁／報表也不再分含不含
-    const useExc = settings.useExceptions !== false;
-    const pending = tables.pending_items.filter((p) => p.status === 'pending').sort((a, b) => a.due_date.localeCompare(b.due_date));
-    const txns = [...tables.transactions].sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
-    // 統計用：平攤的支出拆到後面幾個月、退款變成負支出（報表、預算、首頁本月收支、年度回顧）
-    const statTxns = statView(txns, { useExceptions: useExc }).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
     return {
-      ...tables, transactions: txns, statTxns, accounts, accById, tree, fx, priceBook, balances, positions, holdings,
-      stockValue, worth, worthStocks, worthNoStocks, stockValueAt, worthSeries, settings, useExc, ratesReady: sharedReady, pending, unsettled, worthTxns,
+      transactions: sortByTime(tT, true), accounts, accById, tree, fx, priceBook, balances, positions, holdings,
+      stockValue, worth, worthStocks, worthNoStocks, stockValueAt, worthSeries, unsettled, worthTxns,
       friendsOwe: accounts.find((a) => a.system_key === 'friends_owe'),
       feeCat: tree.bySystemKey('fee'), dividendCat: tree.bySystemKey('dividend'),
       rateFor: (currency, date) => fx.rateOn(currency, date),
     };
-  }, [tables, shared, sharedReady]);
+  }, [tA, tC, tT, tS, tP, shared, dayTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 設定關掉「例外」：統計全部當一般收支，首頁／報表也不再分含不含
+  const useExc = tables ? (tables.profiles[0]?.settings?.useExceptions ?? DEFAULT_SETTINGS.useExceptions) !== false : true;
+  // 統計用：平攤的支出拆到後面幾個月、退款變成負支出（報表、預算、首頁本月收支、年度回顧）
+  const statTxns = useMemo(() => (book ? sortByTime(statView(book.transactions, { useExceptions: useExc }), true) : null), [book, useExc]);
+
+  const derived = useMemo(() => {
+    if (!book) return null;
+    const settings = { ...DEFAULT_SETTINGS, ...(tables.profiles[0]?.settings ?? {}) };
+    const pending = tables.pending_items.filter((p) => p.status === 'pending').sort((a, b) => cmp(a.due_date, b.due_date));
+    return { ...tables, ...book, statTxns, settings, useExc, ratesReady: sharedReady, pending };
+  }, [tables, book, statTxns, useExc, sharedReady]);
 
   // ---------- 動作 ----------
   const actions = useMemo(() => {
@@ -749,7 +780,6 @@ export function LedgerProvider({ backend, user, children }) {
           if (now && settingsPending.current.length) setLocal(withPending(now.settings));
         }
       });
-      run.then(() => saveSnap()).catch(() => {});
       settingsQ.current = run.catch(() => {});
       return run;
     }

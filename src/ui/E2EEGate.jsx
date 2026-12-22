@@ -2,7 +2,7 @@
 //   不加密名單（開發者本人）→ 直接進去
 //   其他人 → 跟伺服器拿自己的鑰匙（這台也記一份，沒網路時用）→ 伺服器說還有沒加密的列就先轉換 → 進去
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasSnapshot } from '../store.jsx';
+import { hasSnapshot } from '../data/snapshot.js';
 import { createEncryptedBackend } from '../data/encrypted.js';
 import { clearDeviceKey, loadDeviceKey, saveDeviceKey } from '../data/deviceKey.js';
 import { importDataKey, unb64 } from '../lib/e2ee.js';

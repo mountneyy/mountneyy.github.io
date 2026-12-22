@@ -2,7 +2,7 @@
 // 成本算法跟國泰一致：先買的先賣（FIFO），買進手續費算進成本，賣出的手續費＋交易稅從賣出金額扣掉。
 
 import { round2 } from './money.js';
-import { addBusinessDays, addDays, startOfDayIso } from './dates.js';
+import { addBusinessDays, addDays, cmp, startOfDayIso } from './dates.js';
 import { uid } from './ledger.js';
 
 export const posKey = (t) => `${t.brokerage_account_id}|${t.market}|${t.symbol}`;
@@ -13,9 +13,9 @@ const EPS = 1e-9;
 export function runFifo(trades, { until } = {}) {
   const list = trades
     .filter((t) => !until || t.trade_date <= until)
-    .sort((a, b) => a.trade_date.localeCompare(b.trade_date)
+    .sort((a, b) => cmp(a.trade_date, b.trade_date)
       || SIDE_ORDER[a.side] - SIDE_ORDER[b.side]
-      || String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+      || cmp(String(a.created_at ?? ''), String(b.created_at ?? '')));
   const pos = new Map();
   for (const t of list) {
     const k = posKey(t);
@@ -70,14 +70,15 @@ export function makePriceBook(stockPrices = [], manualPrices = []) {
   stockPrices.forEach((r) => add(r, 'auto'));
   manualPrices.forEach((r) => add(r, 'manual'));
   for (const list of map.values()) {
-    list.sort((a, b) => a.date.localeCompare(b.date) || (a.source === 'manual' ? 1 : -1));
+    list.sort((a, b) => cmp(a.date, b.date) || (a.source === 'manual' ? 1 : -1));
   }
   function lookup(market, symbol, date) {
     const list = map.get(`${market}|${symbol}`);
     if (!list?.length) return null;
     if (!date) return list[list.length - 1];
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].date <= date) return list[i];
-    return null;
+    let lo = 0; let hi = list.length - 1; let ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid].date <= date) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans >= 0 ? list[ans] : null;
   }
   const name = (market, symbol) => map.get(`${market}|${symbol}`)?.findLast((r) => r.name)?.name ?? '';
   return { lookup, name };

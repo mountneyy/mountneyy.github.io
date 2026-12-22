@@ -8,7 +8,7 @@ import { TxnList } from '../ui/TxnList.jsx';
 import { Donut, LineChart, MonthBars } from '../ui/charts.jsx';
 import { categoryBreakdown, counts, monthlyTrend, summarize, twdOf } from '../lib/ledger.js';
 import { fmt } from '../lib/money.js';
-import { lastMonths, monthLabel, monthRange, thisMonth } from '../lib/dates.js';
+import { lastMonths, monthLabel, monthRange, thisMonth, tms } from '../lib/dates.js';
 
 // 報表的期間、收支、含例外：在報表和點進去的頁面之間共用（換頁不會跑掉）
 const RS = { view: 'cat', period: null, month: thisMonth(), year: Number(thisMonth().slice(0, 4)), kind: 'expense', incl: null };
@@ -40,7 +40,7 @@ function useFilteredOut(catSet, kind, range, incl) {
     let n = 0; let sum = 0;
     for (const t of data.statTxns) {
       if (t.type !== kind || !catSet.has(t.category_id)) continue;
-      const ms = Date.parse(t.occurred_at);
+      const ms = tms(t.occurred_at);
       if (ms < lo || ms >= hi || !counts(t, data.accById, true) || counts(t, data.accById, incl)) continue;
       n += 1; sum += twdOf(t);
     }
@@ -184,7 +184,7 @@ export function ReportTxns({ id }) {
     const set2 = catSet;
     const lo = range.from.getTime(); const hi = range.to.getTime();
     return data.statTxns.filter((t) => t.type === node.kind && set2.has(t.category_id) && counts(t, data.accById, rs.incl)
-      && Date.parse(t.occurred_at) >= lo && Date.parse(t.occurred_at) < hi);
+      && tms(t.occurred_at) >= lo && tms(t.occurred_at) < hi);
   }, [data, catId, self, range.from.getTime(), range.to.getTime(), rs.incl]);
   const total = txns.reduce((x, t) => x + twdOf(t), 0);
   if (!node) return <Page title="明細" onBack={() => back('reports')}><div className="card">找不到這個分類</div></Page>;

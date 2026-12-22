@@ -622,6 +622,13 @@ insert into backup.snapshots (reason, counts, checksum, data, user_id) select 'b
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 select t.throws($$select public.restore_my_backup((select d from t_plain))$$, '太多次', '還原：一天最多 5 次');
 
+-- 手機只抓有變動的：核對碼只算自己的，跟自己加總一致
+select t.ok((public.txn_stamp()->>'n')::int = (select count(*) from public.transactions)
+        and public.txn_stamp()->>'s' = (select coalesce(sum((extract(epoch from updated_at) * 1000000)::bigint), 0)::text from public.transactions), '同步：核對碼');
+select set_config('role', 'postgres', false);
+select t.ok(not has_function_privilege('anon', 'public.txn_stamp()', 'execute'), '同步：沒登入不能用');
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+
 -- 刪帳號：快照裡也清掉，別人的不動
 select public.delete_my_account();
 select set_config('role', 'postgres', false);

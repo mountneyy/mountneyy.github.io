@@ -30,7 +30,7 @@ export function applyOp(tables, op) {
   if (op.op === 'insert') return { ...tables, [op.table]: mergeById(list, op.rows) };
   if (op.op === 'update') {
     if (!list.some((r) => r.id === op.id)) return tables;
-    return { ...tables, [op.table]: list.map((r) => (r.id === op.id ? { ...r, ...op.patch } : r)) };
+    return { ...tables, [op.table]: list.map((r) => (r.id === op.id ? { ...r, ...op.patch, updated_at: null } : r)) }; // null＝還沒跟資料庫核對
   }
   if (op.op === 'remove') {
     const plan = planDelete(tables, op.table, op.ids.filter((id) => list.some((r) => r.id === id)));
@@ -47,7 +47,7 @@ export function stampRows(rows, uid) {
   return rows.map((r) => ({
     parent_id: null, group_id: null, pending_item_id: null, counterparty: null, source: 'manual', is_exception: false,
     note: '', to_account_id: null, to_amount: null, to_fx_rate: null, category_id: null,
-    ...r, user_id: uid, created_at: now, updated_at: now,
+    ...r, user_id: uid, created_at: now, updated_at: null, // 更新時間由資料庫填，重新整理時才知道要換成資料庫那份
   }));
 }
 
@@ -60,7 +60,7 @@ export async function flushOps(backend, ops) {
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i];
     try {
-      if (op.op === 'insert') await backend.insert(op.table, op.rows, { onConflict: 'id', ignoreDuplicates: true });
+      if (op.op === 'insert') await backend.insert(op.table, op.rows.map(({ updated_at: _u, ...r }) => r), { onConflict: 'id', ignoreDuplicates: true });
       else if (op.op === 'update') await backend.update(op.table, op.id, op.patch);
       else if (op.op === 'remove') await backend.remove(op.table, op.ids);
     } catch (e) {

@@ -1,3 +1,4 @@
+import { tms } from '../lib/dates.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
@@ -153,11 +154,11 @@ export function AccountDetail({ id }) {
   const mask = useBal();
   const a = data.accById.get(id);
   const txns = useMemo(() => data.transactions.filter((t) => (t.account_id === id || t.to_account_id === id)
-    && (kind === 'all' || (kind === 'future' ? Date.parse(t.occurred_at) > Date.now() : Date.parse(t.occurred_at) <= Date.now()))), [data.transactions, id, kind]);
+    && (kind === 'all' || (kind === 'future' ? tms(t.occurred_at) > Date.now() : tms(t.occurred_at) <= Date.now()))), [data.transactions, id, kind]);
   if (!a) return <Page title="帳戶" onBack={() => back('accounts')}><Empty>找不到這個帳戶</Empty></Page>;
   const isBrk = a.type === 'brokerage';
   const bal = data.balances.get(id);
-  const hasFuture = data.transactions.some((t) => (t.account_id === id || t.to_account_id === id) && Date.parse(t.occurred_at) > Date.now());
+  const hasFuture = data.transactions.some((t) => (t.account_id === id || t.to_account_id === id) && tms(t.occurred_at) > Date.now());
   if (isBrk) {
     return (
       <Page title={a.name} onBack={() => back('stocks')} right={<button className="link" onClick={() => setEdit(true)}>編輯</button>}>

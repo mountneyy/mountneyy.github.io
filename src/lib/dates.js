@@ -1,6 +1,26 @@
 // 日期工具：一律用裝置的當地時間（台灣使用者＝台北時間）
 // 日期字串格式統一為 'YYYY-MM-DD'，月份為 'YYYY-MM'
 
+/** 字串比大小（日期、編號用；localeCompare 會慢上百倍） */
+export const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// 交易時間字串 → 毫秒。同一筆會在很多地方用到，解析一次就記著
+const seen = new Map();
+export function tms(iso) {
+  let v = seen.get(iso);
+  if (v === undefined) {
+    if (seen.size > 60000) seen.clear();
+    v = Date.parse(iso); seen.set(iso, v);
+  }
+  return v;
+}
+/** 照交易時間排（desc＝新的在前），不改原陣列 */
+export function sortByTime(list, desc = false) {
+  const keyed = list.map((t) => [tms(t.occurred_at), t]);
+  keyed.sort(desc ? (a, b) => b[0] - a[0] : (a, b) => a[0] - b[0]);
+  return keyed.map((x) => x[1]);
+}
+
 export const pad = (n) => String(n).padStart(2, '0');
 
 export function ymd(d) {
@@ -13,7 +33,7 @@ export function parseYmd(s) {
 }
 
 /** 交易時間（ISO）→ 當地日期 'YYYY-MM-DD' */
-export const localDate = (iso) => ymd(new Date(iso));
+export const localDate = (iso) => ymd(new Date(tms(iso)));
 export const monthKey = (iso) => localDate(iso).slice(0, 7);
 export const todayStr = (now = new Date()) => ymd(now);
 export const thisMonth = (now = new Date()) => ymd(now).slice(0, 7);
