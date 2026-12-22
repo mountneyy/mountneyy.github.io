@@ -386,7 +386,7 @@ export function ensure(s) {
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
     stash: s.stash ?? [],
-    furPicks: s.furPicks ?? 0, themedPicks: s.themedPicks ?? 0, found: s.found ?? {}, fresh: s.fresh ?? [],
+    furPicks: s.furPicks ?? 0, found: s.found ?? {}, fresh: s.fresh ?? [],
     bowl: s.bowl ?? [], bowlAt: s.bowlAt ?? null,
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
@@ -592,12 +592,11 @@ export function claimAllBadges(s0, days) {
   return { s, n, reward: { seeds: s.seeds - a.seeds, stars: s.stars - a.stars, tickets: s.tickets - a.tickets } };
 }
 
-// ---------- 抽獎：50 瓜子或 1 張券抽一次。保底：主題 20 抽（自選）、傳說 50 抽、神話 200 抽（自選） ----------
+// ---------- 抽獎：50 瓜子或 1 張券抽一次。保底：傳說 50 抽、神話 200 抽（自選） ----------
 export const DRAW_COST = 50;
 export const PITY = 50;
-export const EPIC_PITY = 20;       // 連 20 抽沒出主題家具，第 20 抽必出，而且自己選
 export const MYTH_PITY = 200;      // 連 200 抽沒出神話，第 200 抽必出（還有沒拿到的毛色才算）
-export const MYTH_RATE = 0.3;      // 神話（毛色）0.3%           // 連 50 抽沒出傳說，第 50 抽必出
+export const MYTH_RATE = 1;        // 神話（毛色）1%
 /** 獎品品質：名稱和顏色 */
 export const TIERS = {
   myth: { name: '神話', color: '#e5383b' },
@@ -619,18 +618,11 @@ export function chooseFur(s0, key) {
 }
 /** 還沒有的主題家具 */
 export const themedLeft = (s) => Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((p) => `${p}_${th}`)).filter((k) => !s.themed?.[k]);
-/** 主題保底：用掉一次自選，先收著（要擺再擺） */
-export function chooseThemed(s0, key) {
-  const s = ensure(s0);
-  if (s.themedPicks < 1) throw new Error('沒有自選次數');
-  if (!themedLeft(s).includes(key)) throw new Error('這件已經有了');
-  return { ...s, themedPicks: s.themedPicks - 1, themed: { ...(s.themed ?? {}), [key]: true }, fresh: [...new Set([...s.fresh, key])] };
-}
 export function drawPool(s0, availableArt) {
   const s = ensure(s0);
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
-  const themed = themedLeft(s).length > s.themedPicks ? themedLeft(s).map((k) => k.split('_')) : []; // 剩下的都選得完就不再出
+  const themed = themedLeft(s).map((k) => k.split('_'));
   const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
   const furs = furLeft(s).length > s.furPicks ? 1 : 0; // 神話：抽到可以自己選一種毛色；剩下的都選得完就不再出
   // 外觀只從這裡出（商店賣升級）；抽一次能再花的瓜子和食物大約 15 瓜子
@@ -638,11 +630,11 @@ export function drawPool(s0, availableArt) {
   // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
     { w: 28 - (furs ? MYTH_RATE : 0), tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
-    ...foods.map((k) => ({ w: 48 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
+    ...foods.map((k) => ({ w: 45 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
     { w: 6, tier: 'good', kind: 'seeds', n: 60, label: '瓜子 ×60' },
     ...((s.signin?.cards ?? 0) < 3 ? [{ w: 4, tier: 'good', kind: 'card', n: 1, label: '補簽卡' }] : []),
     ...decos.map((k) => ({ w: 8 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
-    ...themed.map(([p, th]) => ({ w: 4 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
+    ...themed.map(([p, th]) => ({ w: 7 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ...rares.map((k) => ({ w: 2 / rares.length, tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
     ...(furs ? [{ w: MYTH_RATE, tier: 'myth', kind: 'fur', label: '毛色自選' }] : []),
   ];
@@ -665,11 +657,9 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   const pool = drawPool(s, availableArt);
   const rares = pool.filter((p) => p.kind === 'rare');
   const furs = pool.filter((p) => p.kind === 'fur');
-  const themed = pool.filter((p) => p.kind === 'themed');
   let pick;
   if (furs.length && (s.stats.sinceMyth ?? 0) + 1 >= MYTH_PITY) pick = furs[Math.floor(rnd * furs.length) % furs.length];
   else if (rares.length && s.stats.sinceRare + 1 >= PITY) pick = rares[Math.floor(rnd * rares.length) % rares.length];
-  else if (themed.length && (s.stats.sinceEpic ?? 0) + 1 >= EPIC_PITY) pick = { tier: 'epic', kind: 'themedPick', label: '主題家具自選' };
   else {
     // 先照固定比例抽品質（傳說就是 2%），再在那一級裡抽一個；「上一抽的不再出」只在同一級裡換，不會讓別級的機率變高
     const tiers = {};
@@ -691,14 +681,13 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: false };
   // 抽到的都先收著，不動玩家擺好的房間；要擺按結果畫面的「擺出來」或到布置（placePrize）
   if (pick.kind === 'themed') n.themed = { ...(s.themed ?? {}), [pick.key]: true };
-  if (pick.kind === 'themedPick') n.themedPicks = s.themedPicks + 1;
   if (pick.kind === 'fur') n.furPicks = s.furPicks + 1; // 選哪一種由玩家決定（chooseFur），沒選就先存著
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };
   }
   if (['deco', 'rare', 'themed'].includes(pick.kind)) n.fresh = [...new Set([...(s.fresh ?? []), pick.key])]; // 布置裡標 NEW
-  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, sinceEpic: pick.tier === 'epic' ? 0 : (s.stats.sinceEpic ?? 0) + 1, sinceMyth: pick.kind === 'fur' ? 0 : (s.stats.sinceMyth ?? 0) + 1, lastPrize: prizeId(pick) };
+  n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, sinceMyth: pick.kind === 'fur' ? 0 : (s.stats.sinceMyth ?? 0) + 1, lastPrize: prizeId(pick) };
   return { s: n, prize: pick };
 }
 

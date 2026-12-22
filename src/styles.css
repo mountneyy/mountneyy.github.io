@@ -1123,8 +1123,6 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-up > img { width: 64px; height: 60px; object-fit: contain; } .ham-up b { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .ham-up .lv { display: inline-flex; gap: 3px; } .ham-up .lv i { width: 9px; height: 9px; border-radius: 50%; background: #e2d6c6; } .ham-up .lv i.on { background: #e0a23a; }
 .ham-up small { display: block; font-size: 12px; line-height: 1.45; color: #8b6f5c; } .ham-up small.nx { color: #b57a17; font-weight: 700; } .ham-up .btn { min-width: 74px; }
-.ham-furpick .row.four { grid-template-columns: repeat(5, 1fr); } .ham-furpick .row.four img { width: 44px; height: 44px; object-fit: contain; }
-.ham-pity.epic b { background: #9b5de5; }
 /* 整套主題擺齊：在家具和倉鼠後面慢慢飄 */
 .ham-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .ham-fx > div { position: absolute; top: 0; height: 100%; animation: ham-fall linear infinite; } .ham-fx > div svg { width: 100%; animation: ham-sway ease-in-out infinite alternate; }

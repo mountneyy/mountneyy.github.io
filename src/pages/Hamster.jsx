@@ -10,7 +10,7 @@ import {
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
-  setFur, EPIC_PITY, LEVEL_TEXT, bringBack, chooseThemed, themedLeft, MYTH_PITY, placePrize, toggleLamp, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
+  setFur, LEVEL_TEXT, bringBack, MYTH_PITY, placePrize, toggleLamp, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -410,7 +410,7 @@ function HamsterRoom({ live = true }) {
     signin: false,
     badges: badges.some((b) => b.done && !b.claimed),
     decorate: s.fresh.length > 0,
-    gacha: s.furPicks > 0 || s.themedPicks > 0,
+    gacha: s.furPicks > 0,
   };
   const full = fullNow(s, now);
   // 沒人理牠就睡；摸、抓、餵、玩會把牠吵醒，醒著 2.5 分鐘沒人理又睡回去
@@ -1238,26 +1238,6 @@ function ThemeFx({ theme }) {
   );
 }
 
-/** 主題保底：選一件還沒有的主題家具 */
-function ThemedPicker({ s, tryDo }) {
-  const left = themedLeft(s);
-  const [k0, setK] = useState(null);
-  const k = left.includes(k0) ? k0 : left[0];
-  if (!k) return null;
-  const nameOf = (x) => { const [p, th] = x.split('_'); return themedName(p, th); };
-  return (
-    <div className="ham-furpick" style={{ '--tier': TIERS.epic.color }}>
-      <span className="ham-tier-tag">史詩</span>
-      <b>選一件主題家具{s.themedPicks > 1 ? `（可以選 ${s.themedPicks} 次）` : ''}</b>
-      <img className="big" src={img(k)} alt={nameOf(k)} />
-      <div className="row four">
-        {left.map((x) => <button key={x} type="button" className={x === k ? 'on' : ''} aria-label={nameOf(x)} aria-pressed={x === k} onClick={() => setK(x)}><img src={img(x)} alt="" /></button>)}
-      </div>
-      <button type="button" className="btn primary block" onClick={() => tryDo((x) => chooseThemed(x, k), { text: nameOf(k), icon: k, sub: '收進布置了' })}>就選{nameOf(k)}</button>
-    </div>
-  );
-}
-
 const Star = () => <img className="ham-ico" src={rawImg('icon_star')} alt="星星" />;
 const QUEST_ICON = { name: 'hamster_front', feed: 'icon_feed', pet: 'hamster_t_idle', clean: 'floor_sandbath', wheel: 'wheel_1', game: 'floor_blocks', hide: 'tunnel_1', fav: 'food_strawberry', sign3: 'icon_signin' };
 const TASK_ICON = { daily: 'icon_tasks', three: 'icon_album', cats: 'icon_shop', confirm: 'icon_feed', morning: 'icon_star', clear: 'icon_signin', week: 'icon_signin', month: 'icon_album', streak: 'stamp_paw', total: 'icon_trophy' };
@@ -1363,7 +1343,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
   return (
     <Sheet title="抽獎" onClose={onClose}>
       <div className={`ham-gacha${spin ? ' spin' : ''}`}>
-        {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : s.furPicks > 0 && (!prize || prize.kind === 'fur') ? <FurPicker s={s} tryDo={tryDo} /> : s.themedPicks > 0 && (!prize || prize.kind === 'themedPick') ? <ThemedPicker s={s} tryDo={tryDo} /> : prize && prize.kind !== 'fur' && prize.kind !== 'themedPick' ? (
+        {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : s.furPicks > 0 && (!prize || prize.kind === 'fur') ? <FurPicker s={s} tryDo={tryDo} /> : prize && prize.kind !== 'fur' ? (
           <div className={`ham-prize tier-${prize.tier}`} style={{ '--tier': TIERS[prize.tier]?.color }}>
             <span className="ham-tier-tag">{TIERS[prize.tier]?.name}</span>
             <img className="ham-cap-open" src={img('capsule_open')} alt="" />
@@ -1384,7 +1364,6 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}><img className="ham-ico" src={img('capsule_gold')} alt="抽獎券" />用券抽（{s.tickets}）</button>
       </div>
       {furLeft(s).length > s.furPicks && <div className="ham-pity myth"><span>神話保底</span><i><b style={{ width: `${((s.stats.sinceMyth ?? 0) / MYTH_PITY) * 100}%` }} /></i><span>{s.stats.sinceMyth ?? 0}/{MYTH_PITY}</span></div>}
-      {themedLeft(s).length > s.themedPicks && <div className="ham-pity epic"><span>主題保底</span><i><b style={{ width: `${((s.stats.sinceEpic ?? 0) / EPIC_PITY) * 100}%` }} /></i><span>{s.stats.sinceEpic ?? 0}/{EPIC_PITY}</span></div>}
       <div className="ham-pity"><span>傳說保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
       {(() => {
         const pool = drawPool(s, ART);
