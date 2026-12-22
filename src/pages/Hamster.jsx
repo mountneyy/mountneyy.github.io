@@ -53,6 +53,8 @@ function useLoop(key) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     const ms = OV_MS[key] ?? ACT_MS[key];
+    // 睡覺不動：停在中間那格（三格大小不一樣，一直播看起來在抖）
+    if (key === 'sleep' || key === 'rest') { setStep(1); return undefined; }
     setStep(0);
     if (!ms) return undefined;
     let i = 0; let t;
@@ -243,6 +245,7 @@ function useHamsterAI(state, mood, onRun, arRef) {
       const tun = state.placed.tunnel && mood !== 'sad' ? sp('tunnel') : null;
       const bd = state.decos?.bedding?.placed ? sp('bedding') : null;
       const sb = state.decos?.sandbath?.placed && mood !== 'sad' ? sp('sandbath') : null;
+      const hs = state.placed.house ? sp('house') : null;
       const plan = mood === 'sad'
         ? [[55, () => act('hamster_sad', rand(4000, 7000))], [30, () => walkTo(near(p.x, 10, AREA.x0, AREA.x1), near(p.y, 5, AREA.y0, AREA.y1), back)], [15, () => act('hamster_wash', 4000)]]
         : [
@@ -251,6 +254,8 @@ function useHamsterAI(state, mood, onRun, arRef) {
           [7, () => act('hamster_wash', rand(3500, 5000))],
           [trait === '好奇' ? 12 : 5, () => act('hamster_stand', 3000)],
           [4, () => act('hamster_idle', 4000)],
+          // 走到小屋門口，整隻扁扁趴在門前發呆
+          [hs ? 8 : 0, () => walkTo(hs.x, Math.min(AREA.y1, hs.y + 2), () => act('hamster_t_melt', rand(7000, 12000), { flip: false }))],
           [bd ? 12 : 0, () => walkTo(bd.x + rand(-7, 7), Math.min(AREA.y1, bd.y - 1), () => act(Math.random() < 0.5 ? 'hamster_push' : 'hamster_dig', rand(3500, 5000)))],
           [bd ? 5 : 0, () => walkTo(bd.x, Math.min(AREA.y1, bd.y - 1), () => walkTo(rand(AREA.x0, AREA.x1), rand(AREA.y0, AREA.y1), () => act('hamster_push', 2500), { carry: true }))],
           [sb ? 5 : 0, () => walkTo(sb.x, Math.min(AREA.y1, sb.y - 1), () => { act('hamster_idle', 5000, { x: sb.x, y: sb.y - 1, hidden: true, inSand: true }); setTimeout(() => act('hamster_wash', 3000, { hidden: false, inSand: false, x: Math.min(AREA.x1, sb.x + 10), y: Math.min(AREA.y1, sb.y) }), 5000); })],
