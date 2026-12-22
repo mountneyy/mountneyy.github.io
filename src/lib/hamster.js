@@ -479,6 +479,8 @@ export const RARES = {
 const hasRare = (s, k) => (RARES[k].slot ? !!s.rares?.[RARES[k].slot] : !!s.decos[k]);
 
 // ---------- 成就 ----------
+// 任務（連續 3/7/14/30 天、累積 10/30/100/365 天）和新手任務已經給過獎勵的事，這裡不要再給一次；
+// 也不要在已經上線的階段下面補更低的階段，不然領過高階的人會看到「又要再領一次」。
 // 每條成就分好幾階：val 是現在的數字，goals 是 [目標, 獎勵, id]。id 存在存檔裡（s.badges），不要改、不要重複
 const S = (seeds, tickets, stars) => ({ ...(seeds ? { seeds } : {}), ...(tickets ? { tickets } : {}), ...(stars ? { stars } : {}) });
 const count = (o) => Object.values(o ?? {}).filter(Boolean).length;
@@ -494,20 +496,19 @@ export function longestStreak(days) {
 export const BADGE_GROUPS = { record: '記帳', care: '照顧', food: '美食', collect: '收藏', play: '遊玩', bond: '陪伴' };
 export const BADGE_SERIES = [
   { key: 'days', group: 'record', name: '記帳達人', icon: 'icon_tasks', unit: '天', text: '累積記帳', val: (s, days) => days.size,
-    goals: [[7, S(50), 'days7'], [30, S(100, 1), 'days30'], [100, S(0, 2), 'days100'], [200, S(300, 3), 'days200'], [365, S(500, 5, 10), 'days365']] },
+    goals: [[50, S(150, 1), 'days50'], [100, S(0, 2), 'days100'], [200, S(300, 3), 'days200'], [500, S(600, 6, 15), 'days500']] },
   { key: 'streak', group: 'record', name: '不中斷', icon: 'icon_signin', unit: '天', text: '最長連續記帳', val: (s, days) => longestStreak(days),
-    goals: [[7, S(50), 'st7'], [30, S(150, 2), 'st30'], [60, S(200, 3, 5), 'st60'], [100, S(300, 5, 10), 'st100']] },
+    goals: [[60, S(200, 3, 5), 'st60'], [100, S(300, 5, 10), 'st100'], [200, S(500, 6, 15), 'st200']] },
   { key: 'sign', group: 'record', name: '每天報到', icon: 'stamp_paw', unit: '天', text: '簽到', val: (s) => s.signin.total,
     goals: [[7, S(50), 'sign7'], [30, S(200, 1), 'sign30'], [100, S(300, 3), 'sign100']] },
   { key: 'feed', group: 'care', name: '好好吃飯', icon: 'icon_feed', unit: '次', text: '餵食', val: (s) => s.stats.feeds,
     goals: [[1, S(0, 0, 2), 'feed1'], [50, S(100), 'feed50'], [200, S(150, 1), 'feed200'], [1000, S(300, 3), 'feed1000']] },
   { key: 'pet', group: 'care', name: '摸不停', icon: 'hamster_t_idle', unit: '次', text: '摸摸', val: (s) => s.stats.pets,
-    goals: [[10, S(20), 'pet10'], [100, S(100), 'pet100'], [500, S(150, 1), 'pet500'], [2000, S(300, 3), 'pet2000']] },
+    goals: [[100, S(100), 'pet100'], [500, S(150, 1), 'pet500'], [2000, S(300, 3), 'pet2000']] },
   { key: 'clean', group: 'care', name: '愛乾淨', icon: 'floor_sandbath', unit: '次', text: '清理', val: (s) => s.stats.cleans ?? 0,
     goals: [[10, S(40), 'clean10'], [100, S(120, 1), 'clean100'], [500, S(250, 2), 'clean500']] },
   { key: 'dex', group: 'food', name: '美食家', icon: 'food_strawberry', unit: '種', text: '吃過的食物', val: (s) => count(s.ate),
     goals: [[6, S(60), 'dex6'], [12, S(150, 1), 'dex12'], [Object.keys(FOODS).length, S(0, 0, 5), 'dexAll']] },
-  { key: 'fav', group: 'food', name: '最懂牠', icon: 'food_seed', unit: '', text: '找出最愛的食物', val: (s) => (s.favKnown ? 1 : 0), goals: [[1, S(50), 'fav1']] },
   { key: 'kinds', group: 'collect', name: '住得舒服', icon: 'house_1', unit: '種', text: '擁有的家具種類', val: (s) => Object.keys(FURNITURE).filter((k) => (s.owned[k] ?? 0) >= 1).length,
     goals: [[Object.keys(FURNITURE).length, S(80), 'all1']] },
   { key: 'max', group: 'collect', name: '豪華裝潢', icon: 'house_3', unit: '件', text: '最高級家具', val: maxed,
@@ -536,7 +537,7 @@ export const BADGE_SERIES = [
     goals: [[7, S(50), 'bond7'], [30, S(150, 1), 'bond30'], [100, S(300, 3, 5), 'bond100'], [365, S(600, 6, 15), 'bond365']] },
 ];
 export const BADGES = BADGE_SERIES.flatMap((b) => b.goals.map(([goal, reward, id], i) => ({ id, series: b.key, level: i + 1, goal, reward, title: b.goals.length > 1 ? `${b.name} ${['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][i]}` : b.name, test: (s, days) => b.val(s, days) >= goal })));
-export const badgeList = (s0, days) => { const s = ensure(s0); return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: s.badges.includes(b.id) })); };
+export const badgeList = (s0, days) => { const s = ensure(s0); const top = {}; for (const b of BADGES) if (s.badges.includes(b.id)) top[b.series] = b.level; return BADGES.map((b) => ({ ...b, done: b.test(s, days), claimed: b.level <= (top[b.series] ?? 0) })); }; // 領過高階的，下面的都算領過
 /** 給畫面用：每條成就現在到哪一階、進度多少（now＝正在進行或等著領的那一階，全部領完是最後一階） */
 export function badgeSeries(s0, days) {
   const s = ensure(s0); const list = badgeList(s, days);
@@ -549,7 +550,7 @@ export function badgeSeries(s0, days) {
 export function claimBadge(s0, id, days) {
   const s = ensure(s0);
   const b = BADGES.find((x) => x.id === id);
-  if (!b || !b.test(s, days) || s.badges.includes(id)) throw new Error('還不能領');
+  if (!b || !b.test(s, days) || badgeList(s, days).find((x) => x.id === id).claimed) throw new Error('還不能領');
   return { ...s, seeds: s.seeds + (b.reward.seeds ?? 0), stars: s.stars + (b.reward.stars ?? 0), tickets: s.tickets + (b.reward.tickets ?? 0), badges: [...s.badges, id] };
 }
 /** 一次領完所有達成的。回傳 { s, n, reward: { seeds, stars, tickets } } */

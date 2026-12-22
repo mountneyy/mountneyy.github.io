@@ -487,6 +487,12 @@ test('成就：id 不重複、舊的還在、進度、一次領完、收回測�
   expect(f.cur.id).toBe('feed50'); expect(f.ready).toBe(1); expect(f.value).toBe(60);
   const r = H.claimAllBadges(s, new Set()); expect(r.n).toBe(1); expect(r.reward.seeds).toBe(100);
   expect(() => H.claimAllBadges(r.s, new Set())).toThrow();
+  // 領過高階，下面的不會再出現可以領
+  const hi = { ...s, stats: { ...s.stats, feeds: 250 }, badges: ['feed200'] };
+  expect(H.badgeList(hi, new Set()).filter((b) => b.series === 'feed' && b.done && !b.claimed)).toEqual([]);
+  // 跟任務給獎勵的天數不重複（100 天是原本就有的成就）
+  const days = H.BADGE_SERIES.find((b) => b.key === 'days').goals.map((g) => g[0]); const st = H.BADGE_SERIES.find((b) => b.key === 'streak').goals.map((g) => g[0]);
+  expect(days.filter((d) => H.TOTAL_GOALS.some(([n]) => n === d))).toEqual([100]); expect(st.filter((d) => H.STREAK_GOALS.some(([n]) => n === d))).toEqual([]);
   const [g, got] = H.applyGift({ ...s, furs: { peach: true, matcha: true }, fur: 'peach' }, { takeFurs: ['peach', 'caramel'] });
   expect(g.furs).toEqual({ matcha: true }); expect(g.fur).toBe(null); expect(got).toEqual(['收回 1 種測試毛色']);
 });
