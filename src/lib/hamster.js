@@ -494,7 +494,7 @@ export function longestStreak(days) {
   return best;
 }
 export const BADGE_GROUPS = { record: '記帳', care: '照顧', food: '美食', collect: '收藏', play: '遊玩', skill: '高手', bond: '陪伴' };
-/** 跑輪衝刺：點一下跑幾公里。可以很多手指一起點，10 秒 450 下＝1.8 公里 */
+/** 跑輪衝刺：點一下跑幾公里。可以很多手指一起點，10 秒 350 下＝1.4 公里 */
 export const KM_PER_TAP = 0.004;
 const SKILL = ([a, b, c], id) => [[a, S(40), `${id}G1`], [b, S(80, 1), `${id}G2`], [c, S(150, 2, 2), `${id}G3`]];
 /** 達到了沒：low 的是越少越好（0 是還沒玩過） */
@@ -541,7 +541,7 @@ export const BADGE_SERIES = [
   // 玩得好：看單局最佳成績（s.best）。門檻用模擬訂的：接瓜子一局約掉 55 顆、哪個洞出現 16 次、翻翻看記憶完美約 8–10 步
   { key: 'bCatch', group: 'skill', name: '神接手', icon: 'food_seed', unit: '顆', text: '接瓜子最多', val: (s) => s.best?.catch ?? 0, goals: SKILL([25, 38, 48], 'catch') },
   { key: 'bMemory', group: 'skill', name: '過目不忘', icon: 'icon_album', unit: '步', text: '翻翻看最少', low: true, val: (s) => s.best?.memory ?? 0, goals: SKILL([13, 10, 8], 'memory') },
-  { key: 'bSprint', group: 'skill', name: '飛毛腿', icon: 'wheel_3', unit: '公里', text: '衝刺最遠', val: (s) => Math.round((s.best?.sprint ?? 0) * KM_PER_TAP * 100) / 100, goals: SKILL([0.3, 0.9, 1.8], 'sprint') },
+  { key: 'bSprint', group: 'skill', name: '飛毛腿', icon: 'wheel_3', unit: '公里', text: '衝刺最遠', val: (s) => Math.round((s.best?.sprint ?? 0) * KM_PER_TAP * 100) / 100, goals: SKILL([0.3, 0.8, 1.4], 'sprint') },
   { key: 'bPeek', group: 'skill', name: '火眼金睛', icon: 'tunnel_1', unit: '次', text: '哪個洞最多', val: (s) => s.best?.peek ?? 0, goals: SKILL([8, 12, 15], 'peek') },
   { key: 'bStuff', group: 'skill', name: '無底頰囊', icon: 'hamster_cheeks', unit: '顆', text: '塞頰囊最多', val: (s) => s.best?.stuff ?? 0, goals: SKILL([5, 10, 15], 'stuff') },
   { key: 'bAll', group: 'skill', name: '全能高手', icon: 'icon_trophy', unit: '個', text: '遊戲達到最高門檻', val: (s) => BADGE_SERIES.filter((b) => b.group === 'skill' && b.key !== 'bAll' && reached(b, b.val(s), b.goals[2][0])).length,

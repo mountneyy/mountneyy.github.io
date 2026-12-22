@@ -510,5 +510,5 @@ test('小遊戲玩得好：記最佳成績、翻翻看越少越好、全能高�
   s = H.finishGame(s, 0, d, 'stuff'); expect(s.best.stuff).toBeUndefined();
   s = H.finishGame(s, 240, d, 'sprint'); expect(on(s)).toContain('sprintG2'); expect(on(s)).not.toContain('sprintG3'); expect(H.bestText(s, 'sprint')).toBe('0.96 公里');
   expect(on(s)).toContain('ace1'); expect(on(s)).not.toContain('ace3');
-  s = { ...s, best: { catch: 48, memory: 8, sprint: 450, peek: 15, stuff: 15 } }; expect(on(s)).toContain('ace5');
+  s = { ...s, best: { catch: 48, memory: 8, sprint: 350, peek: 15, stuff: 15 } }; expect(on(s)).toContain('ace5');
 });
