@@ -312,6 +312,10 @@ export function applyGift(s, g = {}) {
     if (!DECOS[k] || n.decos[k]) continue;
     n.decos[k] = { placed: true }; got.push(DECOS[k].name);
   }
+  for (const k of g.furs ?? []) {
+    if (!FURS[k] || n.furs?.[k]) continue;
+    n.furs = { ...(n.furs ?? {}), [k]: true }; got.push(`毛色${FURS[k].name}`);
+  }
   for (const [f, label] of [['seeds', '瓜子'], ['stars', '星星'], ['tickets', '抽獎券']]) {
     if (g[f] > 0) { n[f] = (n[f] ?? 0) + g[f]; got.push(`${label} ${g[f]}`); }
   }
