@@ -997,3 +997,13 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-door img { position: absolute; transform: translate(-50%, -93%); }
 .ham-room .ham-door { pointer-events: auto; cursor: pointer; }
 .ham-room .ham-ov-tap { pointer-events: auto; }
+/* 食盆 */
+.ham-pile { aspect-ratio: 1; }
+.ham-pile img { position: absolute; width: 30%; transform: translate(-50%, -100%); }
+.ham-room.moving .ham-pile { pointer-events: none; }
+.ham-bowl-tap { position: absolute; transform: translate(-50%, -100%); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.ham-bowl-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 6px; }
+.ham-bowl-head span { font-size: 13px; color: var(--muted); }
+.ham-meter-line { height: 8px; margin-bottom: 12px; border-radius: 4px; background: #e8dccb; overflow: hidden; }
+.ham-meter-line i { display: block; height: 100%; background: #e0a23a; }
+.ham-bowl-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

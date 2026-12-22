@@ -252,13 +252,14 @@ export function craveOf(s, today) {
 
 export const STASH_FULL = 85;  // （舊版：太飽還餵會藏起來；現在餵了都直接吃，之前藏的照樣會拿出來吃）
 export const STASH_MAX = 8;
-export function feed(s, key, now = Date.now()) {
-  if (!(s.food[key] > 0)) throw new Error('沒有這個食物了');
+/** fromBowl：食盆裡的（已經從背包拿出來了，不再扣背包；盆裡只剩吃膩的也會吃，只是飽足減半） */
+export function feed(s, key, now = Date.now(), { fromBowl = false } = {}) {
+  if (!fromBowl && !(s.food[key] > 0)) throw new Error('沒有這個食物了');
   const f = FOODS[key];
-  const food = { ...s.food, [key]: s.food[key] - 1 };
+  const food = fromBowl ? s.food : { ...s.food, [key]: s.food[key] - 1 };
   const cur = fullNow(s, now); // 吃飽了還是會吃（就是想餵），飽足度最多到 100
   const bored = boredOf(s, key);
-  if (bored >= BORED_REFUSE) throw new Error('吃膩了');
+  if (!fromBowl && bored >= BORED_REFUSE) throw new Error('吃膩了');
   const kind = FOOD_KIND[key];
   const gain = bored >= BORED_HALF ? Math.round(f.full / 2) : f.full;
   const today = dayOf(now);
@@ -362,6 +363,7 @@ export function ensure(s) {
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
     stash: s.stash ?? [],
+    bowl: s.bowl ?? [], bowlAt: s.bowlAt ?? null,
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
     farm: s.farm ?? { at: null },
@@ -677,6 +679,94 @@ export function dropSpot(kind, i, at) {
   return { x: 16 + h(`${kind}${i}${at}x`) * 68, y: 60 + h(`${kind}${i}${at}y`) * 24 };
 }
 
+
+// ---------- 食盆：一次放好幾份，餓了自己去吃（關著 app 也算） ----------
+export const BOWL_CAP = { 1: 6, 2: 10, 3: 16 };
+export const BOWL_CAP_THEME = 12;
+export const BOWL_EAT_AT = 40;    // 飽足度掉到 40 就去吃（30 以下才會難過，不會餓到）
+export const BOWL_EAT_TO = 70;    // 一餐吃到 70 左右就停，剩的留著下一餐
+/** 現在擺的食盆能放幾份（越好的盆放越多；收起來就是 0） */
+export const bowlCap = (s) => { const t = s.placed?.bowl; return !t ? 0 : BOWL_CAP[t] ?? BOWL_CAP_THEME; };
+export function putBowl(s0, key, now = Date.now()) {
+  const s = ensure(s0);
+  if (!bowlCap(s)) throw new Error('先把食盆擺出來');
+  if (!(s.food[key] > 0)) throw new Error('沒有這個食物了');
+  if (s.bowl.length >= bowlCap(s)) throw new Error('食盆滿了');
+  return { ...s, food: { ...s.food, [key]: s.food[key] - 1 }, bowl: [...s.bowl, key], bowlAt: s.bowl.length ? s.bowlAt ?? now : now };
+}
+/** 拿一份回背包；不給 key 就全部拿回來 */
+export function takeBowl(s0, key = null) {
+  const s = ensure(s0);
+  const i = key ? s.bowl.indexOf(key) : 0;
+  if (i < 0 || !s.bowl.length) throw new Error('盆裡沒有');
+  const out = key ? [key] : s.bowl;
+  const food = { ...s.food };
+  for (const k of out) food[k] = (food[k] ?? 0) + 1;
+  return { ...s, food, bowl: key ? s.bowl.filter((_, j) => j !== i) : [] };
+}
+/** 自動放滿：背包裡每種輪流放一份，種類越多越不會吃膩 */
+export function fillBowl(s0, now = Date.now()) {
+  let s = ensure(s0);
+  if (!bowlCap(s)) throw new Error('先把食盆擺出來');
+  if (s.bowl.length >= bowlCap(s)) throw new Error('食盆滿了');
+  const n0 = s.bowl.length;
+  const has = () => Object.keys(FOODS).filter((k) => s.food[k] > 0).sort((a, b) => (a === 'seed') - (b === 'seed'));
+  for (let keys = has(); keys.length && s.bowl.length < bowlCap(s); keys = has()) {
+    for (const k of keys) if (s.bowl.length < bowlCap(s)) s = putBowl(s, k, now);
+  }
+  if (s.bowl.length === n0) throw new Error('沒有食物了，去商店買');
+  return s;
+}
+/** 飽足度掉到 at 的時間 */
+function fullFallsTo(s, at) {
+  const need = (s.full - at) * DECAY_HOURS * HOUR;
+  if (need <= 0) return s.fullAt;
+  const slow = Math.max(0, (s.slowUntil ?? 0) - s.fullAt); // 吃過蛋白質的那段掉得慢
+  const inSlow = slow * (1 - SLOW_RATE);
+  return s.fullAt + (need <= inSlow ? need / (1 - SLOW_RATE) : slow + need - inSlow);
+}
+/** 牠會挑哪一份：不吃膩、不浪費（不超過 100）、渴的時候挑蔬果、有今天想吃的先吃 */
+export function pickBowl(s, now = Date.now()) {
+  const cur = fullNow(s, now); const today = dayOf(now); const thirsty = waterNow(s, now) < 40;
+  let best = null; let top = -Infinity;
+  for (const k of new Set(s.bowl)) {
+    const b = boredOf(s, k);
+    const gain = b >= BORED_HALF ? FOODS[k].full / 2 : FOODS[k].full;
+    const v = gain * 0.2 - Math.max(0, cur + gain - 100) * 2 - (b >= BORED_REFUSE ? 200 : b >= BORED_HALF ? 80 : b * 5)
+      + (k === craveOf(s, today) && s.craveDay !== today ? 60 : 0) + (thirsty && FOOD_KIND[k] === 'veg' ? 25 : 0);
+    if (v > top) { top = v; best = k; }
+  }
+  return best;
+}
+/** 從盆裡吃一份 */
+export function eatBowl(s0, now = Date.now()) {
+  const s = ensure(s0);
+  const key = pickBowl(s, now);
+  if (!key) return { s, ate: null };
+  const i = s.bowl.indexOf(key);
+  const day = s.log.day && s.log.day > dayOf(now) ? s.log.day : dayOf(now);
+  let n = bump(feed({ ...s, bowl: s.bowl.filter((_, j) => j !== i) }, key, now, { fromBowl: true }), 'feeds', day);
+  n = favCheck(note(n, dayOf(now), { ate: [key] }), key).s;
+  return { s: n, ate: key };
+}
+/** 把到現在為止該吃的都吃掉（照時間一餐一餐算，結果只跟時間有關）。回傳 { s, ate: [食物], at: 最後一餐時間 } */
+export function runBowl(s0, now = Date.now()) {
+  let s = ensure(s0); const ate = []; let at = null;
+  if (!bowlCap(s)) return { s, ate, at };
+  while (s.bowl.length) {
+    const t = Math.max(fullFallsTo(s, BOWL_EAT_AT), s.fullAt, s.bowlAt ?? now);
+    if (t > now) break;
+    do { const r = eatBowl(s, t); s = r.s; ate.push(r.ate); } while (s.bowl.length && s.full < BOWL_EAT_TO);
+    at = t;
+  }
+  return { s, ate, at };
+}
+/** 盆裡的份量夠撐幾小時（到飽足度又掉回 40 為止） */
+export function bowlHours(s0, now = Date.now()) {
+  const s = ensure(s0);
+  if (!s.bowl.length || !bowlCap(s)) return 0;
+  return Math.max(0, (fullFallsTo(runBowl(s, now + 365 * 24 * HOUR).s, BOWL_EAT_AT) - now) / HOUR);
+}
 
 // ---------- 囤糧：太飽還餵會拿去藏；餓了自己去吃；也可以翻出來拿回來 ----------
 /** 餓了（低於 40）而且有存糧：自己吃一個。回傳 { s, ate } */

@@ -438,3 +438,31 @@ test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不
   expect(px[0]).toBeGreaterThan(px[2] + 50);
   expect([...px.slice(4)]).toEqual([245, 240, 236, 255, 110, 80, 64, 255, 230, 180, 170, 255]);
 });
+
+test('食盆：放多份、餓了自己吃、關著 app 也算、結果跟檢查次數無關', async () => {
+  const H = await import('../src/lib/hamster.js');
+  const t0 = new Date('2026-12-22T08:00:00').getTime();
+  let s = H.ensure({ ...H.initHamster(t0), full: 80, fav: 'seed', favKnown: true, trait: '好奇', water: 100, waterAt: t0, dropsAt: t0, poopsAt: t0, food: { corn: 3, carrot: 3, chicken: 1, seed: 5 } });
+  expect(H.bowlCap(s)).toBe(6);
+  s = H.putBowl(s, 'corn', t0);
+  expect(s.food.corn).toBe(2); expect(s.bowl).toEqual(['corn']);
+  expect(H.takeBowl(s, 'corn').food.corn).toBe(3);
+  s = H.fillBowl(s, t0);
+  expect(s.bowl.length).toBe(6); expect(new Set(s.bowl).size).toBe(4);
+  expect(() => H.putBowl(s, 'seed', t0)).toThrow('滿');
+  expect(H.runBowl(s, t0 + 60e3).ate).toEqual([]); // 還不餓不吃
+  const hrs = H.bowlHours(s, t0); expect(hrs).toBeGreaterThan(10);
+  // 食物吃完之前都不會低於 40
+  for (let h = 0; h < hrs; h += 0.5) expect(H.fullNow(H.runBowl(s, t0 + h * H.HOUR).s, t0 + h * H.HOUR)).toBeGreaterThan(39.9);
+  // 一次補算 = 每 10 分鐘算一次
+  const end = t0 + 30 * H.HOUR; const once = H.runBowl(s, end).s;
+  let step = s; for (let t = t0; t <= end; t += 600e3) step = H.runBowl(step, t).s;
+  expect(step.bowl).toEqual(once.bowl); expect(step.recent).toEqual(once.recent);
+  expect(H.fullNow(step, end)).toBeCloseTo(H.fullNow(once, end), 3);
+  // 盆收起來就不吃；全部同一種吃膩了還是會吃，不會餓著
+  expect(H.runBowl({ ...s, placed: { ...s.placed, bowl: 0 } }, end).ate).toEqual([]);
+  expect(H.runBowl({ ...s, bowl: Array(6).fill('seed') }, t0 + 1000 * H.HOUR).ate.length).toBe(6);
+  // 早就餓著才放：從放進去那刻開始吃，不會倒回去吃
+  const late = H.putBowl({ ...s, bowl: [], full: 10, food: { corn: 1 } }, 'corn', t0 + 5 * H.HOUR);
+  const r = H.runBowl(late, t0 + 5 * H.HOUR); expect(r.ate).toEqual(['corn']); expect(r.s.fullAt).toBe(t0 + 5 * H.HOUR);
+});

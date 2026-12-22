@@ -10,7 +10,7 @@ import {
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
-  setFur, MYTH_PITY,
+  setFur, MYTH_PITY, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { FURS, furPreview, furTick, furUrl, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -33,6 +33,8 @@ const FEED = {seed: [[1, 2, 3, 2, 3, 4], [390, 225, 315, 215, 330, 360]], apple:
 const feedAnim = (key) => { const [order, ms] = FEED[key] ?? FEED.seed; return { anim: order.map((i) => `f_${FEED[key] ? key : 'seed'}_${i}`), animDurs: ms, loops: 1 }; };
 /** 睡在床墊上的位置：床圖由下往上約三分之一（床圖是正方形，高度要換算房間比例） */
 const bedRest = (sp, ar = 9 / 16) => ({ x: sp.x, y: sp.y - 0.36 * sp.w * ar });
+// 食盆裡每份食物的位置（左、底，佔盆圖的 %）
+const PILE = [[50, 47], [34, 45], [66, 45], [42, 37], [59, 37], [50, 31]];
 const KIND_TXT = { nut: '只加飽', veg: '也補水', meat: '4 小時耐餓' };
 const SQUISH = ['hamster_t_idle', 'hamster_t_low', 'hamster_t_flat', 'hamster_t_softer', 'hamster_t_melt'];
 /** 捧著吃時，食物在 hold 三格裡的位置（中心 x、中心 y、寬度，佔原圖的比例） */
@@ -488,7 +490,7 @@ function HamsterRoom({ live = true }) {
     ];
   };
   // 太飽還餵：塞頰囊，叼去小屋旁邊藏起來
-  const afterFeed = (key, fromBowl) => {
+  const afterFeed = (key) => {
     const st = latest.current.stashed;
     let n = note(latest.current, today, st ? { stashed: 1 } : { ate: [key] });
     if (!st) {
@@ -500,7 +502,6 @@ function HamsterRoom({ live = true }) {
     const info = n.fedInfo;
     if (!st && info?.crave) setTimeout(() => toast(`今天就想吃${FOODS[key].name}　瓜子 +${CRAVE_SEEDS}`), 600);
     else if (!st && info?.half) setTimeout(() => toast(`${FOODS[key].name}有點吃膩了，飽足減半`), 600);
-    if (fromBowl) setBowlFood(key);
     const go2 = () => {
       if (st) {
         act('hamster_stuff', 2000);
@@ -514,9 +515,7 @@ function HamsterRoom({ live = true }) {
       act(fa.anim[fa.anim.length - 1], total + 2500, { ...fa, food: key, flip: false });
       petT.current.push(setTimeout(() => { setBowlFood(null); act('hamster_cheeks', 2500); }, total + 400)); // 吃完鼓著腮幫子
     };
-    if (!fromBowl) { go2(); return; }
-    const bw = spotOf(latest.current, 'bowl');
-    walkTo(bw.x + 10, bw.y - 1, () => { set({ flip: false }); go2(); });
+    go2();
   };
   const refuse = (key) => { // 吃膩了：轉過去用屁股對著你
     if (boredOf(latest.current, key) < BORED_REFUSE) return false;
@@ -530,15 +529,43 @@ function HamsterRoom({ live = true }) {
     if (refuse(key)) return;
     if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
     setHolding(null);
-    afterFeed(key, false);
+    afterFeed(key);
   };
-  const doFeed = (key) => {
+  // 走到食盆前，把這幾份一份一份吃掉（存檔已經先算好，這裡只播動畫）
+  const eatAtBowl = (keys) => {
+    const bw = spotOf(latest.current, 'bowl');
+    const one = (i) => {
+      const key = keys[i]; const fa = feedAnim(key); const total = fa.animDurs.reduce((a, b) => a + b, 0);
+      setBowlFood(key);
+      act(fa.anim[fa.anim.length - 1], total + 2500, { ...fa, food: key, flip: false });
+      petT.current.push(setTimeout(() => { if (i + 1 < keys.length) { one(i + 1); return; } setBowlFood(null); act('hamster_cheeks', 2500); }, total + 400));
+    };
+    stop(); set({ hidden: false, inHouse: false, inTunnel: null, inSand: false, onWheel: false });
+    walkTo(bw.x + 10, bw.y - 1, () => { stop(); set({ flip: false }); one(0); });
+  };
+  const bowlGot = (before, n) => { // 吃到今天想吃的、發現最愛
+    if (n.craveDay !== before.craveDay) toast(`${n.name}吃到今天想吃的　瓜子 +${CRAVE_SEEDS}`);
+    else if (n.favKnown && !before.favKnown) toast(`原來${n.name}最愛吃${FOODS[n.fav].name}！⭐ +3`);
+  };
+  // 餓了自己去食盆吃。剛進來時把不在的這段一次補算
+  const seen = useRef(false);
+  const bowlBusy = moving || !!game || !!game2 || !!holding || h.grabbed || h.onWheel || (h.hidden && !h.inHouse);
+  useEffect(() => {
+    if (!live || (seen.current && bowlBusy)) return;
+    const before = latest.current;
+    const r = runBowl(before, Date.now());
+    const away = !seen.current; seen.current = true;
+    if (!r.ate.length) return;
+    save(r.s);
+    if (away && Date.now() - r.at > 120e3) {
+      const names = [...new Set(r.ate)].map((k) => FOODS[k].name);
+      toast(`你不在的時候，${r.s.name}吃了${names.slice(0, 3).join('、')}${names.length > 3 ? '…' : ''}（${r.ate.length} 份）`);
+      return;
+    }
+    bowlGot(before, r.s);
     wake();
-    if (refuse(key)) return;
-    if (!tryDo((x) => bump(feed(x, key), 'feeds', today))) return;
-    setSheet(null); setHolding(null);
-    afterFeed(key, true);
-  };
+    setTimeout(() => eatAtBowl(r.ate.slice(-3)), 600); // 等牠醒來、從屋裡出來
+  }, [now, s.bowl, bowlBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 每分鐘：跑輪里程、餓了自己吃存糧
   useEffect(() => {
@@ -548,7 +575,7 @@ function HamsterRoom({ live = true }) {
     const r = runTick(n, now);
     const delta = r.run.km - before;
     if (delta >= 0.05) { n = note(r, today, { km: delta }); dirty = true; }
-    const e = eatStash(n, now);
+    const e = n.bowl.length && n.placed.bowl ? { ate: null } : eatStash(n, now); // 盆裡有就先吃盆裡的
     if (e.ate) { n = note(e.s, today, { ate: [e.ate] }); dirty = true; toast(`牠餓了，自己去吃藏起來的${FOODS[e.ate].name}`); }
     if (dirty) save(n);
   }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -616,8 +643,9 @@ function HamsterRoom({ live = true }) {
         return true;
       case 'bowl': {
         go(sp.x + 10, sp.y - 1, () => {
-          const food = Object.keys(FOODS).find((k) => (latest.current.food[k] ?? 0) > 0);
-          if (food) eatHere(food); else act('hamster_stand', 2500); // 碗是空的：站起來聞一聞
+          const before = latest.current; const r = eatBowl(before); // 抱到盆邊：不管餓不餓都吃一份
+          if (!r.ate) { act('hamster_stand', 2500); toast('食盆是空的'); return; }
+          wake(); save(r.s); bowlGot(before, r.s); eatAtBowl([r.ate]);
         });
         return true;
       }
@@ -717,7 +745,11 @@ function HamsterRoom({ live = true }) {
       const hx = h.x; const hy = h.y - 8;
       const bw = spotOf(latest.current, 'bowl');
       if (Math.abs(p.x - hx) < 12 && Math.abs(p.y - hy) < 12) eatHere(p.key);
-      else if (s.placed.bowl && Math.abs(p.x - bw.x) < 12 && Math.abs(p.y - (bw.y - 5)) < 10) doFeed(p.key);
+      else if (s.placed.bowl && Math.abs(p.x - bw.x) < 12 && Math.abs(p.y - (bw.y - 5)) < 10) {
+        // 放進食盆：還有同一種、盆還沒滿就繼續拿著，可以一直放
+        if (tryDo((x) => putBowl(x, p.key)) && latest.current.food[p.key] > 0 && latest.current.bowl.length < bowlCap(latest.current)) setHolding({ key: p.key, x: 50, y: 82 });
+        else setHolding(null);
+      }
       return;
     }
     if (drag.current) { drag.current = null; save(latest.current); }
@@ -915,7 +947,18 @@ function HamsterRoom({ live = true }) {
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
         })()}
-        {bowlFood && !!s.placed.bowl && <img className="ham-thing" src={img(`food_${bowlFood}`)} alt="" style={{ left: `${bowl.x}%`, top: `${bowl.y - 3}%`, width: '10%', zIndex: zOfThing(slotImg('bowl', s.placed.bowl), bowl, ar) + 1 }} />}
+        {!!s.placed.bowl && (s.bowl.length > 0 || bowlFood) && (() => { // 盆裡的食物堆：最多畫 6 份
+          const list = [...(bowlFood ? [bowlFood] : []), ...s.bowl].slice(0, 6);
+          return (
+            <div className="ham-thing ham-pile" style={{ left: `${bowl.x}%`, top: `${bowl.y}%`, width: `${bowl.w}%`, zIndex: zOfThing(slotImg('bowl', s.placed.bowl), bowl, ar) + 1 }}>
+              {list.map((k, n) => [n, k]).sort((a, b) => PILE[a[0]][1] - PILE[b[0]][1]).map(([n, k]) => <img key={n} src={img(`food_${k}`)} alt="" style={{ left: `${PILE[n][0]}%`, top: `${PILE[n][1]}%` }} />)}
+            </div>
+          );
+        })()}
+        {!moving && !game && !holding && !!s.placed.bowl && (
+          <button type="button" className="ham-bowl-tap" aria-label={`食盆，${s.bowl.length} 份`} onClick={() => setSheet('bowl')}
+            style={{ left: `${bowl.x}%`, top: `${bowl.y}%`, width: `${bowl.w}%`, height: `${bowl.w * ar * 0.75}%`, zIndex: zOfThing(slotImg('bowl', s.placed.bowl), bowl, ar) + 2 }} />
+        )}
         {!moving && !game && !h.hidden && !h.grabbed && !h.onWheel && !h.walk && s.craveDay !== today && !asleep && (
           <span className="ham-crave" style={{ left: `${h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${(h.walk ? gaitAt(h.walk).y : h.y) - 9}%` }}><img src={img(`food_${craveOf(s, today)}`)} alt="" /></span>
         )}
@@ -970,6 +1013,7 @@ function HamsterRoom({ live = true }) {
 
       {sheet === 'feed' && (
         <Sheet title="餵食" onClose={() => setSheet(null)}>
+          {!!s.placed.bowl && <button type="button" className="btn block" style={{ marginBottom: 12 }} onClick={() => setSheet('bowl')}>放進食盆，餓了自己吃（{s.bowl.length}／{bowlCap(s)}）</button>}
           <div className="ham-grid">
             {Object.entries(FOODS).filter(([k]) => s.food[k] > 0).map(([k, f]) => {
               const bored = boredOf(s, k); const crave = k === craveOf(s, today) && s.craveDay !== today;
@@ -986,6 +1030,7 @@ function HamsterRoom({ live = true }) {
           {Object.values(s.food).every((n) => !n) && <p className="small muted center">沒有食物了，去商店買。</p>}
         </Sheet>
       )}
+      {sheet === 'bowl' && <BowlSheet s={s} now={now} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'shop' && <Shop s={s} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'decorate' && <Decorate s={s} tryDo={tryDo} onClose={() => setSheet(null)} onMove={() => { setSheet(null); setMoving(true); }} />}
       {sheet === 'tasks' && (
@@ -1284,7 +1329,7 @@ export function HomeHamster() {
   const step = useLoop(homeAct);
   useFur(raw?.fur);
   if (!raw || data.settings.homeShowHamster === false) return null;
-  const s = ensure(raw);
+  const s = runBowl(ensure(raw)).s; // 食盆有東西就會自己吃，首頁不要顯示成餓了
   const now = Date.now();
   const sad = moodOf(s, now) === 'sad';
   const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key;
@@ -1296,6 +1341,32 @@ export function HomeHamster() {
       {bad && <span className="ham-pet-bubble"><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>}
       {todo && <em />}
     </button>
+  );
+}
+
+function BowlSheet({ s, now, tryDo, onClose }) {
+  const cap = bowlCap(s); const n = s.bowl.length; const hrs = bowlHours(s, now);
+  const inBowl = [...new Set(s.bowl)].map((k) => [k, s.bowl.filter((x) => x === k).length]);
+  const mine = Object.keys(FOODS).filter((k) => s.food[k] > 0);
+  return (
+    <Sheet title="食盆" onClose={onClose}>
+      <div className="ham-bowl-head"><b>{n}／{cap} 份</b><span>{n ? `大約夠吃 ${hrs >= 48 ? `${Math.floor(hrs / 24)} 天` : `${Math.max(1, Math.round(hrs))} 小時`}` : '空的'}</span></div>
+      <div className="ham-meter-line"><i style={{ width: `${Math.min(100, cap ? (n / cap) * 100 : 0)}%` }} /></div>
+      {n > 0 && (
+        <div className="ham-grid three" style={{ marginBottom: 12 }}>
+          {inBowl.map(([k, c]) => <button key={k} type="button" aria-label={`拿回${FOODS[k].name}`} onClick={() => tryDo((x) => takeBowl(x, k))}><img src={img(`food_${k}`)} alt="" /><b>{FOODS[k].name} ×{c}</b><span>點一下拿回</span></button>)}
+        </div>
+      )}
+      <div className="ham-bowl-btns">
+        <button type="button" className="btn primary" disabled={n >= cap || !mine.length} onClick={() => tryDo((x) => fillBowl(x))}>自動放滿</button>
+        <button type="button" className="btn" disabled={!n} onClick={() => tryDo((x) => takeBowl(x))}>全部拿回</button>
+      </div>
+      <div className="small muted" style={{ margin: '12px 4px 6px' }}>背包（點一下放一份）</div>
+      <div className="ham-grid three">
+        {mine.map((k) => <button key={k} type="button" disabled={n >= cap} onClick={() => tryDo((x) => putBowl(x, k))}><img src={img(`food_${k}`)} alt="" /><b>{FOODS[k].name}</b><span>有 {s.food[k]} · 飽 +{FOODS[k].full}</span></button>)}
+      </div>
+      {!mine.length && <p className="small muted center">背包沒有食物了，去商店買。</p>}
+    </Sheet>
   );
 }
 
