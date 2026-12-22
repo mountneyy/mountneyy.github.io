@@ -18,7 +18,9 @@ def analyse(a,name):
     # 扣掉白毛本身的色偏再看彩度
     n=rgb/W*Lw; Cn=n.max(-1)-n.min(-1)
     scale=max(1,round(np.sqrt(op.sum())/110)) # 小圖用小的筆刷
-    cand=op&(Cn<20)&(L<Lw-13)&(L>135)
+    # 耳朵是粉的（紅比綠多），條紋是灰的：用紅綠差把耳朵根部分開
+    rg=ndi.uniform_filter(n[...,0]-n[...,1],3)
+    cand=op&(Cn<20)&(L<Lw-13)&(L>135)&(rg<13)
     core=ndi.binary_opening(cand,disk(scale))
     lab,k=ndi.label(ndi.binary_dilation(core,disk(scale)))
     if not k: return dict(W=W,Lw=Lw,mask=np.zeros(op.shape,bool),core=core,Ls=0,scale=scale)
@@ -26,7 +28,8 @@ def analyse(a,name):
     keep=np.zeros_like(core)
     for i in range(k):
         big=ar[i]>=max(12,mx*0.10)
-        small=re.match(r'(a_|hamster_)(walk|carry|push|stand|t_look)|w_|hamster_turn|ov_.*wheel_\d$',name) and ar[i]>=max(8,mx*0.012) # 側面：耳朵旁露出的一小塊
+        small=re.match(r'(a_|hamster_)(walk|carry|push|stand|t_look)|w_|hamster_turn',name) and ar[i]>=max(8,mx*0.012) # 側面：耳朵旁露出的一小塊
+        if big and 'wheel' in name and ar[i]<mx: big=False  # 跑輪上只有背上那一條，腳和耳朵的陰影不算
         if big or small: keep|=core&(lab==i+1)
     # 長回被開運算磨掉的邊角
     mask=keep
