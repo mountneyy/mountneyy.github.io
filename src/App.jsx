@@ -36,7 +36,6 @@ import { appearanceOf, statusBarColor } from './lib/themes.js';
 const MODE_KEY = 'ledger.mode';
 const THEME_KEY = 'ledger.theme';
 const ACCENT_KEY = 'ledger.accent';
-const ICON_KEY = 'ledger.icon';
 // 粉紅主題用 justfont 的「粉圓」圓體（Google Fonts，OFL 授權）；只在選粉紅時才下載
 function loadPinkFont() {
   if (document.getElementById('pink-font')) return;
@@ -51,8 +50,6 @@ try {
   if (t === 'pink') loadPinkFont();
   const ac = localStorage.getItem(ACCENT_KEY);
   if (ac) document.documentElement.dataset.accent = ac;
-  const ic = localStorage.getItem(ICON_KEY);
-  if (ic && ic !== 'hamster') applyAppIcon(ic);
 } catch { /* ignore */ }
 const LAST_USER = 'ledger.lastUser';
 const store = {
