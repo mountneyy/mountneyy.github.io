@@ -124,7 +124,7 @@ export default function Goals() {
 
   return (
     <Page title="存錢目標" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增目標" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
-      {goals.length === 0 && <Empty>還沒有目標。按右上角 ＋ 新增，例如「日本旅費 60,000，明年 3 月前」。</Empty>}
+      {goals.length === 0 && <Empty pose="hamster_cheeks" title="想存錢買什麼？">按右上角 ＋，例如「日本旅費 60,000，明年 3 月前」</Empty>}
       {goals.map(({ goal, p }) => (
         <div key={goal.id} className="goal-wrap">
           <GoalCard goal={goal} p={p} onClick={() => setEdit({ original: goal })} />

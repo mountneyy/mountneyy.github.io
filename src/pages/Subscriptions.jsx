@@ -167,7 +167,7 @@ export default function Subscriptions() {
         <button className="btn" onClick={() => setSheet({ kind: 'pick' })}>從固定收支加入</button>
       </div>
       <Section title="在訂中">
-        <div className="list">{active.length ? active.map(row) : <Empty>沒有在訂的</Empty>}</div>
+        <div className="list">{active.length ? active.map(row) : <Empty pose="hamster_t_look" title="沒有在訂的">加進來就會提醒扣款日</Empty>}</div>
       </Section>
       {ended.length > 0 && (
         <Section title="已停">

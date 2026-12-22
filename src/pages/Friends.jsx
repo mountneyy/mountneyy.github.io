@@ -69,7 +69,7 @@ export default function Friends() {
           <div className="small muted">{owing.filter((p) => !p.noName).length} 個人{owing.some((p) => p.noName) ? ` · ${owing.filter((p) => p.noName).length} 筆沒寫名字` : ''}{owe > 0.005 ? ` · 你欠別人 ${fmt(owe)}` : ''}</div>
         </div>
       </div>
-      {owing.length ? owing.map(card) : <Empty>大家都還清了</Empty>}
+      {owing.length ? owing.map(card) : <Empty pose="hamster_front" title="大家都還清了" />}
       {people.some((p) => p.noName && Math.abs(p.balance) >= 0.005) && (
         <p className="small muted" style={{ padding: '0 4px' }}>沒寫名字的每筆分開列。要歸到某個人：展開點那筆，在「誰」填上名字。</p>
       )}

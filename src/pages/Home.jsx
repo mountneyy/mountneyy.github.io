@@ -311,7 +311,7 @@ export default function Home() {
       </span></>}>
         {dayTxns.length
           ? <div className="list">{dayTxns.map((t) => <TxnRow key={t.id} t={t} />)}</div>
-          : <div className="list"><Empty>{data.transactions.length ? '這天沒有紀錄' : '還沒有紀錄'}</Empty></div>}
+          : <div className="list"><Empty pose="hamster_t_low" title={data.transactions.length ? '這天沒有花錢' : '從第一筆開始'} /></div>}
       </Section>
 
       <PendingList />

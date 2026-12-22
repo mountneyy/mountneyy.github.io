@@ -373,7 +373,7 @@ export default function Stocks() {
           </div>
         </Section>
       )}
-      {!rows.length && <div className="list"><Empty>還沒有持股</Empty></div>}
+      {!rows.length && <div className="list"><Empty pose="hamster_t_look" title="還沒有持股" /></div>}
 
       {alloc.length > 0 && (
         <Section title="資產配置">
@@ -516,7 +516,7 @@ export function BrokerageView({ account }) {
               </div>
               <Icon name="chev" className="chev" />
             </button>
-          )) : <Empty>還沒有持股</Empty>}
+          )) : <Empty pose="hamster_t_look" title="還沒有持股" />}
         </div>
       </Section>
       {stamp && <p className="small muted right" style={{ margin: 0 }}>{stamp}</p>}

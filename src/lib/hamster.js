@@ -17,6 +17,8 @@ export const FURNITURE = {
   tunnel: { name: '隧道', tiers: [[40, 0], [160, 8], [500, 25]] },
 };
 /** 主題款：一套 8 件（6 種家具＋砂盆＋夜燈），每件單買；星星夠了才開放那一套 */
+const needSeeds = (s, n) => { if (s.seeds < n) throw new Error(`還差 ${n - s.seeds} 顆瓜子`); };
+const needStars = (s, n) => { if (s.stars < n) throw new Error(`再 ${n - s.stars} 顆星星就能解鎖`); };
 export const THEMES = {
   berry: { name: '草莓牛奶', stars: 10 },
   moon: { name: '月光藍莓', stars: 20 },
@@ -31,9 +33,9 @@ export function buyThemed(s0, piece, theme) {
   const s = ensure(s0);
   const key = `${piece}_${theme}`;
   if (s.themed[key]) throw new Error('已經有了');
-  if (s.stars < THEMES[theme].stars) throw new Error(`需要 ${THEMES[theme].stars} 顆星`);
+  needStars(s, THEMES[theme].stars);
   const price = THEME_PRICE[piece];
-  if (s.seeds < price) throw new Error('瓜子不夠');
+  needSeeds(s, price);
   const n = { ...s, seeds: s.seeds - price, themed: { ...s.themed, [key]: true } };
   return putThemed(n, piece, theme);
 }
@@ -50,6 +52,12 @@ export function placeTheme(s0, theme) {
   if (!owned.length) throw new Error('這套還沒有東西');
   for (const p of owned) s = putThemed(s, p, theme);
   return s;
+}
+/** 夜燈：擺出來或收起來（擁有的主題夜燈、檯燈、星星燈都可以同時擺） */
+export function toggleLamp(s0, key) {
+  const s = ensure(s0);
+  if (!s.decos[key] && !s.themed[key]) throw new Error('還沒有這個');
+  return { ...s, decos: { ...s.decos, [key]: { ...(s.decos[key] ?? {}), placed: !s.decos[key]?.placed } } };
 }
 /** 砂盆當家具擺：0＝收起來、null＝原本的綠色、主題名＝那一款 */
 export function placeSandbath(s0, choice) {
@@ -220,7 +228,7 @@ export function claim(s, id, days, today, entriesToday = 0) {
 export function buyFood(s, key, qty = 1) {
   const f = FOODS[key];
   const cost = f.price * qty;
-  if (s.seeds < cost) throw new Error('瓜子不夠');
+  needSeeds(s, cost);
   return { ...s, seeds: s.seeds - cost, food: { ...s.food, [key]: (s.food[key] ?? 0) + qty } };
 }
 
@@ -287,22 +295,22 @@ export function buyFurniture(s, slot, tier) {
   const cur = s.owned[slot] ?? 0;
   if (tier !== cur + 1) throw new Error('要先買前一級');
   const [price, stars] = FURNITURE[slot].tiers[tier - 1];
-  if (s.stars < stars) throw new Error(`需要 ${stars} 顆星`);
-  if (s.seeds < price) throw new Error('瓜子不夠');
+  needStars(s, stars);
+  needSeeds(s, price);
   return { ...s, seeds: s.seeds - price, owned: { ...s.owned, [slot]: tier }, placed: { ...s.placed, [slot]: tier } };
 }
 
 export function setScene(s, key) {
   const sc = SCENES[key];
   if (!sc) throw new Error('沒有這個場景');
-  if (s.stars < sc.stars) throw new Error(`需要 ${sc.stars} 顆星`);
+  needStars(s, sc.stars);
   return { ...s, scene: key };
 }
 export function buyDeco(s, key) {
   const d = DECOS[key];
   if (s.decos[key]) throw new Error('已經有了');
-  if (s.stars < d.stars) throw new Error(`需要 ${d.stars} 顆星`);
-  if (s.seeds < d.price) throw new Error('瓜子不夠');
+  needStars(s, d.stars);
+  needSeeds(s, d.price);
   return { ...s, seeds: s.seeds - d.price, decos: { ...s.decos, [key]: { placed: true } } };
 }
 
@@ -371,7 +379,7 @@ export function ensure(s) {
     dropsAt: s.dropsAt ?? Date.now(), poopsAt: s.poopsAt ?? Date.now(),
     log: s.log?.day ? s.log : { day: null, feeds: 0, pets: 0 },
     stash: s.stash ?? [],
-    furPicks: s.furPicks ?? 0,
+    furPicks: s.furPicks ?? 0, fresh: s.fresh ?? [],
     bowl: s.bowl ?? [], bowlAt: s.bowlAt ?? null,
     born: s.born ?? dayOf(Date.now()),
     run: s.run ?? { km: 0, day: null, today: 0, at: Date.now() },
@@ -451,7 +459,10 @@ export function extraTasks(s0, txns, today, pendingLeft = 0) {
     clear: pendingLeft === 0 && txns.length > 0,
   };
   const claimed = s.extraDays?.[today] ?? (s.extra.day === today ? s.extra.ids : []);
-  return extraOfDay(today).map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
+  let ids = extraOfDay(today);
+  // 沒有待確認可以處理的時候，「確認一筆」做不到，換成別的
+  if (pendingLeft === 0 && ids.includes('confirm') && !done.confirm && !claimed.includes('confirm')) ids = ids.map((id) => (id === 'confirm' ? ['three', 'cats', 'morning'].find((k) => !ids.includes(k)) : id));
+  return ids.map((id) => ({ id: `x:${id}`, key: id, ...EXTRA_TASKS[id], done: done[id], claimed: claimed.includes(id) }));
 }
 export function claimExtra(s0, key, txns, today, pendingLeft = 0) {
   const s = ensure(s0);
@@ -620,11 +631,20 @@ export function drawPool(s0, availableArt) {
   ];
   return pool;
 }
+/** 把剛抽到的擺出來 */
+export function placePrize(s0, p) {
+  const s = ensure(s0);
+  if (p.kind === 'themed') return putThemed(s, p.piece, p.theme);
+  if (p.kind === 'rare' && RARES[p.key].slot) return place(s, RARES[p.key].slot, 'r');
+  if (p.kind === 'deco' || p.kind === 'rare') return { ...s, decos: { ...s.decos, [p.key]: { ...(s.decos[p.key] ?? {}), placed: true } } };
+  return s;
+}
 const prizeId = (p) => `${p.kind}:${p.key ?? p.n}`;
 /** 抽一次：rnd 是 0–1 的亂數（測試用） */
 export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Math.random() } = {}) {
   const s = ensure(s0);
-  if (useTicket ? s.tickets < 1 : s.seeds < DRAW_COST) throw new Error(useTicket ? '沒有抽獎券' : '瓜子不夠');
+  if (useTicket && s.tickets < 1) throw new Error('抽獎券用完了');
+  if (!useTicket) needSeeds(s, DRAW_COST);
   const pool = drawPool(s, availableArt);
   const rares = pool.filter((p) => p.kind === 'rare');
   const furs = pool.filter((p) => p.kind === 'fur');
@@ -649,14 +669,15 @@ export function draw(s0, { useTicket = false, availableArt = new Set(), rnd = Ma
   if (pick.kind === 'seeds') n.seeds += pick.n;
   if (pick.kind === 'food') n.food[pick.key] = (n.food[pick.key] ?? 0) + pick.n;
   if (pick.kind === 'card') n.signin = { ...s.signin, cards: Math.min(3, s.signin.cards + 1) };
-  if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: true };
-  if (pick.kind === 'themed') Object.assign(n, putThemed({ ...n, themed: { ...(s.themed ?? {}), [pick.key]: true } }, pick.piece, pick.theme)); // 抽到直接擺上（夜燈以前只收進來，房間裡、布置裡都找不到）
+  if (pick.kind === 'deco' || (pick.kind === 'rare' && !RARES[pick.key].slot)) n.decos[pick.key] = { placed: false };
+  // 抽到的都先收著，不動玩家擺好的房間；要擺按結果畫面的「擺出來」或到布置（placePrize）
+  if (pick.kind === 'themed') n.themed = { ...(s.themed ?? {}), [pick.key]: true };
   if (pick.kind === 'fur') n.furPicks = s.furPicks + 1; // 選哪一種由玩家決定（chooseFur），沒選就先存著
   if (pick.kind === 'rare' && RARES[pick.key].slot) {
     const slot = RARES[pick.key].slot;
     n.rares = { ...(s.rares ?? {}), [slot]: true };
-    n.placed = { ...s.placed, [slot]: 'r' };
   }
+  if (['deco', 'rare', 'themed'].includes(pick.kind)) n.fresh = [...new Set([...(s.fresh ?? []), pick.key])]; // 布置裡標 NEW
   n.stats = { ...s.stats, draws: s.stats.draws + 1, sinceRare: pick.kind === 'rare' ? 0 : s.stats.sinceRare + 1, sinceMyth: pick.kind === 'fur' ? 0 : (s.stats.sinceMyth ?? 0) + 1, lastPrize: prizeId(pick) };
   return { s: n, prize: pick };
 }
@@ -690,7 +711,7 @@ export function buyFestival(s0, key, today) {
   const it = f?.items[key];
   if (!it) throw new Error('現在沒有賣這個');
   if (s.decos[key]) throw new Error('已經有了');
-  if (s.seeds < it.price) throw new Error('瓜子不夠');
+  needSeeds(s, it.price);
   return { ...s, seeds: s.seeds - it.price, decos: { ...s.decos, [key]: { placed: true } } };
 }
 export function buyLimited(s0, id, today) {
@@ -700,7 +721,7 @@ export function buyLimited(s0, id, today) {
   if (!it) throw new Error('這週沒有賣這個');
   const bought = s.limited.week === week ? s.limited.bought : [];
   if (bought.includes(id)) throw new Error('這週買過了');
-  if (s.seeds < it.price) throw new Error('瓜子不夠');
+  needSeeds(s, it.price);
   const n = { ...s, seeds: s.seeds - it.price, food: { ...s.food }, limited: { week, bought: [...bought, id] } };
   for (const k of ['food', 'food2']) if (it.give[k]) n.food[it.give[k][0]] = (n.food[it.give[k][0]] ?? 0) + it.give[k][1];
   if (it.give.tickets) n.tickets += it.give.tickets;
@@ -975,7 +996,7 @@ export function plantSeeds(s0, now = Date.now()) {
   const s = ensure(s0); const f = farmState(s, now);
   if (!f.can) throw new Error('要先買盆栽');
   if (f.growing) throw new Error('已經種了');
-  if (s.seeds < FARM_COST) throw new Error('瓜子不夠');
+  needSeeds(s, FARM_COST);
   return { ...s, seeds: s.seeds - FARM_COST, farm: { at: now } };
 }
 export function harvest(s0, now = Date.now()) {

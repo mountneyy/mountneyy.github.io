@@ -1035,3 +1035,87 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-furpick .row button.on { border-color: var(--tier); }
 .ham-furpick .row img { width: 48px; height: 48px; }
 .ham-ach .end { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- 空白狀態的倉鼠、選檔案 ---------- */
+.empty.pic { display: grid; justify-items: center; gap: 4px; padding: 20px 16px 24px; }
+.empty.pic img { width: 104px; height: 104px; object-fit: contain; }
+.empty.pic b { font-size: 16px; color: var(--ink); }
+.input.file { padding: 8px; }
+.input.file::file-selector-button { margin-right: 10px; padding: 8px 14px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; }
+
+/* ---------- 倉鼠頁的視窗：不管 app 選什麼顏色、深色淺色，都是奶油底咖啡框 ---------- */
+.sheet.ham-sheet {
+  color-scheme: light;
+  --bg: #fdf3e1; --surface: #fffcf5; --ink: #4a3328; --muted: #8b6f5c; --line: #ecdcc3; --accent: #d98e2b; --accent-ink: #fff; --income: #d98e2b; --expense: #c25a45;
+  background: var(--bg); color: var(--ink); border: 3px solid #6b4a3a; border-bottom: 0; border-radius: 26px 26px 0 0; overflow: hidden;
+}
+.ham-sheet .sheet-head { padding: 10px 10px 8px; border-bottom: 0; background: #f6dfb6; }
+.ham-sheet .sheet-head h3 { font-size: 18px; font-weight: 800; }
+.sheet-x { width: 44px; height: 44px; padding: 4px; border: 0; background: none; } .sheet-x img { width: 36px; height: 36px; display: block; }
+.ham-sheet .btn { border: 2px solid #6b4a3a; background: #fffcf5; color: #4a3328; font-weight: 700; border-radius: 14px; box-shadow: 0 2px 0 #6b4a3a; }
+.ham-sheet .btn.primary { background: #f0b445; color: #4a3328; }
+.ham-sheet .btn:active { transform: translateY(2px); box-shadow: none; }
+.ham-sheet .btn.small { border-radius: 12px; }
+.ham-sheet .ham-grid button { position: relative; border-color: #ecdcc3; background: #fffcf5; }
+.ham-sheet .ham-grid button.own { border-color: #e0a23a; background: #fff3d9; }
+.ham-sheet .ham-grid button.poor { opacity: 1; } .ham-sheet .ham-grid button.poor > img { opacity: .5; } .ham-sheet .ham-grid button.poor .ham-price { color: #a98f7b !important; }
+.ham-sheet .ham-grid button:active { transform: scale(.96); }
+.ham-grid.three img { width: 60px; height: 60px; object-fit: contain; } .ham-grid.three b { font-size: 13px; }
+.ham-own-n { position: absolute; top: 5px; right: 5px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: #6b4a3a; color: #fff8ec; font-size: 12px; line-height: 20px; font-style: normal; font-weight: 700; text-align: center; }
+.ham-ico { width: 20px !important; height: 20px !important; vertical-align: -4px; object-fit: contain; }
+.ham-price .ham-ico { width: 18px !important; height: 18px !important; }
+.ham-gain { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; color: #4a3328; font-size: 13px; white-space: nowrap; } .ham-gain img { width: 18px; height: 18px; object-fit: contain; }
+.ham-owned { color: #b57a17 !important; font-weight: 700; }
+.ham-h4 { display: flex; justify-content: space-between; align-items: center; min-height: 28px; margin: 0 4px 6px; font-size: 14px; font-weight: 800; }
+.ham-h4 button { padding: 4px 10px; min-height: 28px; border: 0; border-radius: 10px; background: #f1e2ca; color: #7a5d49; font: inherit; font-size: 12px; font-weight: 700; }
+.ham-tip { margin: 6px 0 0; text-align: center; font-size: 12px; color: #8b6f5c; }
+.ham-ach .rw.row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; max-width: 108px; }
+.ham-ach .ham-meter-line + *, .ham-ach .mid .ham-meter-line { margin-top: 5px; }
+.ham-ach.fin { opacity: .72; }
+.ham-check { width: 24px; height: 24px; border-radius: 50%; background: #e0a23a; color: #fff; font-size: 14px; font-weight: 800; line-height: 24px; text-align: center; }
+/* 通往另一頁的一列 */
+.ham-linkrow { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 8px 14px 8px 10px; border: 2px solid #6b4a3a; border-radius: 16px; background: #fff3d9; color: #4a3328; font: inherit; text-align: left; }
+.ham-linkrow img { width: 48px; height: 44px; object-fit: contain; } .ham-linkrow b { display: block; font-size: 15px; } .ham-linkrow small { font-size: 12px; color: #8b6f5c; } .ham-linkrow em { font-style: normal; font-weight: 800; }
+/* 分頁 */
+.ham-tabs { display: flex; align-items: center; gap: 6px; }
+.ham-tabs button { position: relative; display: flex; align-items: center; gap: 4px; min-height: 42px; padding: 2px 12px 2px 6px; border: 2px solid transparent; border-radius: 14px; background: #f1e2ca; color: #7a5d49; font: inherit; font-size: 14px; font-weight: 700; }
+.ham-tabs button img { width: 28px; height: 28px; object-fit: contain; }
+.ham-tabs button[aria-pressed="true"] { border-color: #6b4a3a; background: #fffcf5; color: #4a3328; }
+.ham-tabs button em { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: #e4573d; border: 2px solid #fdf3e1; }
+.ham-tabs .end { display: grid; gap: 1px; margin-left: auto; }
+/* 布置：一排選項 */
+.ham-pickrow { padding: 10px 0 10px 10px; border-radius: 18px; background: #fffcf5; border: 2px solid #ecdcc3; }
+.ham-pickrow .ham-h4 { margin: 0 10px 6px 2px; }
+.ham-pickrow > div { display: flex; gap: 8px; overflow-x: auto; padding: 2px 10px 2px 0; scrollbar-width: none; } .ham-pickrow > div::-webkit-scrollbar { display: none; }
+.ham-pickrow > div button { position: relative; flex: 0 0 82px; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border: 2px solid transparent; border-radius: 14px; background: #f9ecd6; color: #7a5d49; font: inherit; font-size: 12px; }
+.ham-pickrow > div button img { width: 62px; height: 56px; object-fit: contain; }
+.ham-pickrow > div button.on { border-color: #e0a23a; background: #fff; color: #4a3328; font-weight: 800; }
+.ham-pickrow > div button.on::after { content: '✓'; position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: #e0a23a; color: #fff; font-size: 11px; line-height: 18px; }
+.ham-pickrow > div button em, .ham-new { position: absolute; top: 4px; left: 4px; padding: 1px 5px; border-radius: 6px; background: #e4573d; color: #fff; font-size: 9px; font-weight: 800; font-style: normal; }
+.ham-grid button.tog:not(.own) > img { opacity: .55; }
+.ham-set { padding: 12px; border: 2px solid #ecdcc3; border-radius: 18px; background: #fffcf5; }
+.ham-set .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .ham-set .top span { flex: 1; font-size: 13px; color: #8b6f5c; }
+.ham-set .pcs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .ham-set .pcs span { display: grid; place-items: center; height: 58px; border-radius: 12px; background: #fff3d9; } .ham-set .pcs img { width: 90%; height: 50px; object-fit: contain; }
+.ham-set .pcs .no { background: #f6ecdb; } .ham-set .pcs .no img { filter: brightness(0); opacity: .13; }
+/* 倉鼠的資料 */
+.ham-id { display: grid; grid-template-columns: 116px 1fr; align-items: center; gap: 12px; padding: 10px; border: 2px solid #6b4a3a; border-radius: 20px; background: #f6dfb6; }
+.ham-id > img { width: 116px; height: 116px; object-fit: contain; border-radius: 14px; background: #fffcf5; }
+.ham-rename { width: 100%; box-sizing: border-box; padding: 4px 8px; border: 0; border-bottom: 2px dashed #b8987a; background: none; color: #4a3328; font: inherit; font-size: 24px; font-weight: 800; border-radius: 0; }
+.ham-rename:focus { outline: 0; border-bottom: 2px solid #d98e2b; }
+.ham-id p { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; } .ham-id p span { padding: 3px 10px; border-radius: 999px; background: #fffcf5; font-size: 13px; font-weight: 700; }
+.ham-furs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ham-furs button { position: relative; display: grid; justify-items: center; padding: 6px 2px; border: 2px solid #ecdcc3; border-radius: 14px; background: #fffcf5; color: #4a3328; font: inherit; font-size: 12px; font-weight: 700; }
+.ham-furs button img { width: 62px; height: 62px; object-fit: contain; } .ham-furs button.on { border-color: #e0a23a; background: #fff3d9; }
+.ham-furs button.lock img { opacity: .45; } .ham-furs button.lock span { color: #a98f7b; } .ham-furs button em { position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 6px; background: #8c6bc4; color: #fff; font-size: 9px; font-style: normal; }
+.ham-empty { display: grid; justify-items: center; gap: 8px; padding: 10px 0 6px; } .ham-empty img { width: 120px; height: 120px; object-fit: contain; }
+.ham-sign-foot { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: #8b6f5c; } .ham-sign-foot b { font-size: 17px; color: #4a3328; }
+/* 倉鼠的通知：上方滑下來的奶油色牌子 */
+.toast.ham { top: calc(env(safe-area-inset-top) + 10px); bottom: auto; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(92vw, 400px); box-sizing: border-box; padding: 6px 14px 6px 8px; border: 2.5px solid #6b4a3a; border-radius: 20px; background: #fff8ec; color: #4a3328; box-shadow: 0 3px 0 rgba(74, 51, 40, .35); text-align: left; animation: ham-toast .32s cubic-bezier(.2, 1.4, .5, 1); }
+@keyframes ham-toast { from { transform: translate(-50%, -70px); } to { transform: translate(-50%, 0); } }
+.toast.ham .pic { flex: 0 0 42px; height: 42px; border-radius: 13px; background: #f6dfb6; display: grid; place-items: center; } .toast.ham .pic img { width: 36px; height: 36px; object-fit: contain; }
+.toast.ham .tx { display: grid; min-height: 28px; align-content: center; } .toast.ham .tx b { font-size: 15px; line-height: 1.3; } .toast.ham .tx small { font-size: 12px; color: #8b6f5c; line-height: 1.35; }
+.toast.ham .gs { display: grid; gap: 1px; padding-left: 10px; border-left: 2px dotted #dcc4a2; } .toast.ham .ham-gain { font-size: 15px; } .toast.ham .ham-gain img { width: 22px; height: 22px; }
+@media (prefers-reduced-motion: reduce) { .toast.ham { animation: none; } }
+.ham-sheet .ham-own-n { font-style: normal; } .ham-crave-item .ham-own-n { right: auto; left: 5px; }
+.ham-sheet .sheet-body > .ham-ach-group { margin-bottom: 0; } .ham-sheet .ham-ach-group .ham-ach:last-child { margin-bottom: 0; }
+.toast.ham > span:not([class]) { display: contents; }

@@ -155,7 +155,7 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger,
             })}
           </div>
         </Section>
-      )) : <Empty>還沒有花費，按「記一筆」開始。按「邀請」把連結傳給一起出去的人，他們不用註冊也能記。</Empty>}
+      )) : <Empty pose="hamster_front" title="還沒有花費">按「邀請」把連結傳給大家，不用註冊也能記</Empty>}
       {footer}
 
       {sheet?.type === 'item' && <ItemSheet b={b} me={me} original={sheet.it} ledger={ledger} nameOf={nameOf} api={api} onClose={() => setSheet(null)} />}

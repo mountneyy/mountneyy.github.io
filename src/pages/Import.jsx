@@ -179,7 +179,7 @@ export default function Import() {
               <li>Money+：保留時間；成員、帳本不匯入</li>
             </ul>
           </div>
-          <Field label="選擇匯出的檔案"><input className="input" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} /></Field>
+          <Field label="匯出的檔案"><input className="input file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} /></Field>
           {err && <div className="error" role="alert">{err}</div>}
           {Object.entries(SOURCES).filter(([k]) => prevCounts[k] > 0).map(([k, v]) => (
             <div key={k} className="notice warn row-flex wrap">

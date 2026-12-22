@@ -31,7 +31,7 @@ import { Onboarding, RouteTip } from './ui/Guide.jsx';
 import { createSupabaseBackend } from './data/supabase.js';
 import { seedDemo } from './data/sample.js';
 import { hasSupabase, SUPABASE } from './config.js';
-import { appearanceOf, applyAppIcon, iconKeyOf, statusBarColor } from './lib/themes.js';
+import { appearanceOf, statusBarColor } from './lib/themes.js';
 
 const MODE_KEY = 'ledger.mode';
 const THEME_KEY = 'ledger.theme';
@@ -95,8 +95,6 @@ function Shell({ openEntry }) {
   const look = appearanceOf(data?.settings);
   const theme = look.girly ? 'pink' : look.mode;
   const pink = look.girly;
-  const iconKey = iconKeyOf(data?.settings);
-  useEffect(() => { applyAppIcon(iconKey); store.set(ICON_KEY, iconKey); }, [iconKey]);
   useEffect(() => {
     if (theme === 'system') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;

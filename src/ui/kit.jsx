@@ -302,7 +302,17 @@ export function EyeButton({ className = 'iconbtn' }) {
   );
 }
 
-export function Empty({ children }) { return <div className="empty">{children}</div>; }
+/** 空白狀態。pose 有給就畫一隻倉鼠（public/hamster/<pose>.webp） */
+export function Empty({ children, pose, title, action }) {
+  return (
+    <div className={`empty${pose ? ' pic' : ''}`}>
+      {pose && <img src={`./hamster/${pose}.webp`} alt="" />}
+      {title && <b>{title}</b>}
+      {children && <div>{children}</div>}
+      {action}
+    </div>
+  );
+}
 
 export function Seg({ options, value, onChange, label }) {
   return (
@@ -343,7 +353,7 @@ export function Field({ label, hint, children }) {
 }
 
 // ---------- 底部面板 ----------
-export function Sheet({ title, onClose, onSave, saveLabel = '儲存', saving, full, bare, className = '', children }) {
+export function Sheet({ title, onClose, onSave, saveLabel = '儲存', saving, full, bare, className = '', closeX, children }) {
   useEffect(() => { lockScroll(); return unlockScroll; }, []);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -359,9 +369,9 @@ export function Sheet({ title, onClose, onSave, saveLabel = '儲存', saving, fu
         {bare ? children : (
           <>
             <div className="sheet-head">
-              <button type="button" className="link" onClick={onClose}>取消</button>
+              {closeX ? <span style={{ minWidth: 44 }} /> : <button type="button" className="link" onClick={onClose}>取消</button>}
               <h3>{title}</h3>
-              {onSave ? <button type="button" className="link" onClick={onSave} disabled={saving}>{saving ? '儲存中' : saveLabel}</button> : <span style={{ minWidth: 64 }} />}
+              {onSave ? <button type="button" className="link" onClick={onSave} disabled={saving}>{saving ? '儲存中' : saveLabel}</button> : closeX ? <button type="button" className="sheet-x" aria-label="關閉" onClick={onClose}>{closeX}</button> : <span style={{ minWidth: 64 }} />}
             </div>
             <div className="sheet-body">{children}</div>
           </>
@@ -381,8 +391,9 @@ export function UIProvider({ children, extra }) {
   const [toastMsg, setToastMsg] = useState(null);
   const timer = useRef(null);
   // toast('已記帳', { action: { label: '再記一筆', onClick } })：附一個按鈕，停留久一點讓人來得及按
-  const toast = useCallback((msg, { action } = {}) => {
-    setToastMsg({ msg, action });
+  // look：外觀（倉鼠的通知自己帶圖和獎勵，className＝look）
+  const toast = useCallback((msg, { action, look } = {}) => {
+    setToastMsg({ msg, action, look, id: Date.now() });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastMsg(null), action ? 5000 : 2600);
   }, []);
@@ -415,7 +426,7 @@ export function UIProvider({ children, extra }) {
         </div>
       )}
       {toastMsg && (
-        <div className={`toast${toastMsg.action ? ' has-action' : ''}`} role="status">
+        <div key={toastMsg.id} className={`toast${toastMsg.action ? ' has-action' : ''}${toastMsg.look ? ` ${toastMsg.look}` : ''}`} role="status">
           <span>{toastMsg.msg}</span>
           {toastMsg.action && (
             <button type="button" className="toast-action" onClick={() => { clearTimeout(timer.current); setToastMsg(null); toastMsg.action.onClick(); }}>

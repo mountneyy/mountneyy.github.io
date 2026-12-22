@@ -34,14 +34,19 @@ export function useMoreLinks() {
 }
 
 export function More() {
-  const links = useMoreLinks();
+  const links = new Map(useMoreLinks().map((l) => [l[0], l]));
+  const groups = [['', ['hamster']], ['帳目', ['transactions', 'budget', 'goals', 'year', 'stocks']], ['跟別人的錢', ['friends', 'groups']], ['自動和快速記', ['inbox', 'cards', 'recurring', 'subscriptions', 'templates']], ['資料', ['categories', 'import', 'export', 'settings']]];
   return (
     <Page title="更多">
-      <div className="list">
-        {links.map(([href, icon, title, sub]) => (
-          <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={title} sub={sub || undefined} chevron />
-        ))}
-      </div>
+      {groups.map(([label, keys]) => (
+        <Section key={label || 'top'} title={label || undefined}>
+          <div className="list">
+            {keys.map((k) => links.get(k)).filter(Boolean).map(([href, icon, title, sub]) => (
+              <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={title} sub={sub || undefined} chevron />
+            ))}
+          </div>
+        </Section>
+      ))}
     </Page>
   );
 }
@@ -120,7 +125,7 @@ export function Templates() {
               sub={[TXN_LABEL[t.type], t.category_id && data.tree.path(t.category_id), acc?.name].filter(Boolean).join(' · ')}
               value={t.amount != null ? <Money value={t.amount} currency={acc?.currency} /> : <span className="muted small">不固定</span>} />
           );
-        }) : <Empty>還沒有範本</Empty>}
+        }) : <Empty pose="hamster_t_look" title="還沒有範本">常買的東西存起來，一鍵就記好</Empty>}
       </div>
       {edit && <TemplateSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
     </Page>
@@ -229,7 +234,7 @@ export function Recurring() {
               sub={`${data.subscriptions.some((s) => s.recurring_id === r.id) ? '訂閱 · ' : ''}${describe(r)}${r.split ? ` · 分帳${r.split.mode === 'equal' ? ` ${r.split.people} 人` : ''}` : ''} · ${nd ? `下次 ${dayLabel(nd)}` : '已結束'} · ${acc?.name ?? ''}`}
               value={<Money value={r.amount} currency={acc?.currency} tone={r.type === 'expense' ? 'expense' : r.type === 'income' ? 'income' : ''} />} />
           );
-        }) : <Empty>還沒有固定收支</Empty>}
+        }) : <Empty pose="hamster_t_look" title="還沒有固定收支">房租、薪水這種每月都有的，時間到自動記</Empty>}
       </div>
       {edit && <RecurringSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
     </Page>

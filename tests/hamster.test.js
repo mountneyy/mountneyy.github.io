@@ -253,7 +253,7 @@ test('最愛的食物要餵出來；新手任務一步一步領', () => {
 });
 
 import { FESTIVALS, SCENES, buyFestival, festivalOf, jarImg, setScene } from '../src/lib/hamster.js';
-test('節日限定只在那段時間賣；場景要星星；抽到稀有家具可以換上', () => {
+test('節日限定只在那段時間賣；場景要星星；抽到稀有家具可以換上', async () => {
   expect(festivalOf('2026-12-24').id).toBe('xmas');
   expect(festivalOf('2027-02-06').id).toBe('cny');
   expect(festivalOf('2026-07-01')).toBeNull();
@@ -267,7 +267,8 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   const art = new Set(['rare_wheel']);
   const r = draw({ ...s, stats: { ...s.stats, sinceRare: PITY - 1 } }, { availableArt: art, rnd: 0 });
   expect(r.prize.key).toBe('rare_wheel');
-  expect(r.s.placed.wheel).toBe('r');
+  expect(r.s.placed.wheel).toBe(s.placed.wheel); expect(r.s.fresh).toContain('rare_wheel'); // 抽到先收著
+  const M = await import('../src/lib/hamster.js'); expect(M.placePrize(r.s, r.prize).placed.wheel).toBe('r');
   expect(place(r.s, 'wheel', 'r').placed.wheel).toBe('r');
   expect(() => place(s, 'wheel', 'r')).toThrow();
   expect(jarImg(10)).toBe('jar_1'); expect(jarImg(600)).toBe('jar_3');
@@ -319,7 +320,7 @@ test('主題款：星星夠才買得到；買了直接擺上；整套換上；�
   expect(() => placeTheme(s, 'moon')).toThrow();
 });
 
-import { feed as feedF, fullNow as fullF, waterNow as waterF, craveOf as craveF, boredOf as boredF, HOUR as H } from '../src/lib/hamster.js';
+import { toggleLamp, extraTasks as extraT, feed as feedF, fullNow as fullF, waterNow as waterF, craveOf as craveF, boredOf as boredF, HOUR as H } from '../src/lib/hamster.js';
 test('食物：蔬果補水、蛋白質耐餓、同一種吃膩、今天想吃的多給瓜子、吃過記圖鑑', () => {
   const now = new Date('2026-12-17T12:00:00').getTime();
   const base = { ...ensure(initHamster(0)), name: '阿山', full: 20, fullAt: now, water: 30, waterAt: now, food: { seed: 9, cucumber: 2, chicken: 2, carrot: 2 }, seeds: 0 };
@@ -360,9 +361,9 @@ test('抽獎：同一個獎不會連兩次；主題家具抽到就擺上；補�
     last = id; s = r.s;
   }
   expect(Object.keys(s.themed).length).toBeGreaterThan(0);
-  // 抽到的主題家具直接擺上（夜燈也看得到）
+  // 抽到的先收著，房間不動；之後可以擺出來
   const lamps = Object.keys(s.themed).filter((k) => k.startsWith('lamp_'));
-  for (const k of lamps) expect(s.decos[k]?.placed).toBe(true);
+  for (const k of lamps) { expect(s.decos[k]?.placed).toBeFalsy(); expect(toggleLamp(s, k).decos[k].placed).toBe(true); }
   const full = { ...s, signin: { ...s.signin, cards: 3 } };
   expect(poolG(full, new Set()).some((p) => p.kind === 'card')).toBe(false);
 });
@@ -511,4 +512,12 @@ test('小遊戲玩得好：記最佳成績、翻翻看越少越好、全能高�
   s = H.finishGame(s, 240, d, 'sprint'); expect(on(s)).toContain('sprintG2'); expect(on(s)).not.toContain('sprintG3'); expect(H.bestText(s, 'sprint')).toBe('0.96 公里');
   expect(on(s)).toContain('ace1'); expect(on(s)).not.toContain('ace3');
   s = { ...s, best: { catch: 48, memory: 8, sprint: 350, peek: 15, stuff: 15 } }; expect(on(s)).toContain('ace5');
+});
+
+test('沒有待確認時，每天任務不會出現「確認一筆」', () => {
+  for (let d = 1; d < 29; d++) {
+    const day = `2026-12-${String(d).padStart(2, '0')}`;
+    const ids = extraT({}, [], day, 0).map((t) => t.key);
+    expect(ids).not.toContain('confirm'); expect(new Set(ids).size).toBe(ids.length);
+  }
 });

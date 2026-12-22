@@ -100,10 +100,10 @@ export default function Budget() {
 
       <Section title="預算額度">
         <div className="list">
-          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">一般支出（每月）</div>{data.useExc && <div className="sub">不含例外</div>}</div>
+          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">一般支出</div><div className="sub">每月{data.useExc ? '，不含例外' : ''}</div></div>
             <MoneyInput key={`t${b.total}`} label="一般支出每月預算" value={b.total} onCommit={(n) => n !== b.total && save({ total: n })} /></div>
           {data.useExc && (
-            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外（每年）</div><div className="sub">全年合計</div></div>
+            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外</div><div className="sub">每年</div></div>
               <MoneyInput key={`e${b.exceptionYear}`} label="例外每年預算" value={b.exceptionYear} onCommit={(n) => n !== b.exceptionYear && save({ exceptionYear: n })} /></div>
           )}
         </div>

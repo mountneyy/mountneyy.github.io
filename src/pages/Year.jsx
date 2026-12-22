@@ -9,7 +9,7 @@ import { thisMonth, localDate, todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 
 const Change = ({ v, good = 'down' }) => {
-  if (v == null) return null;
+  if (v == null || Math.abs(v) > 300) return null; // 去年只記了一點點，比例沒有意義
   const better = good === 'down' ? v <= 0 : v >= 0;
   return <span className={`small ${better ? 'income' : 'expense'}`}>{v > 0 ? '▲' : v < 0 ? '▼' : ''}{Math.abs(v)}%</span>;
 };
