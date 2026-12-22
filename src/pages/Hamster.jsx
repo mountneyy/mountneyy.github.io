@@ -1,5 +1,5 @@
 // 養倉鼠
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet, back, go, useUI } from '../ui/kit.jsx';
 import {
@@ -10,7 +10,9 @@ import {
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
+  setFur, MYTH_PITY,
 } from '../lib/hamster.js';
+import { FURS, furTick, furUrl, subscribeFur, warmFur } from '../lib/fur.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
 const ART = new Set(Object.keys(RARES));
@@ -73,7 +75,16 @@ const messSpot = (s, i, ar) => { // ar：房間寬高比（滿版時隨螢幕）
 
 // 網址帶這張圖的內容指紋（打包時算），圖沒換就一直用快取
 const HAM_V = typeof __HAM_V__ !== 'undefined' ? __HAM_V__ : {};
-const img = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamster/${n}.webp`);
+const rawImg = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamster/${n}.webp`);
+// 毛色：倉鼠的圖換成上了色的版本（還沒做好先用原圖，做好畫面自己換）
+let activeFur = null;
+const img = (n) => furUrl(n, rawImg(n), activeFur);
+const imgFur = (n, fur) => furUrl(n, rawImg(n), fur);
+const useFur = (fur) => {
+  activeFur = fur ?? null;
+  useSyncExternalStore(subscribeFur, furTick, furTick);
+  useEffect(() => { if (fur) warmFur(fur, Object.keys(HAM_V).map((n) => [n, rawImg(n)])); }, [fur]);
+};
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 家具位置：x、y 是底部中心在房間裡的百分比，w 是寬度（房間寬的百分比）
@@ -281,6 +292,7 @@ function HamsterRoom({ live = true }) {
   const { data, actions, backend } = useLedger();
   const { toast, confirm } = useUI();
   const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
+  useFur(s.fur);
   const [now, setNow] = useState(Date.now());
   const [sheet, setSheet] = useState(null);
   const [bowlFood, setBowlFood] = useState(null);
@@ -1113,9 +1125,11 @@ function GachaSheet({ s, save, latest, onClose }) {
             {(prize.kind === 'deco' || prize.kind === 'rare') && <img src={img(RARES[prize.key]?.slot || RARES[prize.key] ? prize.key : decoImg(prize.key))} alt="" />}
             {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
             {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
+            {prize.kind === 'fur' && <img src={imgFur('a_idle_1', prize.key)} alt="" />}
             <b>{prize.label}</b>
             {(prize.kind === 'deco' || prize.kind === 'rare') && <span className="small muted">已經擺進房間，可以在布置調整</span>}
             {prize.kind === 'themed' && <span className="small muted">收進來了，到布置換上</span>}
+            {prize.kind === 'fur' && <span className="small muted">已經換上，可以在布置換回原本的</span>}
           </div>
         ) : <img className="ham-machine" src={img('gacha_machine')} alt="" />}
       </div>
@@ -1123,6 +1137,7 @@ function GachaSheet({ s, save, latest, onClose }) {
         <button className="btn primary" disabled={spin || s.seeds < DRAW_COST} onClick={() => go1(false)}>瓜子 {DRAW_COST} 抽一次</button>
         <button className="btn" disabled={spin || s.tickets < 1} onClick={() => go1(true)}>用券抽（{s.tickets} 張）</button>
       </div>
+      {Object.keys(FURS).some((k) => !s.furs?.[k]) && <div className="ham-pity myth"><span>神話保底</span><i><b style={{ width: `${((s.stats.sinceMyth ?? 0) / MYTH_PITY) * 100}%` }} /></i><span>{s.stats.sinceMyth ?? 0}/{MYTH_PITY}</span></div>}
       <div className="ham-pity"><span>傳說保底</span><i><b style={{ width: `${(s.stats.sinceRare / PITY) * 100}%` }} /></i><span>{s.stats.sinceRare}/{PITY}</span></div>
       {(() => {
         const pool = drawPool(s, ART);
@@ -1130,6 +1145,7 @@ function GachaSheet({ s, save, latest, onClose }) {
         const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
         // 收藏品（稀有、史詩、傳說）：已經有的也列出來打勾，看得到收集進度；沒有的才在獎池裡
         const owned = {
+          myth: Object.keys(FURS).filter((k) => s.furs?.[k]).map((k) => ({ key: k, fur: k, src: 'a_idle_1', label: `毛色：${FURS[k].name}` })),
           legend: Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name })),
           epic: Object.keys(THEMES).flatMap((th) => Object.keys(THEME_PRICE).map((pc) => `${pc}_${th}`)).filter((k) => s.themed?.[k]).map((k) => { const [pc, th] = k.split('_'); return { key: k, src: k, label: themedName(pc, th) }; }),
           rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })),
@@ -1148,8 +1164,8 @@ function GachaSheet({ s, save, latest, onClose }) {
               <div className="ham-pool">
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
-                  : <div key={i} className="ham-pool-item"><img src={img(srcOf(p))} alt="" /><span>{p.label}</span></div>))}
-                {got.map((g) => <div key={`got-${g.key}`} className="ham-pool-item got"><img src={img(g.src)} alt="" /><span>{g.label}</span><i className="ham-got">✓</i></div>)}
+                  : <div key={i} className="ham-pool-item"><img src={p.kind === 'fur' ? imgFur('a_idle_1', p.key) : img(srcOf(p))} alt="" /><span>{p.label}</span></div>))}
+                {got.map((g) => <div key={`got-${g.key}`} className="ham-pool-item got"><img src={g.fur ? imgFur(g.src, g.fur) : img(g.src)} alt="" /><span>{g.label}</span><i className="ham-got">✓</i></div>)}
               </div>
             </div>
           );
@@ -1231,6 +1247,7 @@ export function HomeHamster() {
     return () => clearTimeout(t);
   }, [homeAct]);
   const step = useLoop(homeAct);
+  useFur(raw?.fur);
   if (!raw || data.settings.homeShowHamster === false) return null;
   const s = ensure(raw);
   const now = Date.now();
@@ -1337,6 +1354,18 @@ function Decorate({ s, tryDo, onClose, onMove }) {
           </div>
         </div>
       ))}
+      {Object.keys(s.furs ?? {}).length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <div className="small muted" style={{ margin: '0 4px 6px' }}>毛色</div>
+          <div className="ham-grid three">
+            {[null, ...Object.keys(FURS).filter((k) => s.furs?.[k])].map((k) => (
+              <button key={k ?? 'base'} type="button" className={(s.fur ?? null) === k ? 'own' : ''} onClick={() => tryDo((x) => setFur(x, k))}>
+                <img src={k ? imgFur('a_idle_1', k) : rawImg('a_idle_1')} alt="" /><span>{k ? FURS[k].name : '銀狐（原本）'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* 砂盆是家具：跟上面一樣一排選款式 */}
       <div style={{ marginBottom: 12 }}>
         <div className="small muted" style={{ margin: '0 4px 6px' }}>砂盆</div>

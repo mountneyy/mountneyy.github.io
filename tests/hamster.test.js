@@ -411,3 +411,28 @@ test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上�
   const [m, g2] = applyGift({ ...s, stars: 69 }, { set: { stars: 35, hack: 1 } });
   expect(m.stars).toBe(35); expect(m.hack).toBeUndefined(); expect(g2).toEqual(['星星調成 35']);
 });
+
+test('神話毛色：0.3%、抽到直接換上、200 抽保底、全拿到就不出', async () => {
+  const { draw, drawPool, initHamster, ensure, setFur, MYTH_PITY, RARES } = await import('../src/lib/hamster.js');
+  const { FURS, recolorStripe } = await import('../src/lib/fur.js');
+  const s = ensure({ ...initHamster(0), seeds: 10000 });
+  const pool = drawPool(s, new Set(Object.keys(RARES)));
+  const total = pool.reduce((a, p) => a + p.w, 0);
+  const myth = pool.filter((p) => p.tier === 'myth').reduce((a, p) => a + p.w, 0);
+  expect(myth / total).toBeCloseTo(0.003, 6);
+  expect(pool.filter((p) => p.tier === 'legend').reduce((a, p) => a + p.w, 0) / total).toBeCloseTo(0.02, 6); // 傳說還是 2%
+  const near = { ...s, stats: { ...s.stats, sinceMyth: MYTH_PITY - 1 } };
+  const r = draw(near, { rnd: 0.5 });
+  expect(r.prize.kind).toBe('fur');
+  expect(r.s.fur).toBe(r.prize.key);
+  expect(r.s.stats.sinceMyth).toBe(0);
+  const all = { ...s, furs: Object.fromEntries(Object.keys(FURS).map((k) => [k, true])) };
+  expect(drawPool(all, new Set()).some((p) => p.tier === 'myth')).toBe(false);
+  expect(() => setFur(s, 'caramel')).toThrow();
+  expect(setFur(all, null).fur).toBe(null);
+  // 換色：灰色條紋變色，白毛、描邊、粉紅耳朵不動
+  const px = new Uint8ClampedArray([192, 184, 184, 255, 245, 240, 236, 255, 110, 80, 64, 255, 230, 180, 170, 255]);
+  recolorStripe(px, [205, 125, 65]);
+  expect(px[0]).toBeGreaterThan(px[2] + 50);
+  expect([...px.slice(4)]).toEqual([245, 240, 236, 255, 110, 80, 64, 255, 230, 180, 170, 255]);
+});
