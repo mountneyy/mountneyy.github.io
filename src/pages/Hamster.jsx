@@ -232,7 +232,8 @@ function useHamsterAI(state, mood, onRun, arRef) {
       const there = { x: spot.x, y: Math.min(AREA.y1 + 3, spot.y + (where === 'house' ? 1 : 2)) }; // 走到床前／門口
       const onBed = where === 'bed' ? bedRest(spot, arRef?.current) : there; // 再爬上床墊
       const sleep = () => set({ ...onBed, inBed: where === 'bed', sprite: 'hamster_sleep', dur: 0, flip: false, inTunnel: null, inHouse: where === 'house', inSand: false, hidden: where === 'house', onWheel: false, anim: null });
-      if (!slept.current) { slept.current = true; stopWalk(); sleep(); return undefined; }
+      // 剛打開頁面、或已經睡著只是家具被移動：直接換到新位置，不要爬起來走過去再睡（移動家具時會一直抽）
+      if (!slept.current || hNow.current.sprite === 'hamster_sleep') { slept.current = true; stopWalk(); sleep(); return undefined; }
       const t = setTimeout(() => { busy.current = 0; walkTo(there.x, there.y, sleep); }, Math.max(0, busy.current - Date.now()));
       return () => clearTimeout(t);
     }
@@ -685,7 +686,7 @@ function HamsterRoom({ live = true }) {
     const sp0 = spotOf(latest.current, drag.current);
     const x = Math.max(5, Math.min(95, ((e.clientX - r.left) / r.width) * 100));
     const raw = ((e.clientY - r.top) / r.height) * 100 + sp0.w * 0.25;
-    const y = isWall(drag.current) ? Math.max(10, Math.min(42, raw)) : Math.max(36, Math.min(97, raw));
+    const y = isWall(drag.current) ? Math.max(10, Math.min(42, raw)) : Math.max(22, Math.min(97, raw)); // 地上的東西可以往上擺到牆邊（櫃子、窗台那一帶）
     const cur = latest.current;
     latest.current = { ...cur, pos: { ...cur.pos, [drag.current]: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 } } };
     setS(latest.current);
