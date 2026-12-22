@@ -308,11 +308,11 @@ export function buyDeco(s, key) {
 export function applyGift(s, g = {}) {
   let n = { ...s, decos: { ...s.decos } };
   const got = [];
-  for (const k of g.decos ?? []) {
+  for (const k of Array.isArray(g.decos) ? g.decos : []) {
     if (!DECOS[k] || n.decos[k]) continue;
     n.decos[k] = { placed: true }; got.push(DECOS[k].name);
   }
-  for (const k of g.furs ?? []) {
+  for (const k of Array.isArray(g.furs) ? g.furs : []) {
     if (!FURS[k] || n.furs?.[k]) continue;
     n.furs = { ...(n.furs ?? {}), [k]: true }; got.push(`毛色${FURS[k].name}`);
   }
