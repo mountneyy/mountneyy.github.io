@@ -152,7 +152,7 @@ test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以�
   if (next.items.some((x) => x.id === id)) expect(() => buyLimited(s, id, '2026-12-21')).not.toThrow();
 });
 
-import { GAME_SEEDS_DAILY, foundHamster, hideSpotsOf } from '../src/lib/hamster.js';
+import { foundHamster, hideSpotsOf } from '../src/lib/hamster.js';
 test('躲貓貓：要有 2 個以上能躲的地方；找到的獎勵算進遊戲每天的上限', () => {
   let s = ensure(initHamster());
   expect(hideSpotsOf(s)).toEqual(['house', 'bedding']); // 一開始就有小屋和木屑堆，可以玩
