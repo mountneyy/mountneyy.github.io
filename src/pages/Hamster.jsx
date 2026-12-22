@@ -598,7 +598,8 @@ function HamsterRoom({ live = true }) {
         });
         return true;
       case 'house':
-        go(sp.x, Math.min(AREA.y1, sp.y + 2), () => { act('hamster_idle', 4000, { hidden: true }); later(() => done(sp.x + 4, Math.min(AREA.y1, sp.y + 4)), 4000); });
+        // 丟到小屋：鑽進去，從門口探出頭趴一下再出來
+        go(sp.x, Math.min(AREA.y1, sp.y + 1), () => { act('hamster_idle', 8000, { hidden: true, inHouse: true }); later(() => done(sp.x + 4, Math.min(AREA.y1, sp.y + 4)), 8000); });
         return true;
       case 'bed':
         go(sp.x, Math.min(AREA.y1 + 3, sp.y + 2), () => { setAwakeUntil(0); act('hamster_sleep', 1500, { ...bedRest(sp, arRef.current), inBed: true, flip: false }); }); // 走到床前、爬上去睡
