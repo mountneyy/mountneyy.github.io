@@ -17,7 +17,7 @@ const ART = new Set(Object.keys(RARES));
 /** 裝飾的圖：瓜子罐看瓜子多少；節日、稀有的檔名就是 key */
 const decoImg = (k, seeds = 0, skins = {}) => (k === 'jar' ? jarImg(seeds) : k === 'sandbath' && skins.sandbath ? `sandbath_${skins.sandbath}` : DECOS[k]?.img ?? (FESTIVAL_ITEMS[k] || RARES[k] || isThemeLamp(k) ? k : `deco_${k}`));
 const decoName = (k) => decoInfo(k).name;
-const LIMITED_ICON = { bag_worm: 'food_mealworm', bag_corn: 'food_corn', bag_mix: 'food_apple', ticket2: 'capsule_gold', card: 'icon_signin', star5: 'icon_star' };
+const LIMITED_ICON = { bag_worm: 'food_mealworm', bag_corn: 'food_corn', bag_mix: 'food_apple', ticket2: 'capsule_gold', card: 'icon_signin', bag_fruit: 'food_strawberry' };
 const GAME_ICON = { catch: 'food_seed', memory: 'icon_album', sprint: 'wheel_1', peek: 'hamster_peek', stuff: 'hamster_cheeks' };
 const isWall = (k) => !!(DECOS[k]?.wall || FESTIVAL_ITEMS[k]?.wall);
 const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier}`);

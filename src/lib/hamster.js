@@ -563,7 +563,8 @@ export const LIMITED_POOL = [
   { id: 'bag_mix', name: '綜合點心', desc: '蘋果、紅蘿蔔各 ×5', price: 60, give: { food: ['apple', 5], food2: ['carrot', 5] } },
   { id: 'ticket2', name: '抽獎券 ×2', desc: '抽兩次', price: 85, give: { tickets: 2 } },
   { id: 'card', name: '補簽卡', desc: '斷簽一天可以接回來', price: 40, give: { cards: 1 } },
-  { id: 'star5', name: '星星罐', desc: '星星 ×5', price: 120, give: { stars: 5 } },
+  // 星星只靠記帳、照顧拿，不賣（場景、主題要記帳慢慢解鎖才有收集感）
+  { id: 'bag_fruit', name: '水果拼盤', desc: '草莓、藍莓各 ×4', price: 70, give: { food: ['strawberry', 4], food2: ['blueberry', 4] } },
 ];
 /** 這週的限定商品（3 樣） */
 export function limitedOfWeek(today) {
