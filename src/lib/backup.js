@@ -8,7 +8,7 @@ const STALE_H = 48; // 超過 2 天沒成功就提醒
  * 回傳 { level: 'ok' | 'warn', warning, snapshot, offsite }；沒有狀態（試用模式、讀不到）回傳 null
  */
 export function backupHealth(status, now = new Date()) {
-  if (!status) return null;
+  if (!status || status.admin === false) return status ? { level: 'ok', warning: '', admin: false, snapshot: status.snapshot_at ? updatedLabel(status.snapshot_at, now) : '還沒有', offsite: status.offsite_at ? updatedLabel(status.offsite_at, now) : '還沒有' } : null;
   const hours = (iso) => (iso ? (now - new Date(iso)) / 3600e3 : Infinity);
   const last = status.offsite_last;
   let warning = '';
@@ -16,7 +16,9 @@ export function backupHealth(status, now = new Date()) {
   else if (last && !last.ok) warning = `異地備份失敗：${last.detail || '原因不明'}`;
   else if (!status.offsite_at) warning = '異地備份還沒設定完成';
   else if (hours(status.offsite_at) > STALE_H) warning = `異地備份已經 ${Math.floor(hours(status.offsite_at) / 24)} 天沒成功`;
+  if (!warning && status.secret_saved === false) warning = '請保存備份密碼（設定 › 備份）';
   return {
+    admin: true,
     level: warning ? 'warn' : 'ok',
     warning,
     snapshot: status.snapshot_at ? updatedLabel(status.snapshot_at, now) : '還沒有',

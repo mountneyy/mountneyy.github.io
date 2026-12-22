@@ -124,9 +124,6 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     /** 資料加密：拿自己的鑰匙（不加密名單回 exempt）、回報要抓股價的代號 */
     e2ee: {
       async key() { return unwrap(await sb.rpc('e2ee_key')); },
-      async setOwn(wrap) { unwrap(await sb.rpc('e2ee_set_own', { p_wrap: wrap })); },
-      async rekey(table, rows) { if (rows.length) unwrap(await sb.rpc('e2ee_rekey', { p_table: table, p_rows: rows })); },
-      async ownDone() { unwrap(await sb.rpc('e2ee_own_done')); },
       async trackSymbols(items) { if (items.length) unwrap(await sb.rpc('track_symbols', { items })); },
     },
 

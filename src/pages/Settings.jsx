@@ -1,26 +1,39 @@
 // 匯出 CSV、設定（Passkey、預設值、刪除帳號）、隱私權政策
 import { CLASSIC_COLORS, GIRLY_COLORS, appearanceOf } from '../lib/themes.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Field, Group, Icon, Item, Page, Section, Seg, Toggle, back, downloadText, useAction, useUI, Tile } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { Sheet } from '../ui/kit.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
 import { monthRange, thisMonth, todayStr, ymd } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
 import { APP } from '../config.js';
 import { useBackupHealth } from '../ui/useBackup.js';
-import { openBackupFile } from '../lib/backupFile.js';
+import { makeMyBackup, openBackupFile } from '../lib/backupFile.js';
 import { updatedLabel } from '../lib/dates.js';
 
 // ---------------------------------------------------------------------
-/** 自動備份：每天在資料庫存快照，再加密存一份到私人 GitHub repo */
+/** 備份：每天自動備份的時間、下載自己的備份檔、從備份檔還原；管理者另外看得到異地備份和備份密碼 */
 function BackupSection() {
   const h = useBackupHealth();
   const { backend, user, actions } = useLedger();
   const { confirm, prompt, toast } = useUI();
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [secret, setSecret] = useState(false);
+  const fileRef = useRef(null);
   if (!h) return null;
+
+  const download = async () => {
+    setErr('');
+    setBusy('準備中…');
+    try {
+      const { bytes, name } = await makeMyBackup(await backend.loadAll(), user.id, '');
+      downloadText(name, bytes, 'application/octet-stream');
+      toast('已下載');
+    } catch (ex) { setErr(friendlyError(ex)); } finally { setBusy(''); }
+  };
 
   // 從 GitHub 下載的備份檔還原：讀檔 → 顯示內容讓人確認 → 覆蓋
   const onFile = async (e) => {
@@ -48,20 +61,65 @@ function BackupSection() {
   };
 
   return (
-    <Section title="自動備份">
+    <Section title="備份">
       <div className="list">
-        <Item left={<Tile name="download" />} title="資料庫快照" sub="每天 03:05" value={<span className="small">{h.snapshot}</span>} />
-        <Item left={<Tile name="download" />} title="異地備份" sub="GitHub" value={<span className="small">{h.offsite}</span>} />
+        <Item left={<Tile name="repeat" />} title="自動備份" sub="每天" value={<span className="small">{h.snapshot}</span>} />
+        <Item left={<Tile name="download" />} title="下載我的資料" onClick={busy ? undefined : download} chevron />
+        <Item left={<Tile name="upload" />} title="從備份檔還原" onClick={busy ? undefined : () => fileRef.current?.click()} chevron />
       </div>
+      <input ref={fileRef} type="file" accept=".gz,.json,.glbk,application/gzip,application/json" onChange={onFile} style={{ display: 'none' }} />
+      {h.admin && (
+        <div className="list" style={{ marginTop: 10 }}>
+          <Item left={<Tile name="download" />} title="異地備份" sub="管理者" value={<span className="small">{h.offsite}</span>} />
+          <Item left={<Tile name="shield" />} title="備份密碼" sub="管理者" onClick={() => setSecret(true)} chevron />
+        </div>
+      )}
       {h.warning && <div className="notice warn" role="alert">{h.warning}</div>}
-      <label className="btn block" style={{ marginTop: 10, cursor: busy ? 'wait' : 'pointer' }} aria-disabled={!!busy}>
-        {busy || '從備份檔還原'}
-        <input type="file" accept=".gz,.json,.glbk,application/gzip,application/json" onChange={onFile} disabled={!!busy} style={{ display: 'none' }} />
-      </label>
+      {busy && <p className="small muted center">{busy}</p>}
       {err && <div className="notice warn" role="alert">{err}</div>}
+      {secret && <SecretSheet onClose={() => setSecret(false)} />}
     </Section>
   );
 }
+
+/** 管理者：看備份密碼、確認抄好了 */
+function SecretSheet({ onClose }) {
+  const { backend } = useLedger();
+  const { toast } = useUI();
+  const [s, setS] = useState(null);
+  const [tail, setTail] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { backend.backupSecret.get().then(setS).catch((e) => setErr(friendlyError(e))); }, [backend]);
+  const save = async () => {
+    setErr('');
+    try { await backend.backupSecret.saved(tail); toast('已確認，下次備份時會整理舊檔'); onClose(); } catch (e) { setErr(e.message || friendlyError(e)); }
+  };
+  return (
+    <Sheet title="備份密碼" onClose={onClose}>
+      <p style={{ margin: 0 }}>異地備份以這組密碼加密，需要從異地備份還原時使用。</p>
+      {s && <Code text={s.pass} />}
+      <p className="small muted" style={{ margin: 0 }}>建議存進「密碼」app，名稱可以寫「Mountney 備份」。</p>
+      {s && !s.saved && (
+        <>
+          <Field label="輸入最後 4 個字確認已保存"><input className="input" autoCapitalize="characters" autoComplete="off" value={tail} onChange={(e) => setTail(e.target.value)} /></Field>
+          <p className="small" style={{ margin: 0 }}>確認後，會永久刪除 GitHub 上未加密的舊備份，之後保留最近 35 天的加密備份。</p>
+          <button type="button" className="btn primary block" disabled={tail.trim().length !== 4} onClick={save}>確認並刪除舊備份</button>
+        </>
+      )}
+      {s?.saved && <p className="small income" style={{ margin: 0 }}>✓ 已保存</p>}
+      {err && <div className="error" role="alert">{err}</div>}
+    </Sheet>
+  );
+}
+
+const Code = ({ text }) => {
+  const { toast } = useUI();
+  return (
+    <button type="button" className="code-box" aria-label="複製" onClick={() => navigator.clipboard?.writeText(text).then(() => toast('複製了')).catch(() => {})}>
+      {text.split('-').map((x, i) => <span key={i}>{x}</span>)}
+    </button>
+  );
+};
 
 // ---------------------------------------------------------------------
 export function Export() {
@@ -297,7 +355,7 @@ export function Settings() {
       </Section>
       <Section title={user.demo ? '清空試用資料' : '刪除帳號'}>
         <div className="card form">
-          <p className="small" style={{ margin: 0 }}>{user.demo ? '刪除此裝置上的試用資料。' : '永久刪除帳號與所有資料，無法復原。'}</p>
+          <p className="small" style={{ margin: 0 }}>{user.demo ? '刪除此裝置上的試用資料。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
           <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
           <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.demo ? '清空試用資料' : '永久刪除帳號'}</button>
         </div>
@@ -311,33 +369,33 @@ export function Settings() {
 export function Privacy({ standalone, onClose }) {
   const body = (
     <div className="card prose">
-      <p style={{ marginTop: 0 }}>最後更新：2026 年 12 月 10 日</p>
-      <h3>我們收集什麼</h3>
+      <p style={{ marginTop: 0 }}>最後更新：2026 年 12 月 22 日</p>
+      <h3>我們蒐集的資料</h3>
       <ul>
-        <li>註冊用的 Email，以及你綁定的 Passkey 公鑰（不含生物特徵，Face ID 資料不會離開你的裝置）。</li>
-        <li>你輸入的記帳資料：帳戶、分類、交易、範本、固定收支、股票成交與股利。</li>
-        <li>若你授權讀取 Gmail：只讀取國泰證券對帳單，用來匯入股票成交，不讀其他信件。</li>
+        <li>帳號資料：Email、經雜湊處理的密碼、Passkey 公鑰。</li>
+        <li>你輸入的記帳資料：帳戶、分類、交易、固定收支、股票與設定。</li>
+        <li>啟用自動記帳時，銀行通知或捷徑送入的內容。處理後即刪除，未處理的於 30 天後刪除。</li>
       </ul>
-      <h3>怎麼保存</h3>
+      <p>我們不會要求你的銀行帳號密碼，也不會讀取 Face ID 資料。</p>
+      <h3>資料的使用</h3>
+      <p>僅用於提供與維護記帳服務。我們不出售資料、不投放廣告，也不追蹤使用行為。</p>
+      <h3>資料的保護</h3>
       <ul>
-        <li>資料存在 Supabase（Postgres）資料庫。每個人只讀寫得到自己的資料，這由資料庫的 Row Level Security 保證，不靠前端程式。</li>
-        <li>資料加密：金額、備註、交易對象、帳戶和分類名稱、股票、設定在你的手機上加密後才上傳，資料庫和備份裡存的是密文。伺服器看得到的只有日期、收入／支出／轉帳類型、筆數。</li>
-        <li>刷卡推播、捷徑送進來的待確認項目，在你按確認或略過之前是原文，處理完就刪掉原文。</li>
-        <li>網頁只放公開的 publishable key；能略過權限的 secret key 只放在後端（GitHub Actions Secrets）。</li>
-        <li>試用模式的資料只存在你這台裝置的瀏覽器，不會上傳。</li>
+        <li>資料以加密方式傳輸。金額、備註、名稱等記帳內容另外加密儲存；日期、收支類型等欄位為運作所需，不另加密。</li>
+        <li>每個帳號只能存取自己的資料。</li>
+        <li>管理者僅在維護服務、協助你處理問題，或依法律要求時，才會存取必要的資料。</li>
       </ul>
-      <h3>怎麼使用</h3>
+      <h3>第三方服務</h3>
+      <p>資料庫與登入由 Supabase 提供，網頁與加密備份由 GitHub 提供，部分字型由 Google Fonts 提供。這些服務可能會收到連線所需的資訊，例如 IP 位址。</p>
+      <h3>保存與刪除</h3>
       <ul>
-        <li>只用來提供記帳功能。不賣資料、不放廣告、不做追蹤分析。</li>
-        <li>匯率、股價是公開資料，由後端每天更新。</li>
+        <li>資料會定期備份。你可以隨時在「設定」下載資料或刪除帳號。</li>
+        <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的共用分帳本會保留給其他成員。</li>
       </ul>
-      <h3>刪除</h3>
-      <ul>
-        <li>在「設定 › 刪除帳號」可以永久刪除帳號，所有資料會一起刪除。</li>
-        <li>刪除前可以在「匯出 CSV」下載備份。</li>
-      </ul>
-      <h3>聯絡</h3>
-      <p>這是個人開發、免費提供給朋友測試的 app。有問題請直接聯絡開發者。</p>
+      <h3>服務說明</h3>
+      <p>Mountney 由個人開發並免費提供。政策如有變更，會更新在本頁。</p>
+      <h3>聯絡我們</h3>
+      <p>如有任何問題，請聯絡開發者。</p>
     </div>
   );
   if (standalone) return <Page title="隱私權政策" onBack={onClose}>{body}</Page>;

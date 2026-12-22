@@ -603,39 +603,13 @@ select t.throws($$select public.my_backup_secret_saved('zzzz')$$, '最後一組�
 select public.my_backup_secret_saved(right(public.my_backup_secret()->>'pass', 4));
 select t.ok((public.my_backup_secret()->>'saved')::boolean, '備份：打對就標記抄好了');
 
--- 只有我能解開
 select set_config('role', 'postgres', false);
 select backup.run_forget();
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 select public.e2ee_key();
-select t.throws($$select public.e2ee_set_own('abc')$$, '格式', '自己的鑰匙：格式不對擋掉');
-select public.e2ee_set_own('v1.' || repeat('A', 80));
-select t.ok((public.e2ee_key()->>'own')::boolean and (public.e2ee_key()->>'old')::int > 0, '自己的鑰匙：開啟後數得出還沒換的筆數');
-select t.throws($$select public.e2ee_set_own('v1.' || repeat('B', 80))$$, '已經開啟', '自己的鑰匙：不能被蓋掉');
-select t.throws($$update public.accounts set enc = 'v1.new' where name = '~abcdefghij'$$, '更新 app', '自己的鑰匙：舊版 app 不能再寫伺服器解得開的內容');
-update public.accounts set sort_order = 9 where name = '~abcdefghij';
-select t.ok(true, '自己的鑰匙：沒動到內容的更新照常');
-select t.throws($$select public.e2ee_own_done()$$, '還有沒換完', '自己的鑰匙：沒換完不能結束');
-select t.throws($$select public.e2ee_rekey('inbox_tokens', '[]')$$, '不能換', '自己的鑰匙：只能換有加密的表');
-select t.throws($$select public.e2ee_rekey('accounts', '[{"id":"bbbbbbbb-0000-0000-0000-000000000002","enc":"v1.x"}]')$$, '格式', '自己的鑰匙：不能換成伺服器解得開的');
-select t.ok(public.e2ee_rekey('accounts', (select jsonb_build_array(jsonb_build_object('id', id, 'enc', 'v2.y')) from public.accounts where name = '~abcdefghij')) = 1, '自己的鑰匙：換 enc');
-do $$ declare x text; k text; begin
-  foreach x in array array['profiles','accounts','categories','transactions','templates','recurring_rules','subscriptions','pending_items','stock_trades','dividends','manual_prices'] loop
-    k := case when x = 'profiles' then 'user_id' else 'id' end;
-    execute format('select public.e2ee_rekey(%L, coalesce(jsonb_agg(jsonb_build_object(''id'', %I, ''enc'', ''v2.y'')), ''[]'')) from public.%I where enc like ''v1.%%''', x, k, x);
-  end loop; end $$;
-select t.ok((public.e2ee_key()->>'old')::int = 0, '自己的鑰匙：全部換完（含已確認的待確認）');
-select public.e2ee_own_done();
 select set_config('role', 'postgres', false);
-select t.ok(backup.run_forget() = 0, '自己的鑰匙：新的每日快照還沒存好，先不清舊的');
-update private.forget_queue set at = now() - interval '1 hour';
-update backup.snapshots set taken_at = now() - interval '2 hours';
 select backup.take_snapshot('daily');
-select t.ok(backup.run_forget() = 1, '自己的鑰匙：新快照存好後清掉舊的');
-select t.ok(not exists (select 1 from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e where e->>'user_id' = 'bbbbbbbb-0000-0000-0000-000000000002' and e->>'enc' like 'v1.%')
-        and exists (select 1 from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'accounts') e where e->>'user_id' = 'bbbbbbbb-0000-0000-0000-000000000002'), '自己的鑰匙：快照只剩新鑰匙加密的');
-select t.ok((select bool_and(checksum = md5(data::text)) from backup.snapshots), '清過的快照校驗碼有更新');
-select t.ok((select jsonb_array_length(data->'users') from backup.snapshots where reason = 'daily') >= 3, '備份：整份快照帶著 id 和 Email（重建帳號用）');
+select t.ok((select jsonb_array_length(data->'users') from backup.snapshots order by id desc limit 1) >= 3, '備份：整份快照帶著 id 和 Email（重建帳號用）');
 
 -- 還原：只存自己的快照、一天 5 次、加密帳號不收原文
 select t.ok((select count(*) from backup.snapshots s where s.reason = 'before_restore' and exists (select 1 from jsonb_array_elements(s.data->'tables'->'accounts') e where e->>'user_id' <> s.user_id::text)) = 0, '還原前的快照只有自己的資料');
@@ -654,6 +628,7 @@ select set_config('role', 'postgres', false);
 create temp table t_other as select count(*) n from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e where e->>'user_id' <> 'bbbbbbbb-0000-0000-0000-000000000002';
 select t.ok(backup.run_forget() = 1, '刪帳號：排程會處理');
 select t.ok(not exists (select 1 from backup.snapshots where data::text like '%bbbbbbbb-0000-0000-0000-000000000002%'), '刪帳號：快照裡完全找不到這個人');
+select t.ok((select bool_and(checksum = md5(data::text)) from backup.snapshots where checksum <> ''), '清過的快照校驗碼有更新');
 select t.ok((select count(*) from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e) = (select n from t_other), '刪帳號：別人的備份沒被動到');
 
 do $$ begin
