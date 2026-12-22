@@ -54,6 +54,14 @@ const rangeOf = (id) => IDBKeyRange.bound(`${id}/`, `${id}/\uffff`);
 /** 開 app 時馬上要知道有沒有得先畫 */
 export const hasSnapshot = (id) => !!id && (ls.get(markKey(id)) != null || ls.get(oldKey(id)) != null);
 
+// 加到主畫面的 app：請系統空間不夠時不要先清掉這份（問一次就好）
+let asked = false;
+function keep() {
+  if (asked) return;
+  asked = true;
+  try { if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {}); } catch { /* ignore */ }
+}
+
 const written = new Map(); // 使用者 → 手機上存著的那份（比對哪些表有變）
 
 /** 讀出 { tables, shared, at, v }；沒有就回 null */
@@ -88,6 +96,7 @@ export async function writeSnapshot(id, { tables, shared }) {
     });
     written.set(id, { tables: { ...tables }, shared });
     ls.set(markKey(id), '1');
+    keep();
     ls.del(oldKey(id)); // 空間讓出來給離線待上傳的帳
     return true;
   } catch { return false; }
