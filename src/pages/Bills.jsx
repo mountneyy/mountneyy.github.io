@@ -292,6 +292,7 @@ export default function Bills({ arg }) {
     subs: data.subscriptions.filter((s) => subscriptionStatus(s, null, today).active),
   }, today, 30), [bills, data, today]);
   const total = next.reduce((x, r) => x + (r.amount ?? 0), 0);
+  const byCard = next.reduce((x, r) => x + (r.onCard ? r.amount ?? 0 : 0), 0);
   const unknown = next.filter((r) => r.amount == null).length;
   const cash = data.accounts.filter((a) => ['cash', 'bank', 'e_payment'].includes(a.type) && a.currency === 'TWD').reduce((x, a) => x + (data.balances.get(a.id) ?? 0), 0);
   const open = (b) => setSheet({ kind: 'detail', bill: b });
@@ -343,7 +344,7 @@ export default function Bills({ arg }) {
           <div className="card bill-hero">
             <span className="small muted">30 天內要付</span>
             <b className="num">{fmt(total)}</b>
-            <span className="small muted">付完，現金和銀行大約剩 <b className="num">{bal(fmt(cash - total))}</b></span>
+            <span className="small muted">付完，現金和銀行大約剩 <b className="num">{bal(fmt(cash - total + byCard))}</b>{byCard > 0 ? '，刷卡的下期才扣' : ''}</span>
             {unknown > 0 && <span className="small muted">有 {unknown} 筆還不知道金額，沒算進來</span>}
           </div>
           {groups.map(([t, list]) => list.length > 0 && <Section key={t} title={t}><div className="list">{list.map(soonRow)}</div></Section>)}

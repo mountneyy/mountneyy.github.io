@@ -18,7 +18,8 @@ export function AccountSheet({ original, onClose }) {
   const [run, busy] = useAction();
   const [f, setF] = useState(() => original
     ? { ...original, opening_balance: String(Number(original.opening_balance)), card_text: (original.card_keys ?? []).join('、') }
-    : { name: '', type: 'bank', currency: 'TWD', opening_balance: '0', hidden: false, card_text: '' });
+    : { name: '', type: 'bank', currency: 'TWD', opening_balance: '', hidden: false, card_text: '' });
+  const debt = f.type === 'credit_card' || f.type === 'loan';
   const [err, setErr] = useState('');
   const used = original && (data.transactions.some((t) => t.account_id === original.id || t.to_account_id === original.id)
     || data.stock_trades.some((t) => t.brokerage_account_id === original.id || t.settlement_account_id === original.id));
@@ -26,8 +27,10 @@ export function AccountSheet({ original, onClose }) {
 
   async function save() {
     if (!f.name.trim()) { setErr('請輸入帳戶名稱'); return; }
-    if (Number.isNaN(Number(f.opening_balance))) { setErr('期初餘額要是數字'); return; }
-    if (await run(() => actions.saveAccount(f, original), original ? '已更新' : '已新增帳戶')) onClose();
+    const n = Number(String(f.opening_balance).replace(/[,\s$]/g, ''));
+    if (Number.isNaN(n)) { setErr('金額要是數字'); return; }
+    // 新增時問的是「欠多少」，存成負的
+    if (await run(() => actions.saveAccount({ ...f, opening_balance: !original && debt ? -Math.abs(n) : n }, original), original ? '已更新' : '已新增帳戶')) onClose();
   }
   async function remove() {
     if (used) { setErr('這個帳戶已經有交易，不能刪除。可以打開「隱藏」。'); return; }
@@ -39,7 +42,6 @@ export function AccountSheet({ original, onClose }) {
     <Sheet title={original ? '修改帳戶' : '新增帳戶'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={set('name')} placeholder="例如：國泰 Cube 卡" /></Field>
-        <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
         <Field label="類型">
           <select className="input" value={f.type} onChange={set('type')} disabled={!!sys}>
             {ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe' || sys || f.type === 'friends_owe').map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -51,9 +53,15 @@ export function AccountSheet({ original, onClose }) {
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="期初餘額" hint={f.type === 'credit_card' ? '欠款填負數' : ''}>
-            <input className="input num" inputMode="decimal" value={f.opening_balance} onChange={set('opening_balance')} />
-          </Field>
+          {original ? (
+            <Field label="期初餘額" hint={debt ? '欠款填負數' : ''}>
+              <input className="input num" inputMode="decimal" value={f.opening_balance} onChange={set('opening_balance')} />
+            </Field>
+          ) : f.type !== 'brokerage' && (
+            <Field label={debt ? '現在欠多少' : '現在有多少'}>
+              <input className="input num" inputMode="decimal" value={f.opening_balance} placeholder="0" onChange={set('opening_balance')} />
+            </Field>
+          )}
         </div>
         {f.type === 'credit_card' && f.currency === 'TWD' && (
           <Field label="海外交易手續費（%）" hint="刷外幣時換算台幣會加上，一般是 1.5%">
@@ -66,7 +74,8 @@ export function AccountSheet({ original, onClose }) {
           </Field>
         )}
         {f.type === 'brokerage' && <div className="notice">淨資產以股票市值計算。</div>}
-        <div className="row-flex"><span className="grow">隱藏<div className="small muted">不顯示在帳戶列表和記帳選單、不計入淨資產；收支照樣算進報表</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>
+        <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
+        {original && <div className="row-flex"><span className="grow">隱藏<div className="small muted">不顯示在帳戶列表和記帳選單、不計入淨資產；收支照樣算進報表</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>}
         {err && <div className="error">{err}</div>}
         {original && !sys && <button className="btn danger block" onClick={remove} disabled={busy}>刪除帳戶</button>}
         {sys && <p className="small muted">系統帳戶無法刪除。</p>}
