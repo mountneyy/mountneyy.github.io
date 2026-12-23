@@ -15,12 +15,12 @@ const SETTINGS = {
 const app = await serve(['dist']); const trial = await serve(['dist-demo', 'public']);
 const browser = await launch();
 /** 按中間的＋，輸入金額、選分類、儲存 */
-async function record(g, amount, parent, leaf) {
+async function record(g, amount, parent, leaf, save = () => g.getByRole('button', { name: '儲存' }).first().click()) {
   await g.locator('.tab-add').click(); await g.locator('.keypad').waitFor();
   for (const k of amount) await g.locator(`.keypad [data-k="${k}"]`).click();
   await g.locator('.keypad .ok').click(); await g.locator('.catcard').click();
   await g.locator('.cp', { hasText: parent }).first().click(); await g.locator('.cp', { hasText: leaf }).first().click();
-  await g.locator('.catcard', { hasText: leaf }).waitFor(); await g.getByRole('button', { name: '儲存' }).first().click();
+  await g.locator('.catcard', { hasText: leaf }).waitFor(); await save();
 }
 const only = process.argv[2];
 const suites = {
@@ -58,6 +58,40 @@ const suites = {
     ok(await until(async () => (await demoDb(g)).dividends.length === dv + 1), '股利入帳');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 第一次用的人：設好錢、記第一筆、加證券戶；提示不能擋住儲存 */
+  async newbie() {
+    begin('第一次用');
+    const db = { profiles: [], accounts: [], categories: [], transactions: [], stock_prices: [], fx_rates: [], dividend_events: [] }; const g = await phone(browser, { base: app.url, fake: new FakeSupabase(db), width: 375 }); await login(g);
+    await g.getByRole('button', { name: '下一步' }).click(); await g.getByLabel('現金金額').fill('1200'); await g.getByLabel('銀行金額').fill('35,000'); await g.getByLabel('信用卡金額').fill('2300'); await g.getByRole('button', { name: '下一步' }).click();
+    await g.getByText('記第一筆看看').waitFor(); const open = (n) => db.accounts.find((a) => a.name === n)?.opening_balance;
+    ok(open('現金') === 1200 && open('銀行') === 35000 && open('信用卡') === -2300 && !open('電子支付'), '填的錢建成帳戶，信用卡算欠款'); ok((await g.innerText('body')).includes('33,900'), '首頁馬上看到剩多少');
+    await g.locator('.guide-card').getByRole('button', { name: '記一筆' }).click(); await g.locator('.keypad').waitFor(); for (const k of '85') await g.locator(`.keypad [data-k="${k}"]`).click();
+    await g.locator('.keypad .ok').click(); await g.locator('.catcard').click(); await g.locator('.cp', { hasText: '飲食' }).first().click(); await g.locator('.cp', { hasText: '午餐' }).first().click(); await g.locator('.catcard', { hasText: '午餐' }).waitFor(); await g.getByRole('button', { name: '儲存' }).first().click();
+    ok(await until(() => db.transactions.length === 1 && db.transactions[0].amount === 85), '第一筆記好');
+    await g.go('stocks'); await g.getByRole('button', { name: '新增證券戶' }).click(); await g.waitForTimeout(400); await g.locator('.sheet').getByRole('button', { name: '儲存' }).click({ timeout: 4000 }); ok(await until(() => db.accounts.some((a) => a.type === 'brokerage')), '證券戶加得進去（提示沒有擋住）');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 餘額校正、明細篩選、待確認一次記好 */
+  async fixes() {
+    begin('校正餘額、篩選、一次確認');
+    const g = await phone(browser, { base: trial.url }); await demo(g); const bal = async () => Number((await g.locator('.hero .big').innerText()).replace(/[^0-9.-]/g, ''));
+    const cash = (await demoDb(g)).accounts.find((a) => a.type === 'cash').id; await g.go(`account/${cash}`); const b0 = await bal(); const n0 = (await demoDb(g)).transactions.length;
+    const fix = async (v, how) => { await g.getByText('餘額不對？').click(); await g.waitForTimeout(300); await g.locator('.sheet input').first().fill(String(v)); if (how) await g.getByRole('button', { name: how }).click(); await g.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await g.waitForTimeout(500); };
+    await fix(b0 - 75); ok((await bal()) === b0 - 75 && (await demoDb(g)).transactions.length === n0 + 1, '漏記：補一筆支出，餘額對上');
+    await fix(b0 + 500, '一開始就填錯'); ok((await bal()) === b0 + 500 && (await demoDb(g)).transactions.length === n0 + 1, '填錯：改期初，不多一筆');
+    const card = (await demoDb(g)).accounts.find((a) => a.type === 'credit_card').id; await g.go(`account/${card}`); await g.getByRole('button', { name: '繳卡費', exact: true }).click(); await g.waitForTimeout(500); await g.getByRole('button', { name: '儲存' }).first().click();
+    ok(await until(async () => { const t = (await demoDb(g)).transactions.at(-1); return t.type === 'transfer' && t.to_account_id === card && (await g.locator('.hero .big').innerText()) === '$0'; }), '繳卡費：金額和帳戶都帶好，繳完欠款歸零');
+    await g.go('transactions'); await g.getByRole('button', { name: /^篩選/ }).click(); await g.locator('.adv-filter').getByRole('button', { name: '轉帳' }).click(); await g.getByRole('button', { name: /^篩選/ }).click();
+    ok(await g.getByRole('button', { name: '取消轉帳' }).isVisible() && !/飲食-/.test(await g.innerText('.app')), '收起來還看得到正在篩什麼'); await g.getByRole('button', { name: '取消轉帳' }).click(); ok(await until(async () => /飲食-/.test(await g.innerText('.app'))), '按一下取消篩選');
+    // 某個分類退款比花的多：不能出現兩個負號、占比不能超過 100%
+    await g.evaluate(() => { const d = JSON.parse(localStorage['ledger.demo.v1']); const t = d.tables; const c = t.categories.find((x) => x.name === '娛樂').id; const o = t.transactions.find((x) => x.type === 'expense'); const at = new Date().toISOString(); t.transactions.push({ ...o, id: '00000000-0000-4000-8000-0000000000aa', occurred_at: '2020-01-01T00:00:00Z', amount: 90000, category_id: c }, { ...o, id: '00000000-0000-4000-8000-0000000000ab', type: 'income', occurred_at: at, amount: 90000, category_id: c, refund_of: '00000000-0000-4000-8000-0000000000aa' }); localStorage['ledger.demo.v1'] = JSON.stringify(d); });
+    await g.reload(); await g.waitForTimeout(900); await g.go('reports'); const dl = await g.innerText('.dlist'); ok(/退款較多/.test(dl) && !/--|-\+/.test(dl) && [...dl.matchAll(/([\d.]+)%/g)].every((x) => Number(x[1]) <= 100), '退款比花的多時，報表照樣看得懂');
+    await g.go('stocks'); ok(!/-\$/.test(await g.innerText('.dlist')), '資產配置是正數');
+    await g.evaluate(() => { const d = JSON.parse(localStorage['ledger.demo.v1']); const t = d.tables; const p = t.pending_items.find((x) => x.source === 'recurring'); const a = t.accounts.find((x) => x.type === 'cash').id; const c = t.categories.find((x) => x.kind === 'expense' && x.parent_id).id;
+      for (let i = 0; i < 5; i++) t.pending_items.push({ ...p, id: `0000000${i}-0000-4000-8000-000000000000`, source: 'card', recurring_id: null, occurrence_index: null, status: 'pending', dedupe_key: `t${i}`, payload: { amount: 100 + i, account_id: a, category_id: c, at: new Date().toISOString(), merchant: `店${i}`, maybe_dup: i === 4 } }); localStorage['ledger.demo.v1'] = JSON.stringify(d); });
+    await g.reload(); await g.waitForTimeout(900); await g.go('home'); const n1 = (await demoDb(g)).transactions.length; const btn = g.getByRole('button', { name: /^全部記好（/ }); const k = Number((await btn.innerText()).match(/\d+/)[0]); await btn.click(); await g.locator('.dialog').getByRole('button', { name: '全部記好' }).click();
+    ok(await until(async () => (await demoDb(g)).transactions.length === n1 + k), `一次記好 ${k} 筆`); ok((await g.innerText('.app')).includes('店4'), '可能重複的留著讓人看'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 正式版：登入、別台改的同步到、離線記帳再上傳 */
   async online() {
     begin('登入、同步、離線');
@@ -65,6 +99,8 @@ const suites = {
     ok((await g.innerText('body')).includes('待確認'), '登入後看得到首頁');
     db.transactions.push({ ...db.transactions[0], id: '99999999-9999-4999-8999-999999999999', amount: 654321, occurred_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     await g.goto(`${g.home}/index.html`); ok(await until(async () => (await g.innerText('body')).includes('654,321')), '別台記的會同步過來');
+    // 連按兩下儲存只能有一筆
+    const n2 = db.transactions.length; await record(g, '61', '飲食', '午餐', async () => g.evaluate(() => { const x = [...document.querySelectorAll('.sheet button')].find((e) => e.innerText === '儲存'); x.click(); x.click(); })); await g.waitForTimeout(1200); ok(db.transactions.length === n2 + 1, `連按兩下儲存只記一筆（多了 ${db.transactions.length - n2}）`);
     fake.down = true; await g.goto(`${g.home}/index.html`); ok(await until(async () => (await g.innerText('body')).includes('離線中'), 9000), '沒網路也打得開');
     const n = db.transactions.length;
     await record(g, '77', '飲食', '午餐'); await g.waitForTimeout(800); ok(db.transactions.length === n, '離線時先存在手機');

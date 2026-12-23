@@ -169,6 +169,7 @@ export function nextOn(day, today) {
 export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rateOf = () => 1, linked = new Set() }, today, days = 30) {
   const end = addDays(today, days);
   const out = [];
+  const onCard = (id) => accById.get(id)?.type === 'credit_card'; // 刷卡付的：這期不會從銀行扣，算在下一期卡費
   for (const raw of bills) {
     const b = currentBill(raw, { accById, txns }, today);
     if (billState(b, today).state === 'done') continue;
@@ -177,7 +178,7 @@ export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rat
       const amount = b.kind === 'card'
         ? (i ? null : cardOwed({ card: accById.get(b.card_id), txns, due: x.due, close: b.close, today }).amount)
         : b.amount ?? null;
-      out.push({ key: `b${b.id}${i}`, date: x.due, name: b.name, icon: b.icon || BILL_KINDS[b.kind]?.icon, amount, kind: b.kind, bill: i ? null : b });
+      out.push({ key: `b${b.id}${i}`, date: x.due, name: b.name, icon: b.icon || BILL_KINDS[b.kind]?.icon, amount, kind: b.kind, bill: i ? null : b, ...(b.kind !== 'card' && onCard(b.account_id) ? { onCard: true } : {}) });
       if (b.kind === 'card') break;
       const d = nextDue(x); x = d ? { ...x, due: d } : null;
     }
@@ -190,12 +191,12 @@ export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rat
       const d = occurrenceDate(r, k);
       if (d > end || (r.end_date && d > r.end_date)) break;
       if (d < today) continue;
-      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule' });
+      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule', ...(onCard(r.account_id) ? { onCard: true } : {}) });
     }
   }
   for (const s of subs) {
     if (s.billing !== 'prepaid' || !s.end_date || s.end_date < today || s.end_date > end) continue;
-    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub' });
+    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub', ...(onCard(s.account_id) ? { onCard: true } : {}) });
   }
   return out.sort((a, b) => cmp(a.date, b.date) || cmp(a.name, b.name));
 }

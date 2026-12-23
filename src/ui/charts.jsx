@@ -45,39 +45,40 @@ function niceTicks(min, max, count = 4) {
 // ---------------------------------------------------------------------
 export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計', kind = 'expense', iconOf }) {
   const [hover, setHover] = useState(null);
-  const total = rows.reduce((s, r) => s + r.total, 0);
-  let slices = rows;
-  if (rows.length > 8) {
-    const rest = rows.slice(7);
-    slices = [...rows.slice(0, 7), { id: '__other', name: `其他 ${rest.length} 項`, total: rest.reduce((s, r) => s + r.total, 0), drillable: false, other: true }];
+  const total = rows.reduce((s, r) => s + r.total, 0); // 中間的合計（退款會扣掉）
+  // 圓環和占比只算花掉的：某個分類退款比花的多（負的）就不畫，不然其他分類會超過 100%
+  const plus = rows.filter((r) => r.total > 0); const base = plus.reduce((s, r) => s + r.total, 0);
+  let slices = plus;
+  if (plus.length > 8) {
+    const rest = plus.slice(7);
+    slices = [...plus.slice(0, 7), { id: '__other', name: `其他 ${rest.length} 項`, total: rest.reduce((s, r) => s + r.total, 0), drillable: false, other: true }];
   }
   const colored = slices.map((r, i) => ({ ...r, color: r.other ? OTHER : SERIES[i] }));
   // 清單列出全部分類（圓環裡併成「其他」的那些用灰色），每一項都可以點進去
-  const listed = rows.map((r, i) => ({ ...r, color: rows.length > 8 && i >= 7 ? OTHER : SERIES[i] }));
+  const listed = rows.map((r, i) => ({ ...r, color: r.total <= 0 || (plus.length > 8 && i >= 7) ? OTHER : SERIES[i] }));
   const W = 340; const H = 240; const cx = W / 2; const cy = H / 2; const R = 100; const r0 = 66;
   let a0 = -Math.PI / 2;
   const gap = colored.length > 1 ? 0.012 : 0;
-  const arcs = total > 0 ? colored.map((s) => {
-    const a1 = a0 + (s.total / total) * Math.PI * 2;
+  const arcs = base > 0 ? colored.map((s) => {
+    const a1 = a0 + (s.total / base) * Math.PI * 2;
     const p = (a, rad) => `${cx + rad * Math.cos(a)} ${cy + rad * Math.sin(a)}`;
     const s0 = a0 + gap; const s1 = Math.max(s0, a1 - gap);
     const large = s1 - s0 > Math.PI ? 1 : 0;
     const d = colored.length === 1
       ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r0} A ${r0} ${r0} 0 1 0 ${cx} ${cy - r0} Z`
       : `M ${p(s0, R)} A ${R} ${R} 0 ${large} 1 ${p(s1, R)} L ${p(s1, r0)} A ${r0} ${r0} 0 ${large} 0 ${p(s0, r0)} Z`;
-    const arc = { ...s, d, mid: (a0 + a1) / 2, share: s.total / total };
+    const arc = { ...s, d, mid: (a0 + a1) / 2, share: s.total / base };
     a0 = a1;
     return arc;
   }) : [];
   // 前三大（占比 4% 以上）在圓環外標百分比和名稱
   const labeled = [...arcs].filter((s) => !s.other && s.share >= 0.04).sort((x, y) => y.total - x.total).slice(0, 3);
   const h = hover != null ? colored.find((s) => s.id === hover) : null;
-  const sign = kind === 'expense' ? '-' : '+';
 
   return (
     <div className="donut-wrap">
       <svg className="donut-fig" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="分類占比圓環圖">
-        {total === 0 && <circle cx={cx} cy={cy} r={(R + r0) / 2} fill="none" stroke="var(--grid)" strokeWidth={R - r0} />}
+        {base <= 0 && <circle cx={cx} cy={cy} r={(R + r0) / 2} fill="none" stroke="var(--grid)" strokeWidth={R - r0} />}
         {arcs.map((s) => (
           <path key={s.id} d={s.d} fill={s.color}
             opacity={hover && hover !== s.id ? 0.35 : 1} style={{ cursor: s.drillable || onSelect ? 'pointer' : 'default', transition: 'opacity .15s' }}
@@ -97,13 +98,13 @@ export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計'
         })}
         <text x={cx} y={cy - 6} textAnchor="middle" fontSize="13" fill="var(--ink-2)">{h ? h.name : centerLabel}</text>
         <text x={cx} y={cy + 18} textAnchor="middle" fontSize="21" fontWeight="800" fill="var(--ink)" className="num">
-          {h ? `${((h.total / total) * 100).toFixed(1)}%` : fmt(total)}
+          {h ? `${((h.total / base) * 100).toFixed(1)}%` : fmt(total)}
         </text>
       </svg>
       <div className="dlist">
         {listed.length === 0 && <div className="empty">這段期間沒有資料</div>}
         {listed.map((s) => {
-          const share = total ? s.total / total : 0;
+          const share = s.total > 0 && base ? s.total / base : null;
           const icon = iconOf?.(s);
           const body = (
             <>
@@ -111,8 +112,8 @@ export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計'
               {icon && <Tile name={icon} tone={kind === 'income' ? 'income' : ''} round size={40} />}
               <span className="title grow">{s.name}</span>
               <span className="dval">
-                <b className={`num ${kind}`}>{sign}{fmt(s.total)}</b>
-                <span className="small muted num">{(share * 100).toFixed(1)}%</span>
+                <b className={`num ${kind}`}>{fmt(kind === 'expense' ? -s.total : s.total, 'TWD', { sign: kind !== 'asset' })}</b>
+                <span className="small muted num">{share == null ? '退款較多' : `${(share * 100).toFixed(1)}%`}</span>
               </span>
               {(s.drillable || onSelect) && <Icon name="chev" className="chev" />}
             </>

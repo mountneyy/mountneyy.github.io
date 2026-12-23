@@ -171,12 +171,11 @@ export default function Import() {
       {step === 1 && (
         <>
           <div className="card prose">
-            <p style={{ marginTop: 0 }}>選擇 CWMoney 或 Money+ 匯出的檔案（CSV 或 Excel），會自動判斷是哪一個，匯入前先預覽。</p>
+            <p style={{ marginTop: 0 }}>把 CWMoney 或 Money+ 匯出的檔案（CSV 或 Excel）選進來，匯入前會先讓你看過。</p>
             <ul>
-              <li>你填各帳戶在原本 App 的<b>目前餘額</b>，程式反推期初餘額</li>
-              <li>代墊類分類（例如「借錢」）可以改記成「應收款」轉帳</li>
-              <li>CW：三行一組的轉帳還原成一筆；時間統一 00:00</li>
-              <li>Money+：保留時間；成員、帳本不匯入</li>
+              <li>會問你每個帳戶<b>現在還有多少錢</b>，匯入後餘額就會一樣</li>
+              <li>幫人先付的分類（例如「借錢」）可以改算「應收款」</li>
+              <li>CWMoney 沒有時間，只會有日期；Money+ 的成員不會匯入</li>
             </ul>
           </div>
           <Field label="匯出的檔案"><input className="input file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} /></Field>
@@ -293,7 +292,7 @@ export default function Import() {
       {step === 5 && result && (
         <div className="card prose">
           <h3 style={{ marginTop: 0 }}>匯入完成</h3>
-          <p>寫入 {result.count} 筆交易，新增 {result.accounts} 個帳戶、{result.categories} 個分類，期初餘額已經依目前餘額反推。</p>
+          <p>寫入 {result.count} 筆交易，新增 {result.accounts} 個帳戶、{result.categories} 個分類，各帳戶的餘額也對好了。</p>
           {result.problems.length > 0 && (
             <details><summary style={{ color: 'var(--warn)' }}>{result.problems.length} 筆沒有匯入</summary><ul className="small">{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></details>
           )}

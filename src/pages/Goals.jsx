@@ -128,7 +128,7 @@ export default function Goals() {
       {goals.map(({ goal, p }) => (
         <div key={goal.id} className="goal-wrap">
           <GoalCard goal={goal} p={p} onClick={() => setEdit({ original: goal })} />
-          {!p.linked && !p.done && <button className="btn small" onClick={() => addSaved(goal)}>存一筆</button>}
+          {!p.linked && !p.done && <button className="btn small" aria-label={`${goal.name}存一筆`} onClick={() => addSaved(goal)}>存一筆</button>}
         </div>
       ))}
       {edit && <GoalSheet original={edit.original} onClose={() => setEdit(null)} />}

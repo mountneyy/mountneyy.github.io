@@ -76,6 +76,9 @@ function PeriodBar({ rs, set, label }) {
     : <PeriodNav mode="year" value={rs.year} onChange={(year) => set({ year })} label={label} />;
 }
 
+/** 月／年切換：放在年月旁邊，不另外占一排 */
+const PeriodUnit = ({ rs, set }) => <Seg label="看月或看年" value={rs.period} onChange={(v) => set({ period: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />;
+
 /** 點圓環的分類：有下一層 → 分類頁；最底層 → 明細頁 */
 const openRow = (r, parentId) => {
   if (r.id === '__unknown' || r.id === '__other') return;
@@ -105,11 +108,10 @@ export default function Reports() {
           <div className="utabs" role="tablist">
             {[['expense', '支出'], ['income', '收入']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={kind === v} onClick={() => set({ kind: v })}>{l}</button>)}
           </div>
-          <div className="pillrow">
-            <button type="button" className="pill" aria-pressed={rs.period === 'month'} onClick={() => set({ period: 'month' })}>月分類</button>
-            <button type="button" className="pill" aria-pressed={rs.period === 'year'} onClick={() => set({ period: 'year' })}>年分類</button>
+          <div className="row-flex period-row">
+            <PeriodBar rs={rs} set={set} label={label} />
+            <PeriodUnit rs={rs} set={set} />
           </div>
-          <PeriodBar rs={rs} set={set} label={label} />
           <ExceptionBar rs={rs} set={set} />
           <div className="card">
             <Donut rows={rows} kind={kind} iconOf={iconOf} onPick={(r) => openRow(r)} onSelect={(r) => openRow(r)} centerLabel={kind === 'expense' ? '總支出' : '總收入'} />
@@ -117,8 +119,10 @@ export default function Reports() {
         </>
       ) : (
         <>
-          <Seg value={rs.period} onChange={(v) => set({ period: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />
-          <PeriodBar rs={rs} set={set} label={label} />
+          <div className="row-flex period-row">
+            <PeriodBar rs={rs} set={set} label={label} />
+            <PeriodUnit rs={rs} set={set} />
+          </div>
           <ExceptionBar rs={rs} set={set} />
           <div className="card">
             <div className="stats">

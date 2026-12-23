@@ -1,4 +1,5 @@
-import { tms } from '../lib/dates.js';
+import { tms, todayStr } from '../lib/dates.js';
+import { cardOwed, currentBill, readBills } from '../lib/bills.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
@@ -8,7 +9,8 @@ import { BrokerageView } from './Stocks.jsx';
 import { WorthCard } from './Home.jsx';
 import { GoalCard, useGoals } from './Goals.jsx';
 import { ACCOUNT_TYPES, accountTypeLabel, orderedTypes } from '../lib/ledger.js';
-import { CURRENCIES, fmt } from '../lib/money.js';
+import { CURRENCIES, fmt, round2 } from '../lib/money.js';
+import { CategoryButton } from '../ui/pickers.jsx';
 
 export function AccountSheet({ original, onClose }) {
   const { data, actions } = useLedger();
@@ -16,7 +18,8 @@ export function AccountSheet({ original, onClose }) {
   const [run, busy] = useAction();
   const [f, setF] = useState(() => original
     ? { ...original, opening_balance: String(Number(original.opening_balance)), card_text: (original.card_keys ?? []).join('、') }
-    : { name: '', type: 'bank', currency: 'TWD', opening_balance: '0', hidden: false, card_text: '' });
+    : { name: '', type: 'bank', currency: 'TWD', opening_balance: '', hidden: false, card_text: '' });
+  const debt = f.type === 'credit_card' || f.type === 'loan';
   const [err, setErr] = useState('');
   const used = original && (data.transactions.some((t) => t.account_id === original.id || t.to_account_id === original.id)
     || data.stock_trades.some((t) => t.brokerage_account_id === original.id || t.settlement_account_id === original.id));
@@ -24,8 +27,10 @@ export function AccountSheet({ original, onClose }) {
 
   async function save() {
     if (!f.name.trim()) { setErr('請輸入帳戶名稱'); return; }
-    if (Number.isNaN(Number(f.opening_balance))) { setErr('期初餘額要是數字'); return; }
-    if (await run(() => actions.saveAccount(f, original), original ? '已更新' : '已新增帳戶')) onClose();
+    const n = Number(String(f.opening_balance).replace(/[,\s$]/g, ''));
+    if (Number.isNaN(n)) { setErr('金額要是數字'); return; }
+    // 新增時問的是「欠多少」，存成負的
+    if (await run(() => actions.saveAccount({ ...f, opening_balance: !original && debt ? -Math.abs(n) : n }, original), original ? '已更新' : '已新增帳戶')) onClose();
   }
   async function remove() {
     if (used) { setErr('這個帳戶已經有交易，不能刪除。可以打開「隱藏」。'); return; }
@@ -37,7 +42,6 @@ export function AccountSheet({ original, onClose }) {
     <Sheet title={original ? '修改帳戶' : '新增帳戶'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={set('name')} placeholder="例如：國泰 Cube 卡" /></Field>
-        <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
         <Field label="類型">
           <select className="input" value={f.type} onChange={set('type')} disabled={!!sys}>
             {ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe' || sys || f.type === 'friends_owe').map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -49,9 +53,15 @@ export function AccountSheet({ original, onClose }) {
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="期初餘額" hint={f.type === 'credit_card' ? '欠款填負數' : ''}>
-            <input className="input num" inputMode="decimal" value={f.opening_balance} onChange={set('opening_balance')} />
-          </Field>
+          {original ? (
+            <Field label="期初餘額" hint={debt ? '欠款填負數' : ''}>
+              <input className="input num" inputMode="decimal" value={f.opening_balance} onChange={set('opening_balance')} />
+            </Field>
+          ) : f.type !== 'brokerage' && (
+            <Field label={debt ? '現在欠多少' : '現在有多少'}>
+              <input className="input num" inputMode="decimal" value={f.opening_balance} placeholder="0" onChange={set('opening_balance')} />
+            </Field>
+          )}
         </div>
         {f.type === 'credit_card' && f.currency === 'TWD' && (
           <Field label="海外交易手續費（%）" hint="刷外幣時換算台幣會加上，一般是 1.5%">
@@ -64,10 +74,56 @@ export function AccountSheet({ original, onClose }) {
           </Field>
         )}
         {f.type === 'brokerage' && <div className="notice">淨資產以股票市值計算。</div>}
-        <div className="row-flex"><span className="grow">隱藏<div className="small muted">不顯示在帳戶列表和記帳選單、不計入淨資產；收支照樣算進報表</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>
+        <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
+        {original && <div className="row-flex"><span className="grow">隱藏<div className="small muted">不顯示在帳戶列表和記帳選單、不計入淨資產；收支照樣算進報表</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>}
         {err && <div className="error">{err}</div>}
         {original && !sys && <button className="btn danger block" onClick={remove} disabled={busy}>刪除帳戶</button>}
         {sys && <p className="small muted">系統帳戶無法刪除。</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+/** 餘額不對：填現在實際多少，差額記一筆，或改期初餘額 */
+function BalanceSheet({ account: a, balance, onClose }) {
+  const { data, actions } = useLedger();
+  const [run, busy] = useAction();
+  const debt = a.type === 'credit_card' || a.type === 'loan'; // 這兩種問「還欠多少」比較好填
+  const [v, setV] = useState('');
+  const used = data.transactions.some((t) => t.account_id === a.id || t.to_account_id === a.id);
+  const [how, setHow] = useState(used ? 'txn' : 'open');
+  const [cat, setCat] = useState(null);
+  const n = v.trim() === '' ? null : Number(v.replace(/[,\s$]/g, ''));
+  const ok = n != null && Number.isFinite(n);
+  const diff = ok ? round2((debt ? -n : n) - balance) : 0;
+  const kind = diff < 0 ? 'expense' : 'income';
+  const nodes = [...data.tree.byId.values()].filter((x) => x.kind === kind && !x.archived);
+  const picked = nodes.find((x) => x.id === cat) ?? nodes.find((x) => x.system_key === 'other_expense') ?? nodes.find((x) => /^其他/.test(x.name)) ?? nodes[0];
+  async function save() {
+    if (!ok) return;
+    if (!diff) { onClose(); return; }
+    const done = await run(() => (how === 'open'
+      ? actions.updateRow('accounts', a.id, { opening_balance: round2(Number(a.opening_balance) + diff) })
+      : actions.saveTxn({ type: kind, amount: Math.abs(diff), account_id: a.id, category_id: picked.id, occurred_at: new Date().toISOString(), note: '校正餘額', is_exception: false,
+        fx_rate: a.currency === 'TWD' ? 1 : data.fx.latest(a.currency) ?? 1 })), '餘額對了');
+    if (done) onClose();
+  }
+  return (
+    <Sheet title="校正餘額" onClose={onClose} onSave={save} saving={busy}>
+      <div className="form">
+        <Field label={debt ? '現在實際欠多少' : '現在實際有多少'} hint={`帳上${debt ? '欠' : '是'} ${fmt(debt ? -balance : balance, a.currency, { exact: true })}`}>
+          <input className="input num" inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={String(debt ? -balance : balance)} />
+        </Field>
+        {ok && diff !== 0 && (
+          <>
+            <p style={{ margin: 0 }}>比帳上{diff > 0 ? '多' : '少'} <b className={`num ${kind}`}>{fmt(Math.abs(diff), a.currency, { exact: true })}</b></p>
+            <Seg label="怎麼補" value={how} onChange={setHow} options={[{ value: 'txn', label: '中間有漏記' }, { value: 'open', label: '一開始就填錯' }]} />
+            {how === 'txn'
+              ? <div className="frow"><span className="lbl">記成{kind === 'expense' ? '支出' : '收入'}</span><div className="ctrl"><CategoryButton kind={kind} value={picked?.id} onChange={setCat} /></div></div>
+              : <p className="small muted" style={{ margin: 0 }}>改期初餘額，不會影響收支。</p>}
+          </>
+        )}
+        {ok && diff === 0 && <p style={{ margin: 0 }}>跟帳上一樣，不用改。</p>}
       </div>
     </Sheet>
   );
@@ -150,6 +206,7 @@ export function AccountDetail({ id }) {
   const { data } = useLedger();
   const { openEntry } = useUI();
   const [edit, setEdit] = useState(false);
+  const [fix, setFix] = useState(false);
   const [kind, setKind] = useState('all');
   const mask = useBal();
   const a = data.accById.get(id);
@@ -159,6 +216,14 @@ export function AccountDetail({ id }) {
   const isBrk = a.type === 'brokerage';
   const bal = data.balances.get(id);
   const hasFuture = data.transactions.some((t) => (t.account_id === id || t.to_account_id === id) && tms(t.occurred_at) > Date.now());
+  // 繳卡費：帶好金額（有設帳單就用這期的）和上次用來繳的帳戶
+  const payCard = a.type === 'credit_card' && bal < 0 ? () => {
+    const today = todayStr(); const raw = readBills(data.settings).find((b) => b.kind === 'card' && b.card_id === id && !b.ended);
+    const due = raw && currentBill(raw, { accById: data.accById, txns: data.transactions }, today);
+    const owed = due ? cardOwed({ card: a, txns: data.transactions, due: due.due, close: due.close, today }).amount : 0;
+    const from = data.transactions.find((t) => t.type === 'transfer' && t.to_account_id === id)?.account_id ?? data.accounts.find((x) => x.type === 'bank' && !x.hidden && x.currency === a.currency)?.id;
+    openEntry({ initial: { type: 'transfer', account_id: from, to_account_id: id, amount: owed || -bal, note: '繳卡費' } });
+  } : null;
   if (isBrk) {
     return (
       <Page title={a.name} onBack={() => back('stocks')} right={<button className="link" onClick={() => setEdit(true)}>編輯</button>}>
@@ -174,14 +239,20 @@ export function AccountDetail({ id }) {
           <div className="label">餘額{a.hidden ? '（已隱藏）' : ''}</div>
           <div className={`big num ${bal < 0 ? 'expense' : ''}`}>{mask(fmt(bal, a.currency, { exact: true }))}</div>
           {a.currency !== 'TWD' && data.fx.latest(a.currency) && <div className="small muted">≈ {mask(fmt(bal * data.fx.latest(a.currency)))}（匯率 {data.fx.latest(a.currency)}）</div>}
-          <div className="small muted">期初 {mask(fmt(a.opening_balance, a.currency))}</div>
+          <div className="small muted">期初 {mask(fmt(a.opening_balance, a.currency))}{a.type !== 'friends_owe' && <> · <button type="button" className="link small" style={{ padding: 0, minHeight: 0 }} onClick={() => setFix(true)}>餘額不對？</button></>}</div>
         </div>
         {a.type === 'friends_owe'
-          ? <a className="btn primary" href="#friends"><Icon name="people" className="chev" />按對象查看</a>
-          : <button className="btn primary" onClick={() => openEntry({ initial: { account_id: id, type: 'expense' } })}><Icon name="plus" className="chev" />記一筆</button>}
+          ? <a className="btn primary" href="#people"><Icon name="people" className="chev" />按對象查看</a>
+          : (
+            <div className="row-flex" style={{ gap: 8 }}>
+              <button className="btn primary grow" onClick={() => openEntry({ initial: { account_id: id, type: 'expense' } })}><Icon name="plus" className="chev" />記一筆</button>
+              {payCard && <button className="btn grow" onClick={payCard}>繳卡費</button>}
+            </div>
+          )}
       </div>
       {hasFuture && <Seg value={kind} onChange={setKind} options={[{ value: 'all', label: '全部' }, { value: 'past', label: '已發生' }, { value: 'future', label: '未到（交割）' }]} />}
       <TxnList txns={txns} accountId={id} dayTotals={false} />
+      {fix && <BalanceSheet account={a} balance={bal} onClose={() => setFix(false)} />}
       {edit && <AccountSheet original={a} onClose={() => setEdit(false)} />}
     </Page>
   );

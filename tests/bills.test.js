@@ -117,3 +117,10 @@ describe('猜分類', () => {
   });
   test('只有匯入的舊帳（沒有時間）也不會壞', () => { expect(g('12:00', 100, [tx({ category_id: 'g', amount: 100, occurred_at: at(T, 0, 0) })]).length).toBeGreaterThan(0); });
 });
+
+test('刷卡付的固定支出標出來：現金這個月不會少', () => {
+  const accById = new Map([['c', { id: 'c', type: 'credit_card', currency: 'TWD' }], ['b', { id: 'b', type: 'bank', currency: 'TWD' }]]);
+  const rule = (id, account_id) => ({ id, name: id, active: true, type: 'expense', account_id, amount: 100, start_date: '2026-03-05', next_index: 0, interval_unit: 'month', interval_n: 1 });
+  const list = upcoming({ bills: [], rules: [rule('影音', 'c'), rule('房租', 'b')], accById }, '2026-03-01');
+  expect(list.map((x) => [x.name, !!x.onCard])).toEqual(expect.arrayContaining([['影音', true], ['房租', false]]));
+});

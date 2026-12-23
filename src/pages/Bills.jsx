@@ -277,6 +277,15 @@ function DetailSheet({ bill, onPay, onEdit, onClose }) {
 
 // ---------------------------------------------------------------- 頁面
 const TABS = [{ value: 'soon', label: '接下來' }, { value: 'bill', label: '訂閱帳單' }, { value: 'ins', label: '保險' }, { value: 'tax', label: '稅金' }];
+/** 還沒開手機通知的人：提一下可以開 */
+function NotifyHint() {
+  const { backend } = useLedger();
+  const [show, setShow] = useState(false);
+  useEffect(() => { if (backend.push && pushSupport() === 'ok') currentSub().then((x) => setShow(!x)).catch(() => {}); }, [backend.push]);
+  if (!show) return null;
+  return <div className="list"><Item left={<Tile name="phone" size={34} />} title="到期前傳通知提醒我" sub="在設定打開手機通知" onClick={() => go('settings')} /></div>;
+}
+
 export default function Bills({ arg }) {
   const { data, actions } = useLedger();
   const bal = useBal();
@@ -292,6 +301,7 @@ export default function Bills({ arg }) {
     subs: data.subscriptions.filter((s) => subscriptionStatus(s, null, today).active),
   }, today, 30), [bills, data, today]);
   const total = next.reduce((x, r) => x + (r.amount ?? 0), 0);
+  const byCard = next.reduce((x, r) => x + (r.onCard ? r.amount ?? 0 : 0), 0);
   const unknown = next.filter((r) => r.amount == null).length;
   const cash = data.accounts.filter((a) => ['cash', 'bank', 'e_payment'].includes(a.type) && a.currency === 'TWD').reduce((x, a) => x + (data.balances.get(a.id) ?? 0), 0);
   const open = (b) => setSheet({ kind: 'detail', bill: b });
@@ -338,12 +348,13 @@ export default function Bills({ arg }) {
     <Page title="固定收支" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => (tab === 'ins' ? add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) }) : tab === 'tax' ? add({ kind: 'tax', every: 12, icon: 'percent' }) : setSheet({ kind: 'add' }))}><Icon name="plus" /></button>}>
       <Seg label="固定收支" value={tab} onChange={setTab} options={TABS} />
 
+      {tab === 'soon' && next.length > 0 && <NotifyHint />}
       {tab === 'soon' && (next.length ? (
         <>
           <div className="card bill-hero">
             <span className="small muted">30 天內要付</span>
             <b className="num">{fmt(total)}</b>
-            <span className="small muted">付完，現金和銀行大約剩 <b className="num">{bal(fmt(cash - total))}</b></span>
+            <span className="small muted">付完，現金和銀行大約剩 <b className="num">{bal(fmt(cash - total + byCard))}</b>{byCard > 0 ? '，刷卡的下期才扣' : ''}</span>
             {unknown > 0 && <span className="small muted">有 {unknown} 筆還不知道金額，沒算進來</span>}
           </div>
           {groups.map(([t, list]) => list.length > 0 && <Section key={t} title={t}><div className="list">{list.map(soonRow)}</div></Section>)}
@@ -375,7 +386,7 @@ export default function Bills({ arg }) {
             <Section title="每年固定要繳的">
               <div className="list">
                 {TAX_PRESETS.filter((p) => !taxes.some((b) => b.name === p.name)).map((p) => (
-                  <Item key={p.name} left={<Tile name={p.icon} tone="plain" />} title={p.name} sub={`${Number(p.open.slice(0, 2))} 月 · ${p.hint}`}>
+                  <Item key={p.name} left={<Tile name={p.icon} />} title={p.name} sub={`${Number(p.open.slice(0, 2))} 月 · ${p.hint}`}>
                     <button type="button" className="btn small" disabled={busy} aria-label={`加入${p.name}`} onClick={() => run(() => actions.updateSettings({ bills: [...readBills(data.settings), newTax(p)] }), `已加入，${p.name}開始繳會提醒`)}>加入</button>
                   </Item>
                 ))}

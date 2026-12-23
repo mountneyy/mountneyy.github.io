@@ -450,7 +450,12 @@ export function UIProvider({ children, extra }) {
 export function useAction() {
   const { toast } = useUI();
   const [busy, setBusy] = useState(false);
+  // 連按兩下：第二下可能在按鈕變灰之前就進來，會存成兩筆。畫面還沒更新前的第二次直接不理
+  const fresh = useRef(false); const shown = useRef(false);
+  useEffect(() => { fresh.current = false; shown.current = busy; });
   const run = useCallback(async (fn, okMsg) => {
+    if (fresh.current) return false;
+    fresh.current = !shown.current;
     setBusy(true);
     try {
       const r = await fn();

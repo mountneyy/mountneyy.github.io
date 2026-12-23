@@ -297,6 +297,7 @@ export function Settings() {
   const s = data.settings;
   const upd = (patch) => run(() => actions.updateSettings(patch));
   const look = appearanceOf(s);
+  const hasStocks = data.accounts.some((a) => a.type === 'brokerage'); // 沒有證券戶就不出現股票的設定
 
   async function deleteAccount() {
     if (del !== '刪除') { toast('請輸入「刪除」兩個字確認'); return; }
@@ -350,7 +351,7 @@ export function Settings() {
           </Field>
           <Group label="預設分類">
             <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'smart', label: '自動猜' }, { value: 'first', label: '第一個' }, { value: 'last', label: '上次的' }, { value: 'none', label: '自己選' }]} />
-            {s.categoryDefault === 'smart' && <span className="small muted">看你平常這個時間、這個金額都記什麼，猜不準就用上次的。</span>}
+            {s.categoryDefault === 'smart' && <span className="small muted" style={{ fontWeight: 400 }}>看你平常這個時間、這個金額都記什麼，猜不準就用上次的。</span>}
           </Group>
           <Switch label="打開記帳就跳出計算機" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
         </div>
@@ -361,9 +362,9 @@ export function Settings() {
           <Switch label="顯示淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
           <Switch label="顯示範本按鈕" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
           <Switch label="顯示預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
-          <Switch label="顯示今日股票" hint="有持股才會出現" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />
+          {hasStocks && <Switch label="顯示今日股票" hint="有持股才會出現" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />}
           {s.hamster && <Switch label="顯示倉鼠" checked={s.homeShowHamster !== false} onChange={(v) => upd({ homeShowHamster: v })} />}
-          <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />
+          {hasStocks && <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />}
         </div>
       </Section>
       <Section title="報表">
@@ -375,7 +376,7 @@ export function Settings() {
           {s.useExceptions !== false && <Switch label="預設含例外" hint="套用到首頁與報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
         </div>
       </Section>
-      <Section title="股票">
+      {hasStocks && <Section title="股票">
         <div className="card form">
           <Switch label="漲紅跌綠" hint="關閉為漲綠跌紅" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
           <Field label="台股預設交割戶"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
@@ -393,7 +394,7 @@ export function Settings() {
             <NumSetting label="美股交割 T+" hint="工作天" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
           </div>
         </div>
-      </Section>
+      </Section>}
       <Section title="其他">
         <div className="list">
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策" />
