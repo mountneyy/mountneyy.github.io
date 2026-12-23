@@ -9,7 +9,7 @@ import { Sheet } from '../ui/kit.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
 import { monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
-import { APP } from '../config.js';
+import { APP, CONTACT_EMAIL, POLICY_DATE } from '../config.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { makeMyBackup, openBackupFile } from '../lib/backupFile.js';
 import { updatedLabel } from '../lib/dates.js';
@@ -397,7 +397,7 @@ export function Settings() {
       </Section>}
       <Section title="其他">
         <div className="list">
-          <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策" />
+          <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" />
           <Item onClick={() => backend.signOut()} title={user.demo ? '離開試用（資料保留在這台裝置）' : '登出'} />
         </div>
       </Section>
@@ -417,7 +417,8 @@ export function Settings() {
 export function Privacy({ standalone, onClose }) {
   const body = (
     <div className="card prose">
-      <p style={{ marginTop: 0 }}>最後更新：2026 年 12 月 24 日</p>
+      <p style={{ marginTop: 0 }}>最後更新：{POLICY_DATE.replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日')}</p>
+      <p>Mountney 由個人開發並免費提供。我們不出售資料、不投放廣告，也不把你的帳本交給別人做分析或行銷。</p>
       <h3>我們蒐集的資料</h3>
       <ul>
         <li>帳號資料：Email、經雜湊處理的密碼、Passkey 公鑰。</li>
@@ -428,27 +429,54 @@ export function Privacy({ standalone, onClose }) {
       </ul>
       <p>我們不會要求你的銀行帳號密碼，也不會讀取 Face ID 資料。</p>
       <h3>資料的使用</h3>
-      <p>僅用於提供與維護記帳服務。我們不出售資料、不投放廣告，也不追蹤使用行為。</p>
+      <p>僅用於提供與維護記帳服務，包括登入、同步、備份與更新股價匯率。使用期間為你註冊起到刪除帳號為止。我們不追蹤使用行為。</p>
+      <h3>資料存放與第三方服務</h3>
+      <ul>
+        <li>資料庫與登入由 Supabase 提供，主機位於日本東京。</li>
+        <li>網頁與加密備份由 GitHub 提供，主機可能位於美國等其他國家。</li>
+        <li>部分字型由 Google Fonts 提供。</li>
+        <li>手機通知由你的手機或瀏覽器廠商（例如 Apple、Google）傳送。</li>
+      </ul>
+      <p>這些服務可能會收到連線所需的資訊，例如 IP 位址。除此之外，只有法律要求時才會提供資料給第三人。</p>
       <h3>資料的保護</h3>
       <ul>
         <li>資料以加密方式傳輸。金額、備註、名稱等記帳內容另外加密儲存；日期、收支類型等欄位為運作所需，不另加密。</li>
         <li>每個帳號只能存取自己的資料。</li>
         <li>管理者僅在維護服務、協助你處理問題，或依法律要求時，才會存取必要的資料。</li>
+        <li>共用分帳本以連結分享，拿到連結的人都能查看和修改，請只傳給一起分帳的人。</li>
       </ul>
-      <h3>第三方服務</h3>
-      <p>資料庫與登入由 Supabase 提供，網頁與加密備份由 GitHub 提供，部分字型由 Google Fonts 提供，手機通知由你的手機或瀏覽器廠商（例如 Apple、Google）傳送。這些服務可能會收到連線所需的資訊，例如 IP 位址。</p>
+      <h3>你的權利</h3>
+      <p>你可以隨時對自己的資料：</p>
+      <ul>
+        <li>查看、補充或更正：直接在 app 裡修改。</li>
+        <li>取得副本：在「設定」下載資料，或在「匯入和匯出」匯出 CSV。</li>
+        <li>停止使用並刪除：在「設定」刪除帳號。</li>
+      </ul>
+      <p>在 app 裡無法處理的，可以聯絡我們，不收費用。</p>
+      <h3>不提供資料的影響</h3>
+      <p>註冊需要 Email 和密碼，不提供就無法使用同步與備份。不想註冊也可以用試用模式，資料只存在你的裝置。自動記帳等功能可以不開，不影響其他功能。</p>
       <h3>保存與刪除</h3>
       <ul>
-        <li>資料會定期備份。你可以隨時在「設定」下載資料或刪除帳號。</li>
+        <li>資料會定期備份，備份保留 30 天。</li>
         <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的共用分帳本會保留給其他成員。</li>
       </ul>
-      <h3>服務說明</h3>
-      <p>Mountney 由個人開發並免費提供。政策如有變更，會更新在本頁。</p>
+      <h3>未成年人</h3>
+      <p>未滿 18 歲，請先讓家長或監護人看過本頁並同意，再註冊使用。</p>
+      <h3>使用條款</h3>
+      <ul>
+        <li>股價、匯率、股利與報稅試算僅供參考，可能延遲或有誤，請以券商、銀行與國稅局的資料為準。本服務不提供投資或稅務建議。</li>
+        <li>我們會盡力維持服務正常，但不保證不中斷或完全沒有錯誤。重要的資料請自行下載備份。</li>
+        <li>請保管好自己的密碼與裝置，不要嘗試存取他人的資料或干擾服務。</li>
+      </ul>
+      <h3>內容更新</h3>
+      <p>本頁有變更時，會更新上方日期，並在首頁提醒你。</p>
       <h3>聯絡我們</h3>
-      <p>如有任何問題，請聯絡開發者。</p>
+      {CONTACT_EMAIL
+        ? <p>請來信 <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>。</p>
+        : <p>請聯絡分享 Mountney 給你的人，或到 <a href="https://github.com/mountneyy/mountneyy.github.io/issues" target="_blank" rel="noopener noreferrer">GitHub 留言</a>。留言是公開的，請不要貼上個人資料或帳務內容。</p>}
     </div>
   );
-  if (standalone) return <Page title="隱私權政策" onBack={onClose}>{body}</Page>;
-  return <Page title="隱私權政策" onBack={() => back('settings')}>{body}</Page>;
+  const title = '隱私權政策與使用條款';
+  if (standalone) return <Page title={title} onBack={onClose}>{body}</Page>;
+  return <Page title={title} onBack={() => back('settings')}>{body}</Page>;
 }
-

@@ -97,6 +97,8 @@ const suites = {
     begin('登入、同步、離線');
     const fake = new FakeSupabase(makeDb()); const db = fake.db; const g = await phone(browser, { base: app.url, fake }); await login(g);
     ok((await g.innerText('body')).includes('待確認'), '登入後看得到首頁');
+    await g.getByText('隱私權政策與使用條款有更新').click(); ok(await until(async () => /你的權利[\s\S]*未滿 18 歲[\s\S]*僅供參考/.test(await g.innerText('body'))), '政策更新點得開'); ok(await until(() => db.profiles[0].settings.policySeen), '看過就記住');
+    await g.go('home'); ok(!(await g.innerText('body')).includes('條款有更新'), '不會再提醒');
     db.transactions.push({ ...db.transactions[0], id: '99999999-9999-4999-8999-999999999999', amount: 654321, occurred_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     await g.goto(`${g.home}/index.html`); ok(await until(async () => (await g.innerText('body')).includes('654,321')), '別台記的會同步過來');
     // 連按兩下儲存只能有一筆

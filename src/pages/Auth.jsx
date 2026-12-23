@@ -100,7 +100,7 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
             </button>
             {mode === 'login' && <button type="button" className="link" onClick={() => setMode('reset')}>忘記密碼</button>}
             {mode === 'reset' && <button type="button" className="link" onClick={() => setMode('login')}>回到登入</button>}
-            {mode === 'signup' && <p className="small muted" style={{ margin: 0 }}>登入後可在設定綁定 Passkey，使用 Face ID 登入。</p>}
+            {mode === 'signup' && <p className="small muted" style={{ margin: 0 }}>按下註冊代表你同意<button type="button" className="link small" style={{ padding: '0 2px', minHeight: 0 }} onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>。未滿 18 歲請先讓家長看過。</p>}
           </form>
           <div className="divider">還不想註冊</div>
         </>
@@ -108,7 +108,7 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
         <div className="notice">尚未連線伺服器，僅能使用試用模式。</div>
       )}
       <button className="btn block" onClick={onDemo}>{hasDemoData ? '繼續試用' : '先試用（附範例資料）'}</button>
-      <button className="link" onClick={() => setPrivacy(true)}>隱私權政策</button>
+      <button className="link" onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { activeTrip, tripDays, tripLinks, tripState, tripSummary } from '../lib/
 import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
 import { HamsterInvite, HomeHamster } from './Hamster.jsx';
+import { POLICY_DATE } from '../config.js';
 import { guessInbox } from '../lib/inboxGuess.js';
 
 const VIA = { notify: '推播', applepay: 'Apple Pay', sms: '簡訊', email: 'Email', shortcut: '捷徑' };
@@ -287,7 +288,10 @@ function TripNow() {
 
 /** 首頁提醒：旅行中、帳單到期、訂閱快到期、備份有問題 */
 export function HomeNotices() {
-  const { data } = useLedger();
+  const { data, user, actions } = useLedger();
+  // 政策更新：更新之前就註冊的人提醒一次（新註冊的在註冊頁已經看過）
+  const policyNew = !user.demo && data.settings.onboardingDone && data.settings.policySeen !== POLICY_DATE && localDate(data.profiles[0]?.created_at ?? new Date().toISOString()) < POLICY_DATE;
+  const ackPolicy = () => { actions.updateSettings({ policySeen: POLICY_DATE }).catch(() => {}); };
   const today = todayStr();
   const backup = useBackupHealth();
   // 備份提醒按叉叉關掉：同一個提醒 7 天內不再出現；換成別的問題就馬上再顯示
@@ -303,6 +307,14 @@ export function HomeNotices() {
           <span className="grow">{s.name} {s.end_date === today ? '今天' : dayLabel(s.end_date)}到期，要續訂嗎？</span><Icon name="chev" className="chev" />
         </button>
       ))}
+      {policyNew && (
+        <div className="notice row-flex" style={{ padding: 0, gap: 0 }}>
+          <button type="button" className="row-flex grow" style={{ background: 'none', border: 0, color: 'inherit', textAlign: 'left', font: 'inherit', cursor: 'pointer', padding: '10px 4px 10px 14px', gap: 6 }} onClick={() => { ackPolicy(); go('privacy'); }}>
+            <span className="grow">隱私權政策與使用條款有更新</span><Icon name="chev" className="chev" />
+          </button>
+          <button type="button" className="iconbtn" aria-label="關閉政策更新提醒" onClick={ackPolicy} style={{ color: 'inherit', flex: 'none' }}><Icon name="x" /></button>
+        </div>
+      )}
       {showBackup && (
         <div className="notice warn row-flex" style={{ padding: 0, gap: 0 }}>
           <button type="button" className="row-flex grow" style={{ background: 'none', border: 0, color: 'inherit', textAlign: 'left', font: 'inherit', cursor: 'pointer', padding: '10px 4px 10px 14px', gap: 6 }} onClick={() => go('settings')}>

@@ -14,3 +14,8 @@ export const SUPABASE = {
 };
 
 export const hasSupabase = !APP.demoOnly && !!(SUPABASE.url && SUPABASE.key);
+
+/** 隱私權政策與使用條款：改了內容就換日期，首頁會提醒舊使用者看一次 */
+export const POLICY_DATE = '2026-12-24';
+/** 公開的聯絡信箱（顯示在隱私權政策）；空的就改成 GitHub 留言 */
+export const CONTACT_EMAIL = '';
