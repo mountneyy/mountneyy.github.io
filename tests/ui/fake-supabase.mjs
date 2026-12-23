@@ -8,7 +8,7 @@ let tick = 0;
 const nowMicro = () => new Date().toISOString().replace('Z', `${String(tick = (tick + 1) % 1000).padStart(3, '0')}+00:00`);
 
 export class FakeSupabase {
-  constructor(db) { this.db = db; this.down = false; this.books = {}; this.calls = []; this.pushes = []; }
+  constructor(db) { this.db = db; this.down = false; this.books = {}; this.calls = []; }
   async handle(route) {
     if (this.down) return route.abort();
     const q = route.request(); const u = new URL(q.url()); const p = u.pathname; const m = q.method();
@@ -28,6 +28,7 @@ export class FakeSupabase {
     if (r === 'rpc/e2ee_key') return J({ exempt: true });
     if (r === 'rpc/txn_stamp') return J({ n: this.db.transactions.length, s: String(this.db.transactions.reduce((a, x) => a + BigInt(micros(x.updated_at)), 0n)) });
     if (r.startsWith('rpc/split_')) return this.split(r.slice(10), body, J);
+    if (r === 'rpc/push_get') return J({ key: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', bills: true, trips: true, daily: true });
     if (r.startsWith('rpc/')) return J(null);
     const T = (this.db[r] ??= []); const key = r === 'profiles' ? 'user_id' : 'id';
     const sel = () => [...u.searchParams].reduce((rows, [k, v]) => {

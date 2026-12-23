@@ -28,8 +28,8 @@ export function ok(cond, msg) {
 }
 
 /** 開一個手機大小的頁面；網頁自己的錯誤都算測試失敗 */
-export async function phone(browser, { base, fake = null, width = 390, dark = false } = {}) {
-  const c = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', timezoneId: 'Asia/Taipei', locale: 'zh-TW' });
+export async function phone(browser, { base, fake = null, width = 390, dark = false, sw = false } = {}) {
+  const c = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: sw ? 'allow' : 'block', colorScheme: dark ? 'dark' : 'light', timezoneId: 'Asia/Taipei', locale: 'zh-TW' });
   const g = await c.newPage(); g.setDefaultTimeout(12000);
   g.errors = [];
   g.on('pageerror', (e) => g.errors.push(e.message));

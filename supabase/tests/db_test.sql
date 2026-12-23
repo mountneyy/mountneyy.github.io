@@ -635,6 +635,44 @@ select set_config('role', 'postgres', false);
 select t.ok(not has_function_privilege('anon', 'public.txn_stamp()', 'execute'), '同步：沒登入不能用');
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 
+-- ================= 手機通知、錯誤回報（2026-12-24） =================
+select t.ok(public.push_get()->>'key' is null and (public.push_get()->>'daily')::boolean, '通知：還沒開也讀得到預設值');
+select t.throws($$select public.push_on('https://evil.example.com/x', repeat('a', 87), repeat('b', 22))$$, 'check', '通知：不收奇怪的網址');
+select t.throws($$select public.push_on('https://web.push.apple.com.evil.example/x', repeat('a', 87), repeat('b', 22))$$, 'check', '通知：假的蘋果網址也不收');
+select public.push_on('https://web.push.apple.com/abc', repeat('a', 87), repeat('b', 22));
+select t.throws($$select * from public.push_subs$$, 'permission', '通知：資料表不能直接讀');
+select t.throws($$select public.push_take()$$, 'permission', '通知：使用者不能叫出名單');
+select t.throws($$select public.push_keys()$$, 'permission', '通知：使用者拿不到鑰匙');
+select t.throws($$select public.call_push()$$, 'permission', '通知：使用者不能自己亂發');
+select public.push_sync(jsonb_build_object('bill_days', jsonb_build_array('2031-01-05'), 'books', jsonb_build_array(repeat('a', 64), 'bad'), 'daily', false));
+select set_config('role', 'postgres', false);
+select t.ok((select cardinality(books) = 1 and not daily and bills from public.push_prefs where user_id = 'bbbbbbbb-0000-0000-0000-000000000002'), '通知：設定存進去，沒給的不動');
+select t.ok(public.push_take('2031-01-04') = '[]', '通知：沒事不吵');
+select t.ok((public.push_take('2031-01-05')->0->'msg') = '{"bill":true,"d":"2031-01-05"}', '通知：帳單只說有，沒有名稱');
+select t.ok(public.push_take('2031-01-05') = '[]', '通知：一天最多一則');
+insert into public.split_books (lookup, enc) values (repeat('a', 64), 'x') on conflict do nothing;
+insert into public.split_rows (lookup, id, kind, enc, created_at) values (repeat('a', 64), gen_random_uuid(), 'item', 'x', now() + interval '1 minute'), (repeat('a', 64), gen_random_uuid(), 'person', 'x', now() + interval '1 minute'), (repeat('a', 64), gen_random_uuid(), 'item', 'x', now() - interval '1 day');
+select t.ok(public.push_take('2031-01-06')->0->'msg'->'trips' = jsonb_build_object(repeat('a', 64), 1), '通知：分帳只算上次打開之後新的');
+delete from public.split_books where lookup = repeat('a', 64);
+update public.push_prefs set daily = true, bill_days = '{}' where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+create temp table t_last as select (max(created_at) at time zone 'Asia/Taipei')::date d from public.transactions where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' and source not in ('recurring', 'dividend');
+select t.ok((select case when d is null then public.push_take('2031-01-07') = '[]' else public.push_take(d) = '[]' and (public.push_take(d + 1)->0->'msg'->>'none')::boolean and public.push_take(d + 4) = '[]' end from t_last), '通知：今天沒記才提醒，三天沒記就停');
+select t.as_user('eeeeeeee-0000-0000-0000-000000000005');
+select public.push_off('https://web.push.apple.com/abc');
+select set_config('role', 'postgres', false);
+select t.ok((select count(*) from public.push_subs) = 1, '通知：不能關別人的');
+select t.as_user('eeeeeeee-0000-0000-0000-000000000005');
+select public.push_on('https://web.push.apple.com/abc', repeat('a', 87), repeat('b', 22));
+select set_config('role', 'postgres', false);
+select t.ok((select user_id = 'eeeeeeee-0000-0000-0000-000000000005' from public.push_subs), '通知：同一台換人登入，只通知新的人');
+select t.ok(has_function_privilege('anon', 'public.report_error(text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.push_get()', 'execute'), '通知：沒登入只能回報錯誤');
+select public.report_error('bills', 'TypeError', 'main-abc.js:1:2', 'iOS 26.4'); select public.report_error('bills', 'TypeError', 'main-abc.js:1:2', 'iOS 26.4');
+select public.report_error('bills', '午餐 120', '', ''); select public.report_error('bills', 'Error', '午餐 120 元', '');
+select t.ok((select count(*) = 1 and max(n) = 2 from private.client_errors), '錯誤回報：同一種只加次數，有中文內容的不收');
+select t.ok((public.push_take('2031-02-01')->0->'msg'->>'err')::int = 1, '錯誤回報：管理者會收到');
+select t.ok((public.push_keys('p1', 's1')->>'pub') = 'p1' and (public.push_keys('p2', 's2')->>'pub') = 'p1', '通知：鑰匙只存第一次');
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+
 -- 刪帳號：快照裡也清掉，別人的不動
 select public.delete_my_account();
 select set_config('role', 'postgres', false);

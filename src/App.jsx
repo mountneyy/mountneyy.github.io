@@ -22,6 +22,7 @@ import { Onboarding, RouteTip } from './ui/Guide.jsx';
 import { hasSupabase, SUPABASE } from './config.js';
 import { appearanceOf, statusBarColor } from './lib/themes.js';
 import { PageFrame, lazyPage, warmPages } from './ui/lazy.jsx';
+import { NotifySync } from './ui/NotifySync.jsx';
 
 const Inbox = lazyPage(() => import('./pages/Inbox.jsx'));
 const Year = lazyPage(() => import('./pages/Year.jsx'));
@@ -237,6 +238,7 @@ function SignedIn({ backend, user }) {
           {entry && (entry.refundFor || entry.original?.refund_of
             ? <RefundSheet key={entry.key} originalId={entry.refundFor?.id} refundId={entry.original?.refund_of ? entry.original.id : null} onClose={() => setEntry(null)} />
             : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onSaved={entry.onSaved} onClose={() => setEntry(null)} />)}
+          <NotifySync />
           {trade && <TradeSheet original={trade.original} initial={trade.initial} onClose={() => setTrade(null)} />}
         </UIProvider>
       </ThemeBridge>

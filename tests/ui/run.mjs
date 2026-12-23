@@ -1,8 +1,8 @@
 // 自動把整個 app 點過一遍：bun run build 之後執行 node tests/ui/run.mjs
 // 有一項不對就回傳失敗，部署流程會停住，不會把壞掉的版本放上線
 import { begin, demo, demoDb, launch, login, ok, phone, results, serve, until } from './kit.mjs';
+import { UID, makeDb } from './data.mjs';
 import { FakeSupabase } from './fake-supabase.mjs';
-import { makeDb } from './data.mjs';
 
 const ROUTES = ['home', 'accounts', 'transactions', 'reports', 'more', 'budget', 'goals', 'stocks', 'bills', 'bills/bill', 'bills/ins', 'bills/tax', 'taxyear', 'people', 'trips/T1', 'auto', 'files', 'templates', 'categories', 'inbox', 'cards', 'import', 'export', 'worth', 'year', 'hamster', 'settings', 'privacy',
   'friends', 'groups', 'trips', 'recurring', 'subscriptions']; // 最後一排是舊網址，要能轉到新的頁
@@ -32,7 +32,7 @@ const suites = {
       for (const r of ROUTES) {
         await g.go(r); await g.waitForTimeout(r === 'hamster' ? 900 : 120);
         const x = await g.evaluate(() => ({ t: document.getElementById('root').innerText, w: document.documentElement.scrollWidth - innerWidth }));
-        ok(x.t.trim().length > 20 && !/出錯|這一頁沒載到/.test(x.t), `${r} 打得開`); ok(x.w <= 1, `${r} 沒有超出畫面（${x.w}px）`);
+        ok(x.t.trim().length > 20 && !/出了點問題|這一頁沒載到/.test(x.t), `${r} 打得開`); ok(x.w <= 1, `${r} 沒有超出畫面（${x.w}px）`);
         const e = g.errors.splice(0); ok(!e.length, `${r} 沒有錯誤 ${e[0] ?? ''}`);
       }
       await g.context().close();
@@ -71,6 +71,46 @@ const suites = {
     fake.down = false; await g.evaluate(() => dispatchEvent(new Event('online')));
     ok(await until(() => db.transactions.length === n + 1 && db.transactions.at(-1).amount === 77, 9000), '有網路後自動上傳，只有一筆');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 手機通知：開、關、跳出來的字、點了去哪；帳單名稱不能送到伺服器 */
+  async push() {
+    begin('手機通知');
+    const fake = new FakeSupabase(makeDb({ txns: 5 })); const due = D(4); // 提早 3 天 → 明天提醒
+    fake.db.profiles[0].settings.bills = [{ id: 'b1', kind: 'utility', icon: 'bolt', name: '測試電費', every: 0, due, day: 1, remind: 3, paid: [], amount: 4321 }];
+    const g = await phone(browser, { base: app.url, fake, sw: true }); await g.context().grantPermissions(['notifications'], { origin: app.url });
+    // 測試用的瀏覽器連不到推播廠商：訂閱用假的，跳通知和點通知是真的
+    await g.addInitScript(() => {
+      const make = () => ({ endpoint: 'https://web.push.apple.com/test', options: {}, toJSON: () => ({ endpoint: 'https://web.push.apple.com/test', keys: { p256dh: 'x', auth: 'y' } }), unsubscribe: async () => { localStorage.removeItem('t.sub'); return true; } });
+      PushManager.prototype.getSubscription = async () => (localStorage.getItem('t.sub') ? make() : null);
+      PushManager.prototype.subscribe = async () => { localStorage.setItem('t.sub', '1'); return make(); };
+      Notification.requestPermission = async () => 'granted';
+    });
+    await login(g); await g.evaluate(async () => { await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; });
+    await g.go('settings'); await g.locator('label', { hasText: '手機通知' }).locator('.toggle, [role=switch], input').first().click();
+    const called = (n) => fake.calls.filter((c) => c.r === `rpc/${n}`);
+    ok(await until(() => called('push_on').length > 0 && called('push_test').length === 1), '打開會登記這台，並傳一則確認');
+    ok(await until(() => called('push_sync').some((c) => c.body.p.bill_days?.includes(D(1)) && c.body.p.bill_days.includes(D(3))), 9000), '要提醒的日期有送出去');
+    ok(!JSON.stringify(fake.calls.filter((c) => c.r.startsWith('rpc/push'))).match(/測試電費|4321/), '帳單名稱和金額沒有送出去');
+    await g.locator('label', { hasText: '今天還沒記帳' }).locator('.toggle, [role=switch], input').first().click(); ok(await until(() => called('push_sync').some((c) => c.body.p.daily === false)), '每一種可以分開關');
+    const cdp = await g.context().newCDPSession(g); let reg = null; cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => { reg = e.registrations[0]?.registrationId ?? reg; }); await cdp.send('ServiceWorker.enable'); await until(() => reg); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin: app.url, registrationId: reg, data: JSON.stringify({ bill: true, none: true, d: D(1) }) });
+    const shown = () => g.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.data.url]));
+    ok(await until(async () => JSON.stringify(await shown()) === JSON.stringify([['測試電費 3 天後到期', '今天還沒記帳，阿山在等你', '#bills']])), `通知的字對（${JSON.stringify(await shown())}）`);
+    await g.locator('label', { hasText: '手機通知' }).locator('.toggle, [role=switch], input').first().click(); ok(await until(() => called('push_off').length === 1), '關掉會取消登記');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 出錯時：只回報類型和位置；一頁壞掉不影響別頁 */
+  async errors() {
+    begin('出錯的時候');
+    const fake = new FakeSupabase(makeDb({ txns: 5 })); const g = await phone(browser, { base: app.url, fake }); await login(g);
+    const f = [...new Set(await g.evaluate(() => performance.getEntriesByType('resource').map((x) => x.name).filter((x) => /main-.*\.js/.test(x))))][0];
+    await g.evaluate((src) => { const e = new TypeError('找不到「午餐」987'); e.stack = `TypeError: 找不到「午餐」987\n at 午餐 (${src}:1:22)`; setTimeout(() => { throw e; }); }, f);
+    ok(await until(() => fake.calls.some((c) => c.r === 'rpc/report_error')), '會回報'); const b = fake.calls.find((c) => c.r === 'rpc/report_error')?.body;
+    ok(b?.p_kind === 'TypeError' && /^main-\w+\.js:1:22$/.test(b.p_at) && !/午餐|987/.test(JSON.stringify(b)) && !JSON.stringify(b).includes(UID), `只有類型和位置（${JSON.stringify(b)}）`);
+    // 弄壞一筆資料讓帳單頁真的壞掉
+    fake.db.profiles[0].settings.bills = [{ id: 'x', kind: 'utility', name: { bad: 1 }, every: 1, due: D(3), day: 1, remind: 3, paid: [] }]; g.errors.length = 0;
+    await g.goto(`${g.home}/index.html`); await g.waitForTimeout(1500); await g.go('bills'); const broke = await until(async () => (await g.innerText('body')).includes('出了點問題'));
+    ok(broke, '壞掉的頁面會說明，不會整個白掉'); await g.go('settings'); ok(await until(async () => (await g.innerText('body')).includes('外觀')), '切到別頁照常能用'); await g.context().close();
   },
   /** 旅行分帳：兩個人一起記，帳戶和應收款對得上 */
   async split() {

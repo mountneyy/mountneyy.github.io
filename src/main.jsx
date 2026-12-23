@@ -2,20 +2,23 @@
 import { Component } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import { reportError, watchErrors } from './data/report.js';
 import './styles.css';
 
-// 畫面出錯時不要整個白掉：顯示錯誤訊息（截圖給維護的人），可以重新整理
+watchErrors();
+
+// 最外層的保險：畫面出錯時不要整個白掉（單一頁面的錯誤由 PageFrame 接住，底部選單還能用）
 class Crash extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { reportError(err); }
   render() {
     const { err } = this.state;
     if (!err) return this.props.children;
     return (
       <div style={{ padding: 24, fontFamily: 'system-ui', lineHeight: 1.5 }}>
-        <h2>畫面出錯了</h2>
-        <p>請截圖這頁給維護的人。</p>
-        <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#eee', color: '#111', padding: 8, borderRadius: 8 }}>{String(err?.message ?? err)}{'\n'}{String(err?.stack ?? '').split('\n').slice(0, 6).join('\n')}</pre>
+        <h2>出了點問題</h2>
+        <p>你記的帳沒有不見，重新整理就好。</p>
         <button type="button" onClick={() => location.reload()} style={{ padding: '10px 16px', fontSize: 16 }}>重新整理</button>
       </div>
     );
@@ -25,6 +28,9 @@ class Crash extends Component {
 // 不讓別的網站把 app 嵌在框框裡騙人點（試用版的單一 HTML 除外）
 const framed = window.top !== window.self && !window.APP_CONFIG?.demoOnly;
 if (!framed) createRoot(document.getElementById('root')).render(<Crash><App /></Crash>);
+
+// 點通知進來：app 已經開著就直接換頁
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (/^#[a-z]+$/.test(e.data?.go ?? '')) location.hash = e.data.go; });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadController = !!navigator.serviceWorker.controller;

@@ -6,6 +6,7 @@ import { createClient as sdkClient } from '@supabase/supabase-js';
 import { TABLES } from './relations.js';
 import { matchesStamp, mergeRows, micros, newestOf } from './sync.js';
 import { isNetworkError } from './outbox.js';
+import { forgetDevice } from './push.js';
 
 const PAGE = 1000;
 // 分頁要有固定順序；不是每張表都有 id 欄位
@@ -68,8 +69,18 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
 
   const redirect = () => `${location.origin}${location.pathname}`;
 
+  /** 手機通知 */
+  const push = {
+    get: async () => unwrap(await sb.rpc('push_get')),
+    on: async (s) => unwrap(await sb.rpc('push_on', { p_endpoint: s.endpoint, p_p256dh: s.keys.p256dh, p_auth: s.keys.auth })),
+    off: async (endpoint) => unwrap(await sb.rpc('push_off', { p_endpoint: endpoint })),
+    sync: async (p) => unwrap(await sb.rpc('push_sync', { p })),
+    test: async () => unwrap(await sb.rpc('push_test')),
+  };
+
   return {
     kind: 'supabase',
+    push,
     client: sb,
     async getUser() {
       const { data } = await sb.auth.getSession();
@@ -85,7 +96,7 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     async signIn(email, password) { return unwrap(await sb.auth.signInWithPassword({ email, password })); },
     async resetPassword(email) { return unwrap(await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() })); },
     async updatePassword(password) { return unwrap(await sb.auth.updateUser({ password })); },
-    async signOut() { await sb.auth.signOut(); },
+    async signOut() { await forgetDevice(push); await sb.auth.signOut(); },
     /** 倉鼠補償／禮物（只有道具名稱，由管理者放進去；領完刪掉） */
     hamsterGifts: {
       async list() { return unwrap(await sb.from('hamster_gifts').select('id, gift')); },
@@ -102,6 +113,7 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
     async restoreBackup(data, fromUser) { return unwrap(await sb.rpc('restore_my_backup', { p_data: data, p_from_user: fromUser })); },
     async deleteAccount() {
       unwrap(await sb.rpc('delete_my_account'));
+      await forgetDevice(null);
       await sb.auth.signOut({ scope: 'local' });
     },
     passkey: {

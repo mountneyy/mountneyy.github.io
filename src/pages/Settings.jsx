@@ -2,6 +2,7 @@
 import { CLASSIC_COLORS, GIRLY_COLORS, appearanceOf } from '../lib/themes.js';
 import { useEffect, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
+import { currentSub, forgetDevice, pushSupport, turnOn } from '../data/push.js';
 import { Field, Group, Icon, Item, Page, Section, Seg, Toggle, back, downloadText, useAction, useUI, Tile } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { Sheet } from '../ui/kit.jsx';
@@ -244,6 +245,50 @@ function Passkeys() {
   );
 }
 
+const PUSH_HELP = {
+  install: 'iPhone 要先把 Mountney 加到主畫面，再從主畫面打開，才能開通知。',
+  denied: '通知被關掉了。到手機「設定 › 通知 › Mountney」打開，再回來這裡。',
+  no: '這個瀏覽器不支援通知。',
+};
+/** 手機通知：總開關是這台裝置的，下面三個跟著帳號走 */
+function NotifySection() {
+  const { backend } = useLedger();
+  const [run, busy] = useAction();
+  const support = pushSupport();
+  const [on, setOn] = useState(false);
+  const [p, setP] = useState(null);
+  const push = backend.push;
+  useEffect(() => {
+    if (!push || support !== 'ok') return undefined;
+    let alive = true;
+    Promise.all([currentSub(), push.get()]).then(([sub, prefs]) => { if (alive) { setOn(!!sub); setP(prefs); } }).catch(() => {});
+    return () => { alive = false; };
+  }, [push, support]);
+  const toggle = (v) => run(async () => {
+    if (v) { await turnOn(push); setP(await push.get()); dispatchEvent(new Event('mountney-push')); } else await forgetDevice(push);
+    setOn(v);
+  }, v ? '開好了，等一下會收到一則確認' : '已關閉');
+  const set = (k) => (v) => { setP({ ...p, [k]: v }); run(async () => { try { await push.sync({ [k]: v }); } catch (e) { setP(p); throw e; } }); };
+  return (
+    <Section title="通知">
+      <div className="card form">
+        {support !== 'ok' ? <p className="small" style={{ margin: 0 }}>{PUSH_HELP[support]}</p> : (
+          <>
+            <Switch label="手機通知" hint="晚上 8 點半，有事才通知，一天最多一則" checked={on} onChange={(v) => { if (!busy) toggle(v); }} />
+            {on && p && (
+              <>
+                <Switch label="帳單快到期" hint="照每張帳單設定的提早天數，還有到期前一天" checked={p.bills} onChange={set('bills')} />
+                <Switch label="分帳有新的" hint="朋友在旅行或分帳本記了帳" checked={p.trips} onChange={set('trips')} />
+                <Switch label="今天還沒記帳" hint="阿山會提醒你。三天沒記就先不吵你" checked={p.daily} onChange={set('daily')} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
 export function Settings() {
   const { data, actions, user, backend } = useLedger();
   const { confirm, toast } = useUI();
@@ -271,6 +316,7 @@ export function Settings() {
           <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>
         </Section>
       )}
+      {!user.demo && <NotifySection />}
       <Section title="外觀">
         <div className="card form">
           <Group label="風格">
@@ -370,11 +416,13 @@ export function Settings() {
 export function Privacy({ standalone, onClose }) {
   const body = (
     <div className="card prose">
-      <p style={{ marginTop: 0 }}>最後更新：2026 年 12 月 22 日</p>
+      <p style={{ marginTop: 0 }}>最後更新：2026 年 12 月 24 日</p>
       <h3>我們蒐集的資料</h3>
       <ul>
         <li>帳號資料：Email、經雜湊處理的密碼、Passkey 公鑰。</li>
         <li>你輸入的記帳資料：帳戶、分類、交易、固定收支、股票與設定。</li>
+        <li>開啟手機通知時：這台裝置的推播位址、要提醒的日期，以及上次開啟 app 的時間。帳單名稱和金額只留在你的手機。</li>
+        <li>app 出錯時：出錯的頁面、程式位置與手機系統版本，不含帳號與記帳內容，30 天後刪除。</li>
         <li>啟用自動記帳時，銀行通知或捷徑送入的內容。處理後即刪除，未處理的於 30 天後刪除。</li>
       </ul>
       <p>我們不會要求你的銀行帳號密碼，也不會讀取 Face ID 資料。</p>
@@ -387,7 +435,7 @@ export function Privacy({ standalone, onClose }) {
         <li>管理者僅在維護服務、協助你處理問題，或依法律要求時，才會存取必要的資料。</li>
       </ul>
       <h3>第三方服務</h3>
-      <p>資料庫與登入由 Supabase 提供，網頁與加密備份由 GitHub 提供，部分字型由 Google Fonts 提供。這些服務可能會收到連線所需的資訊，例如 IP 位址。</p>
+      <p>資料庫與登入由 Supabase 提供，網頁與加密備份由 GitHub 提供，部分字型由 Google Fonts 提供，手機通知由你的手機或瀏覽器廠商（例如 Apple、Google）傳送。這些服務可能會收到連線所需的資訊，例如 IP 位址。</p>
       <h3>保存與刪除</h3>
       <ul>
         <li>資料會定期備份。你可以隨時在「設定」下載資料或刪除帳號。</li>
