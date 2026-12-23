@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { TAX_PRESETS, billState, cardOwed, dueBills, expiringPolicies, markPaid, nextDue, taxDue, trend, undoPaid, upcoming, yearly } from '../src/lib/bills.js';
 import { guessTaxCats, rulesFor, taxYear } from '../src/lib/taxes.js';
-import { inTrip, tripState, tripSummary } from '../src/lib/trips.js';
+import { inTrip, tripLinks, tripState, tripSummary } from '../src/lib/trips.js';
 import { confident, guessCategories } from '../src/lib/guess.js';
 import { buildTree } from '../src/lib/categories.js';
 
@@ -92,6 +92,12 @@ describe('旅行', () => {
     const s = tripSummary(t, [fly, a, c, skip, tx({ type: 'income', occurred_at: at('2026-08-18') }), tx({ occurred_at: at('2026-08-21') })], tree, T);
     expect(s).toMatchObject({ total: 6600, before: 6000, on: 600, perDay: 150, left: 3400 }); expect(s.cats.map((x) => [x.name, x.total])).toEqual([['交通', 6000], ['飲食', 600]]); expect(s.days.map((x) => x.total)).toEqual([200, 0, 0, 400]);
     expect(inTrip(t, skip)).toBe(false);
+  });
+  test('接了分帳本：那本的不管哪天都算，還沒記進來的先加進總額', () => {
+    const hotel = tx({ category_id: 'go', amount: 3000, group_id: 'h', occurred_at: at('2026-05-01') });
+    const links = tripLinks({ splitBooks: [{ token: 'T', rec: ['h'], sig: { z: '1' } }] }, { ...trip, book: 'T' });
+    expect([...links]).toEqual(['h', 'z']); expect(tripLinks({}, trip)).toBe(null);
+    expect(tripSummary({ ...trip, book: 'T' }, [hotel, a], tree, T, { links, pending: 500 })).toMatchObject({ total: 3700, before: 3000, on: 200, pending: 500, perDay: 175 });
   });
   test('狀態', () => { expect(tripState(trip, '2026-08-15')).toEqual({ s: 'before', n: 2 }); expect(tripState(trip, '2026-08-18')).toEqual({ s: 'now', n: 2 }); expect(tripState(trip, T).s).toBe('after'); });
 });

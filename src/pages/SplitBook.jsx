@@ -1,7 +1,8 @@
 // 共用分帳本畫面（登入的人和拿連結進來的訪客共用）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Field, Icon, Page, Section, Sheet, Tile, UIProvider, useAction, useUI } from '../ui/kit.jsx';
-import { bookKeys, bookNets, bookSettles, checkItem, inBook, linkOf, openBook, openRow, sealBook, sealRow } from '../lib/splitbook.js';
+import { Empty, Field, Icon, Page, Section, Sheet, Tile, Toggle, UIProvider, useAction, useUI } from '../ui/kit.jsx';
+import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { bookKeys, bookNets, bookSettles, checkItem, inBook, involves, linkOf, openBook, openRow, sealBook, sealRow } from '../lib/splitbook.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
 import { todayStr } from '../lib/dates.js';
@@ -68,6 +69,15 @@ export function useBook(api, token) {
   return { ...st, put, rename, reload: () => pull(true) };
 }
 
+/** 邀請：手機跳分享，不行就複製連結 */
+export async function shareBook(token, name, toast) {
+  const url = linkOf(token);
+  try {
+    if (navigator.share) { await navigator.share({ title: name, text: `一起記「${name}」的分帳`, url }); return; }
+  } catch { return; }
+  try { await navigator.clipboard.writeText(url); toast('已複製邀請連結'); } catch { toast(url); }
+}
+
 /** 建一本新的（要登入）：回傳邀請碼 */
 export async function createBook(api, { name, currency, me }) {
   const { newToken } = await import('../lib/splitbook.js');
@@ -81,33 +91,36 @@ export async function createBook(api, { name, currency, me }) {
 
 /**
  * 分帳本頁。me / setMe：我是哪個成員（登入的人存在設定，訪客存在這台手機）。
- * ledger：登入才有，{ record(item, ctx), recorded: Set }，可以把跟我有關的一筆記到自己帳本。
+ * ledger：登入才有（見 ui/useSplitLedger.jsx），可以把跟我有關的記進自己帳本。
  */
 export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger, footer }) {
   const b = useBook(api, token);
-  const { toast } = useUI();
   const [sheet, setSheet] = useState(null);
   useEffect(() => { if (b.status === 'ok') onLoaded?.(b.book); }, [b.status, b.book]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (b.status === 'loading') return <Page title="分帳本" onBack={onBack}><p className="center muted">載入中…</p></Page>;
   if (b.status === 'missing') return <Page title="分帳本" onBack={onBack}><Empty>找不到這本分帳本，連結可能貼錯了。</Empty></Page>;
   if (b.status === 'error') return <Page title="分帳本" onBack={onBack}><Empty>讀不到分帳本，確認網路後再試一次。<div style={{ marginTop: 12 }}><button className="btn" onClick={b.reload}>重試</button></div></Empty></Page>;
+  const known = b.people.some((p) => p.id === me);
+  return (
+    <Page title={b.book.name} onBack={onBack} right={known ? <button className="link" onClick={() => setSheet({ type: 'book' })}>設定</button> : undefined}>
+      <BookBody b={b} token={token} me={me} setMe={setMe} ledger={ledger} footer={footer} api={api} sheet={sheet} setSheet={setSheet} />
+    </Page>
+  );
+}
 
+/** 分帳本的內容（分帳本頁、旅行頁共用）。sheet 由外面管，外面的按鈕也能打開「記一筆」 */
+export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setSheet, embed = false, sheetsOnly = false }) {
+  const { toast } = useUI();
   const { book, people, items } = b;
   const cur = book.currency;
   const meP = people.find((p) => p.id === me);
-  if (!meP) return <WhoAmI title={book.name} people={people} onBack={onBack} onPick={setMe} onNew={async (name) => { const id = uuid(); await b.put('person', id, { name }); setMe(id); }} />;
+  if (!meP) return <WhoAmI people={people} onPick={setMe} onNew={async (name) => { const id = uuid(); await b.put('person', id, { name }); setMe(id); }} />;
 
   const nets = bookNets(people, items);
   const mine = nets[me] ?? 0;
   const nameOf = (id) => people.find((p) => p.id === id)?.name ?? '（已移除）';
-  const invite = async () => {
-    const url = linkOf(token);
-    try {
-      if (navigator.share) { await navigator.share({ title: book.name, text: `一起記「${book.name}」的分帳`, url }); return; }
-    } catch { return; }
-    try { await navigator.clipboard.writeText(url); toast('已複製邀請連結'); } catch { toast(url); }
-  };
+  const invite = () => shareBook(token, book.name, toast);
   const byDate = [];
   for (const it of items) {
     const last = byDate[byDate.length - 1];
@@ -115,8 +128,9 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger,
   }
 
   return (
-    <Page title={book.name} onBack={onBack} right={<button className="link" onClick={() => setSheet({ type: 'book' })}>設定</button>}>
-      <div className="card hero">
+    <>
+      {!sheetsOnly && <>
+      {!embed && <div className="card hero">
         <div>
           <div className="label">{meP.name}</div>
           <div className={`big num ${mine > 0.005 ? 'income' : mine < -0.005 ? 'expense' : 'muted'}`}>
@@ -124,26 +138,28 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger,
           </div>
           <div className="small muted">{people.length} 人 · {items.filter((i) => i.kind === 'expense').length} 筆</div>
         </div>
-      </div>
-      <div className="sb-actions">
+      </div>}
+      <div className={`sb-actions ${embed ? 'four' : ''}`}>
         <button type="button" onClick={invite}><Tile name="gift" size={44} /><span>邀請</span></button>
         <button type="button" onClick={() => setSheet({ type: 'settle' })}><Tile name="coins" size={44} /><span>結算</span></button>
         <button type="button" onClick={() => setSheet({ type: 'members' })}><Tile name="people" size={44} /><span>成員</span></button>
+        {embed && <button type="button" onClick={() => setSheet({ type: 'book' })}><Tile name="gear" size={44} /><span>設定</span></button>}
       </div>
-      <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 記一筆</button>
+      {!embed && <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 記一筆</button>}
+      {!embed && ledger?.Notice(b)}
 
       {byDate.length ? byDate.map((g) => (
         <Section key={g.date} title={g.date.replaceAll('-', '/')}>
           <div className="list">
             {g.list.map((it) => {
               const share = Number(it.shares?.[me] ?? 0);
-              const done = ledger?.recorded.has(it.id);
+              const mark = ledger?.mark(it);
               return (
                 <button key={it.id} type="button" className="item" onClick={() => setSheet({ type: 'item', it })}>
                   <Tile name={it.kind === 'pay' ? 'coins' : (it.cat || 'receipt')} round size={38} />
                   <div className="main">
                     <div className="title">{it.kind === 'pay' ? `${nameOf(it.payer)} → ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
-                    <div className="sub">{it.kind === 'pay' ? '還款' : `${nameOf(it.payer)} 付 ${fmt(it.amount, it.currency)}`}{done ? ' · 已記帳' : ''}</div>
+                    <div className="sub">{it.kind === 'pay' ? '還款' : `${nameOf(it.payer)} 付 ${fmt(it.amount, it.currency)}`}{mark ? ` · ${mark}` : ''}</div>
                   </div>
                   <div className="value">
                     {it.kind === 'pay' ? <b className="num">{fmt(it.amount, it.currency)}</b>
@@ -157,20 +173,21 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger,
         </Section>
       )) : <Empty pose="hamster_front" title="還沒有花費">按「邀請」把連結傳給大家，不用註冊也能記</Empty>}
       {footer}
+      </>}
 
       {sheet?.type === 'item' && <ItemSheet b={b} me={me} original={sheet.it} ledger={ledger} nameOf={nameOf} api={api} onClose={() => setSheet(null)} />}
-      {sheet?.type === 'settle' && <SettleSheet b={b} nets={nets} me={me} nameOf={nameOf} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'settle' && <SettleSheet b={b} nets={nets} me={me} nameOf={nameOf} ledger={ledger} onClose={() => setSheet(null)} />}
       {sheet?.type === 'members' && <MembersSheet b={b} me={me} onClose={() => setSheet(null)} />}
       {sheet?.type === 'book' && <BookSheet b={b} onClose={() => setSheet(null)} onSwitch={() => { setSheet(null); setMe(null); }} />}
-    </Page>
+    </>
   );
 }
 
-function WhoAmI({ title, people, onBack, onPick, onNew }) {
+function WhoAmI({ people, onPick, onNew }) {
   const [name, setName] = useState('');
   const [run, busy] = useAction();
   return (
-    <Page title={title} onBack={onBack}>
+    <>
       <div className="card small">你是哪一位？選了之後這台手機會記住。</div>
       <div className="list">
         {people.map((p) => (
@@ -185,7 +202,7 @@ function WhoAmI({ title, people, onBack, onPick, onNew }) {
           <button className="btn primary" disabled={busy || !name.trim()} onClick={() => run(() => onNew(name.trim()))}>加入</button>
         </div>
       </Section>
-    </Page>
+    </>
   );
 }
 
@@ -207,6 +224,13 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
   const [note, setNote] = useState(original?.note ?? '');
   const [rateNote, setRateNote] = useState('');
   const touchedRate = useRef(!!original);
+  const idRef = useRef(original?.id ?? uuid()); // 存到一半失敗再按一次，還是同一筆
+  // 記進我的帳本：帳戶、分類（登入才有）
+  const [mineOn, setMineOn] = useState(() => (ledger ? !original || ledger.has(original.id) : false));
+  const [acc, setAcc] = useState(() => ledger?.accountOf(original) ?? null);
+  const [catId, setCatId] = useState(() => ledger?.categoryOf(original ?? { cat: 'food' }) ?? null);
+  const pickedCat = useRef(!!original && !!ledger?.has(original.id));
+  const chooseCat = (k) => { setCat(k); if (ledger && !pickedCat.current) setCatId(ledger.categoryOf({ cat: k })); };
 
   // 換幣別或日期：自動抓匯率（換成帳本幣別）；自己改過就不動
   useEffect(() => {
@@ -238,15 +262,30 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
     const { id: _i, kind: _k, at: _a, rk: _r, ...clean } = it;
     return { kind: isPay ? 'pay' : 'expense', ...clean };
   };
+  const receiver = isPay ? Object.keys(original.shares)[0] : null;
+  const iPay = isPay ? original.payer === me || receiver === me : payer === me;
+  const myShare = isPay ? 0 : shareOf[me] ?? 0;
+  const related = !!ledger && (iPay || myShare > 0);
   const save = () => run(async () => {
-    await b.put('item', original?.id ?? uuid(), build());
+    const it = { ...build(), id: idRef.current };
+    const wrote = !!ledger && !!original && ledger.has(original.id);
+    if (related && mineOn) {
+      if (iPay && !acc) throw new Error(isPay ? '請選帳戶' : '請選你用哪個帳戶付的');
+      if (myShare > 0 && !catId) throw new Error('請選分類');
+    }
+    const { id, ...body } = it;
+    await b.put('item', id, body);
     try { localStorage.setItem('mountney.split.cur', currency); } catch { /* ignore */ }
+    if (related && mineOn) await ledger.sync(b, [{ id, item: it, accountId: acc, categoryId: catId }]);
+    else if (wrote || (related && !original)) await ledger.sync(b, [{ id, item: it, off: true }]);
     onClose();
   });
   const del = async () => {
-    if (await confirm(`刪除「${isPay ? '這筆還款' : original.title}」？大家的分帳本都會拿掉。`, { ok: '刪除', danger: true }) && await run(() => b.put('item', original.id, null, true))) onClose();
+    if (await confirm(`刪除「${isPay ? '這筆還款' : original.title}」？大家的分帳本都會拿掉${ledger?.has(original.id) ? '，你帳本裡的那筆也會刪' : ''}。`, { ok: '刪除', danger: true }) && await run(async () => {
+      await b.put('item', original.id, null, true);
+      if (ledger?.has(original.id)) await ledger.sync(b, [{ id: original.id, item: null }]);
+    })) onClose();
   };
-  const canRecord = ledger && original && ledger.can(original, me);
 
   return (
     <Sheet title={isPay ? '還款' : original ? '修改' : '記一筆'} onClose={onClose} onSave={save} saving={busy}>
@@ -256,7 +295,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
         ) : (
           <>
             <Field label="買了什麼"><input className="input" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-            <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
+            <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => chooseCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
           </>
         )}
         <div className="row-flex" style={{ gap: 8 }}>
@@ -293,24 +332,31 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
             </Field>
           </>
         )}
-        <Field label="備註"><input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        {canRecord && (
-          <button type="button" className="btn block" onClick={() => { onClose(); ledger.record(original, b); }}>
-            {ledger.recorded.has(original.id) ? '再記一次到我的帳本' : '記到我的帳本'}
-          </button>
+        {related && (
+          <div className="formlist">
+            <div className="frow"><span className="lbl">我的帳本</span><span className="grow small muted">{isPay ? '順便記一筆轉帳' : myShare > 0 ? `我的部分 ${fmt(myShare, currency)}` : '幫大家付的'}</span><Toggle label="記進我的帳本" checked={mineOn} onChange={setMineOn} /></div>
+            {mineOn && iPay && <div className="frow"><span className="lbl">{isPay && receiver === me ? '收到哪裡' : '付款帳戶'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} onChange={setAcc} /></div></div>}
+            {mineOn && myShare > 0 && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={catId} onChange={(id) => { pickedCat.current = true; setCatId(id); }} /></div></div>}
+          </div>
         )}
+        <Field label="備註"><input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         {original && <button type="button" className="btn danger block" onClick={del}>刪除</button>}
       </div>
     </Sheet>
   );
 }
 
-function SettleSheet({ b, nets, me, nameOf, onClose }) {
+function SettleSheet({ b, nets, me, nameOf, ledger, onClose }) {
   const [run, busy] = useAction();
   const { book, people, items } = b;
   const sugg = bookSettles(people, items);
+  const mineIn = !!ledger && sugg.some((s) => s.from === me || s.to === me);
+  const [acc, setAcc] = useState(() => ledger?.accountOf(null) ?? null);
   const pay = (s) => run(async () => {
-    await b.put('item', uuid(), { kind: 'pay', date: todayStr(), currency: book.currency, rate: 1, amount: s.amount, payer: s.from, shares: { [s.to]: s.amount }, note: '' });
+    const id = uuid();
+    const it = { kind: 'pay', date: todayStr(), currency: book.currency, rate: 1, amount: s.amount, payer: s.from, shares: { [s.to]: s.amount }, note: '' };
+    await b.put('item', id, it);
+    if (ledger && acc && involves(it, me)) await ledger.sync(b, [{ id, item: { ...it, id }, accountId: acc }]);
   }, '已記還款');
   return (
     <Sheet title="結算" onClose={onClose}>
@@ -337,6 +383,7 @@ function SettleSheet({ b, nets, me, nameOf, onClose }) {
             ))}
           </div>
         ) : <div className="card small muted center">大家都結清了</div>}
+        {mineIn && <div className="formlist"><div className="frow"><span className="lbl">{nets[me] < 0 ? '從哪付' : '收到哪裡'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} placeholder="不記進帳本" allowEmpty onChange={setAcc} /></div></div></div>}
         <p className="small muted" style={{ margin: 0 }}>按「已付」會記一筆還款，大家的分帳本都看得到。記錯了可以在列表點那筆刪掉。</p>
       </div>
     </Sheet>

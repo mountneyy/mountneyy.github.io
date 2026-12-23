@@ -12,7 +12,7 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
 import { BILL_KINDS, billState, cardOwed, currentBill, dueBills, expiringPolicies, leftLabel, readBills, shortDate } from '../lib/bills.js';
-import { activeTrip, tripDays, tripState, tripSummary } from '../lib/trips.js';
+import { activeTrip, tripDays, tripLinks, tripState, tripSummary } from '../lib/trips.js';
 import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
 import { HamsterInvite, HomeHamster } from './Hamster.jsx';
@@ -238,7 +238,7 @@ function TripNow() {
   const { data } = useLedger();
   const today = todayStr();
   const trip = activeTrip(data.settings, today);
-  const s = useMemo(() => (trip ? tripSummary(trip, data.transactions, data.tree, today) : null), [trip, data.transactions, data.tree, today]);
+  const s = useMemo(() => (trip ? tripSummary(trip, data.transactions, data.tree, today, { links: tripLinks(data.settings, trip) }) : null), [trip, data.settings, data.transactions, data.tree, today]);
   if (!trip) return null;
   return (
     <div className="list">

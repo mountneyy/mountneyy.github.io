@@ -9,15 +9,16 @@ import { SNAP_VERSION, hasSnapshot, readSnapshot, writeSnapshot } from './data/s
 import { keepSame, mergeShared, sharedPlan } from './data/sync.js';
 import { buildTree, exceptionSource } from './lib/categories.js';
 import { makeFx } from './lib/fx.js';
-import { computeBalances, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
+import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
 import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
 import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
-import { addDays, cmp, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
+import { addDays, cmp, localDate, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
 import { markPaid, readBills, undoPaid } from './lib/bills.js';
 import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
+import { itemSig, ledgerRows } from './lib/splitbook.js';
 
 const Ctx = createContext(null);
 export const useLedger = () => useContext(Ctx);
@@ -892,6 +893,63 @@ export function LedgerProvider({ backend, user, children }) {
       return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, settles: (g.settles ?? []).filter((x) => x.id !== settle.id) } : g)));
     }
 
+    // ---------------- 共用分帳本 → 我的帳本 ----------------
+    const booksOf = () => T().profiles[0]?.settings?.splitBooks ?? [];
+    /** 改自己這邊記的分帳本資料（我是誰、記過哪些）；沒有就加一本 */
+    async function patchBook(token, patch) {
+      const cur = booksOf().find((b) => b.token === token);
+      const next = { token, me: null, name: '', rec: [], ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
+      // 分帳本改名：應收款的對象跟著改，才不會分成兩個人
+      if (cur?.name && next.name !== cur.name) {
+        const ids = new Set(Object.keys(cur.sig ?? {}));
+        for (const t of T().transactions.filter((x) => ids.has(x.group_id) && x.counterparty === cur.name)) await updateRow('transactions', t.id, { counterparty: next.name });
+      }
+      return updateSettings({ splitBooks: cur ? booksOf().map((b) => (b.token === token ? next : b)) : [...booksOf(), next] });
+    }
+    /**
+     * 把分帳本的幾筆記進（或更新、拿掉）我的帳本。
+     * plans：[{ id, item, accountId, categoryId, off, keep }]；item 是 null＝分帳本裡已經刪掉；off＝這筆不用記（記過的拿掉）；
+     * keep＝我帳本裡的照舊，只是不要再問
+     */
+    async function syncSplit({ token, book, people, meId, plans }) {
+      const fo = needFo();
+      const name = booksOf().find((b) => b.token === token)?.name || book.name;
+      const rows = []; const sig = {};
+      for (const p of plans) {
+        if (!p.item) continue;
+        if (p.off) { sig[p.id] = '-'; continue; }
+        sig[p.id] = itemSig(p.item, meId);
+        if (p.keep) continue;
+        const { item } = p; const date = item.date;
+        const needAcc = item.kind === 'pay' || item.payer === meId;
+        const acc = p.accountId ? d.accById.get(p.accountId) : null;
+        if (needAcc && !acc) throw new Error('請選付錢的帳戶');
+        const share = Number(item.shares?.[meId] ?? 0);
+        const feePct = needAcc && item.kind !== 'pay' ? foreignFeeOf(acc) : 0;
+        if (item.kind !== 'pay' && (share > 0 || (feePct > 0 && item.currency !== 'TWD')) && !p.categoryId) throw new Error('請選分類');
+        const toTwd = book.currency === 'TWD' ? 1 : d.rateFor(book.currency, date) ?? d.fx.latest(book.currency);
+        if (!toTwd) throw new Error(`找不到 ${book.currency} 匯率`);
+        const old = T().transactions.filter((t) => t.group_id === p.id);
+        const accRate = !acc || acc.currency === 'TWD' ? 1 : costRate(T().transactions.filter((t) => t.group_id !== p.id), acc, date) ?? d.rateFor(acc.currency, date) ?? d.fx.latest(acc.currency);
+        if (!accRate) throw new Error(`找不到 ${acc.currency} 匯率`);
+        const at = old[0] && localDate(old[0].occurred_at) === date ? old[0].occurred_at : date === todayStr() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
+        const made = ledgerRows({ name, currency: book.currency, item, meId, people, toTwd, foId: fo, acc, accRate, feePct, categoryId: p.categoryId, at, uid });
+        const exc = d.useExc && p.categoryId && exceptionSource(d.tree, p.categoryId, d.settings.exceptionCats);
+        if (exc) made.forEach((r) => { if (r.type === 'expense') r.is_exception = true; });
+        rows.push(...made);
+      }
+      const ids = new Set(plans.filter((p) => !p.keep).map((p) => p.id));
+      const old = T().transactions.filter((t) => ids.has(t.group_id)).map((t) => t.id);
+      // 先記新的再拿掉舊的：中途斷線最多是重複，再按一次就會整理好，不會不見
+      if (rows.length) await insertRows('transactions', rows);
+      if (old.length) await removeRows('transactions', old);
+      await patchBook(token, (cur) => {
+        const s = { ...(cur?.sig ?? {}), ...sig }; const rec = new Set(cur?.rec ?? []);
+        for (const p of plans) { if (p.item) rec.add(p.id); else { rec.delete(p.id); delete s[p.id]; } }
+        return { rec: [...rec], sig: s };
+      });
+    }
+
     /** 大量寫入（匯入用），每 500 筆回報進度 */
     async function bulkInsert(table, rows, onProgress) {
       guard();
@@ -1023,7 +1081,7 @@ export function LedgerProvider({ backend, user, children }) {
       setCategoryException, pastNotException,
       saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
       confirmRecurring, skipPending, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
-      updateSettings, payBill, undoBill, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
+      updateSettings, payBill, undoBill, patchBook, syncSplit, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
     };
   }, [derived, insertRows, updateRow, removeRows, load]);
 

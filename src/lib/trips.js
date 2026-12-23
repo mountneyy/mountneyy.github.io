@@ -1,4 +1,5 @@
-// 旅行：設定日期，期間的支出自動算進來；出發前先付的（機票）手動加，不相關的手動拿掉。分類照平常用，不用另外開。
+// 旅行：設定日期，期間的支出自動算進來；接了分帳本的話，那本裡我的部分不管哪天都算；
+// 出發前先付的（機票）手動加，不相關的手動拿掉。分類照平常用，不用另外開。
 import { addDays, localDate, sortByTime } from './dates.js';
 
 export const readTrips = (settings) => (Array.isArray(settings?.trips) ? settings.trips : []);
@@ -10,16 +11,22 @@ export function tripState(t, today) {
   return { s: 'now', n: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${t.from}T00:00:00Z`)) / 864e5) + 1 };
 }
 const spend = (t) => t.type === 'expense' || !!t.refund_of;
-export const inTrip = (trip, t) => {
+/** 這趟接的分帳本裡，記過的那些 id（交易的 group_id） */
+export function tripLinks(settings, trip) {
+  const e = trip?.book && (settings?.splitBooks ?? []).find((b) => b.token === trip.book);
+  return e ? new Set([...(e.rec ?? []), ...Object.keys(e.sig ?? {})]) : null;
+}
+export const inTrip = (trip, t, links = null) => {
   if (!spend(t)) return false;
   if (trip.skip?.includes(t.id)) return false;
-  if (trip.add?.includes(t.id)) return true;
+  if (trip.add?.includes(t.id) || (t.group_id && links?.has(t.group_id))) return true;
   const d = localDate(t.occurred_at);
   return d >= trip.from && d <= trip.to;
 };
 /** 這趟的統計：總額、出發前、途中、每天、各分類（最上層） */
-export function tripSummary(trip, txns, tree, today) {
-  const list = sortByTime(txns.filter((t) => inTrip(trip, t)), true);
+/** links：tripLinks()；pending：分帳本裡還沒記進帳本的、我的部分（台幣），先算進總額 */
+export function tripSummary(trip, txns, tree, today, { links = null, pending = 0 } = {}) {
+  const list = sortByTime(txns.filter((t) => inTrip(trip, t, links)), true);
   const v = (t) => Number(t.amount) * Number(t.fx_rate || 1) * (t.refund_of ? -1 : 1);
   let total = 0; let before = 0; const cats = new Map(); const days = new Map();
   for (const t of list) {
@@ -31,10 +38,10 @@ export function tripSummary(trip, txns, tree, today) {
     c.total += x; cats.set(root?.id ?? '', c);
   }
   const st = tripState(trip, today); const gone = st.s === 'after' ? tripDays(trip) : st.s === 'now' ? st.n : 0;
-  const on = total - before;
+  const on = total - before; total += pending;
   const left = trip.budget > 0 ? trip.budget - total : null; const rest = st.s === 'now' ? tripDays(trip) - st.n + 1 : 0;
   return {
-    list, total: Math.round(total), before: Math.round(before), on: Math.round(on), perDay: gone ? Math.round(on / gone) : null,
+    list, total: Math.round(total), before: Math.round(before), on: Math.round(on), pending: Math.round(pending), perDay: gone ? Math.round((on + pending) / gone) : null,
     cats: [...cats.values()].map((c) => ({ ...c, total: Math.round(c.total) })).sort((a, b) => b.total - a.total),
     days: Array.from({ length: Math.min(60, tripDays(trip)) }, (_, i) => addDays(trip.from, i)).map((d) => ({ d, total: Math.round(days.get(d) ?? 0) })),
     left: left == null ? null : Math.round(left), leftPerDay: left > 0 && rest ? Math.floor(left / rest) : null,

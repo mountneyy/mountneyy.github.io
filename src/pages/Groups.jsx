@@ -7,7 +7,8 @@ import { ME, groupNets, settleSuggestions } from '../lib/groups.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
 import { CURRENCIES, SplitBookView, createBook } from './SplitBook.jsx';
-import { isToken, ledgerDraft } from '../lib/splitbook.js';
+import { isToken } from '../lib/splitbook.js';
+import { useSplitLedger } from '../ui/useSplitLedger.jsx';
 import { todayStr } from '../lib/dates.js';
 
 const groupsOf = (data) => data.settings.splitGroups ?? [];
@@ -118,36 +119,18 @@ function JoinSheet({ onClose }) {
 
 /** 登入的人打開分帳本：我是誰、記過哪些存在自己的設定（換手機也在） */
 export function SplitRoute({ token }) {
-  const { backend, data, actions, user } = useLedger();
-  const { openEntry } = useUI();
-  const books = data.settings.splitBooks ?? [];
-  const entry = books.find((b) => b.token === token);
-  const patch = (p) => actions.updateSettings({
-    splitBooks: (data.settings.splitBooks ?? []).some((b) => b.token === token)
-      ? (data.settings.splitBooks ?? []).map((b) => (b.token === token ? { ...b, ...p } : b))
-      : [...(data.settings.splitBooks ?? []), { token, me: null, name: '', rec: [], ...p }],
-  });
+  const { backend, actions, user } = useLedger();
+  const ledger = useSplitLedger(token);
+  const { entry } = ledger;
   if (!backend.split || user.demo) return <Page title="分帳本" onBack={() => back('groups')}><Empty>試用模式不能用，登入後再來。</Empty></Page>;
   if (!isToken(token)) return <Page title="分帳本" onBack={() => back('groups')}><Empty>連結不對</Empty></Page>;
-  const fo = data.friendsOwe;
-  const ledger = {
-    recorded: new Set(entry?.rec ?? []),
-    can: (it, me) => (it.kind === 'pay' ? it.payer === me || it.shares?.[me] != null : it.payer === me || Number(it.shares?.[me] ?? 0) > 0),
-    record: (it, b) => {
-      const toTwd = b.book.currency === 'TWD' ? 1 : (data.rateFor(b.book.currency, it.date) ?? data.fx.latest(b.book.currency) ?? 1);
-      const draft = ledgerDraft({ book: b.book, item: it, meId: entry?.me, people: b.people, toTwd, foId: fo?.id });
-      if (!draft) return;
-      openEntry({ initial: draft, onSaved: () => patch({ rec: [...new Set([...(entry?.rec ?? []), it.id])] }) });
-    },
-  };
   return (
     <SplitBookView
       api={backend.split} token={token} me={entry?.me ?? null}
-      setMe={(id) => patch({ me: id })}
+      setMe={(id) => actions.patchBook(token, { me: id })}
       onBack={() => back('groups')}
-      onLoaded={(book) => { if (!entry || entry.name !== book.name) patch({ name: book.name }); }}
+      onLoaded={(book) => { if (!entry || entry.name !== book.name) actions.patchBook(token, { name: book.name }).catch(() => {}); }}
       ledger={ledger}
-      footer={<p className="small muted" style={{ margin: '8px 4px' }}>點一筆可以「記到我的帳本」，用哪個帳戶付、分類你自己選。</p>}
     />
   );
 }

@@ -67,27 +67,70 @@ export function myPart(it, meId) {
   return { paid: it.payer === meId ? Number(it.amount) : 0, share: Number(it.shares?.[meId] ?? 0) };
 }
 
+/** 這一筆跟我有沒有關係（要不要進我的帳本） */
+export const involves = (it, meId) => (it.kind === 'pay' ? it.payer === meId || it.shares?.[meId] != null : it.payer === meId || Number(it.shares?.[meId] ?? 0) > 0);
+
+/** 一筆的指紋：會影響我帳本的內容變了，指紋就不一樣（用來發現「別人改過這筆」） */
+export function itemSig(it, meId) {
+  const { paid, share } = myPart(it, meId);
+  const s = [it.kind, it.date, it.currency, Number(it.rate), it.payer === meId ? 1 : 0, paid, share, it.kind === 'pay' ? Object.keys(it.shares ?? {})[0] : '', it.title ?? ''].join('|');
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
 /**
- * 記到自己帳本要帶入的表單（台幣）。toTwd：book 幣別 → 台幣的倍數。
- * 我付的：總額記支出、勾分帳、自己的部分＝我的那份；別人付的：我的那份記成從應收款付的支出；還款：轉帳。
+ * 一筆分帳要記進我帳本的交易（跟我無關就是空陣列）。group_id＝這筆的 id，改、刪時整組換掉。
+ * 我付的：我的部分記支出、幫別人付的轉進「應收款」；別人付的：我的部分記成從應收款付（＝我欠大家）；還款：轉帳。
+ * 應收款的對象是帳本名稱，金額照帳本的匯率算，所以跟分帳本的結算對得起來。
+ * acc＝我付錢或收錢的帳戶；accRate＝那個帳戶幣別 → 台幣；feePct＝信用卡海外手續費（%，沒有人幫忙分，算我的）
  */
-export function ledgerDraft({ book, item, meId, people, toTwd = 1, foId }) {
+export function ledgerRows({ name, currency = 'TWD', item, meId, people, toTwd = 1, foId, acc, accRate = 1, feePct = 0, categoryId, at, uid }) {
   const nameOf = (id) => people.find((p) => p.id === id)?.name ?? '';
-  const twd = (v) => round2(inBook(item, v) * toTwd);
-  const cp = book.name;
-  const tag = item.currency !== 'TWD' ? `（${item.currency} ${Number(item.amount)}）` : '';
-  const date = `${item.date}T12:00:00`;
+  const plain = item.currency === 'TWD' && currency === 'TWD';
+  const twd = (v) => { const x = inBook(item, v) * toTwd; return plain ? round2(x) : Math.round(x); };
   const { paid, share } = myPart(item, meId);
+  const base = { occurred_at: at, group_id: item.id, source: 'split', is_exception: false };
+  /** v（這筆的幣別）、t（台幣）→ 帳戶幣別的金額 */
+  const inAcc = (v, t) => (acc.currency === 'TWD' ? { amount: t, fx_rate: 1 } : { amount: acc.currency === item.currency ? round2(v) : round2(t / accRate), fx_rate: accRate });
   if (item.kind === 'pay') {
-    const to = Object.keys(item.shares)[0];
-    if (item.payer === meId) return { type: 'transfer', to_account_id: foId, amount: twd(item.amount), counterparty: cp, note: `還 ${nameOf(to)}（${cp}）`, occurred_at: date };
-    if (to === meId) return { type: 'transfer', account_id: foId, amount: twd(item.amount), counterparty: cp, note: `${nameOf(item.payer)} 還款（${cp}）`, occurred_at: date };
-    return null;
+    const to = Object.keys(item.shares)[0]; const t = twd(item.amount);
+    if (!(t > 0) || (item.payer !== meId && to !== meId) || item.payer === to) return [];
+    const mine = inAcc(item.amount, t);
+    return [item.payer === meId
+      ? { ...base, id: uid(), type: 'transfer', account_id: acc.id, ...mine, to_account_id: foId, to_amount: t, to_fx_rate: 1, note: `還 ${nameOf(to)}（${name}）`, counterparty: name }
+      : { ...base, id: uid(), type: 'transfer', account_id: foId, amount: t, fx_rate: 1, to_account_id: acc.id, to_amount: mine.amount, to_fx_rate: mine.fx_rate, note: `${nameOf(item.payer)} 還款（${name}）`, counterparty: name }];
   }
-  if (paid > 0) {
-    if (Math.abs(share - paid) < 0.005) return { type: 'expense', amount: twd(paid), note: `${item.title}${tag}`, occurred_at: date };
-    return { type: 'expense', amount: twd(paid), split_mine: twd(share), counterparty: cp, note: `${item.title}${tag}`, occurred_at: date };
+  const orig = (v) => (item.currency !== 'TWD' && v > 0 ? { orig_currency: item.currency, orig_amount: round2(v) } : {});
+  if (!(paid > 0)) {
+    const t = twd(share);
+    return t > 0 ? [{ ...base, id: uid(), type: 'expense', account_id: foId, amount: t, fx_rate: 1, category_id: categoryId, note: `${item.title}（${nameOf(item.payer)}付）`, counterparty: name, ...orig(share) }] : [];
   }
-  if (share > 0) return { type: 'expense', account_id: foId, amount: twd(share), counterparty: cp, note: `${item.title}（${nameOf(item.payer)}付）${tag}`, occurred_at: date };
-  return null;
+  const rows = [];
+  const others = round2(twd(paid) - twd(share)); const rest = round2(paid - share);
+  const push = (m, o) => { if (m.amount > 0) rows.push({ ...base, id: uid(), account_id: acc.id, ...m, ...o }); };
+  if (acc.currency === 'TWD') {
+    const all = item.currency === 'TWD' ? twd(paid) : Math.round(inBook(item, paid) * toTwd * (1 + feePct / 100));
+    push({ amount: round2(all - others), fx_rate: 1 }, { type: 'expense', category_id: categoryId, note: share > 0 ? item.title : `${item.title}（手續費）`, counterparty: null, ...orig(share) });
+  } else push(inAcc(share, twd(share)), { type: 'expense', category_id: categoryId, note: item.title, counterparty: null });
+  if (others > 0) push(inAcc(rest, others), { type: 'transfer', to_account_id: foId, to_amount: others, to_fx_rate: 1, note: `${item.title}（代墊）`, counterparty: name });
+  return rows;
+}
+
+/**
+ * 分帳本和我的帳本對一對。rowsOf(id)＝帳本裡屬於這筆的交易。entry＝settings.splitBooks 裡這本：
+ *   rec: 記過的 id、sig: { id: 指紋 | '-'（說過不用記）}
+ * 回傳 [{ item, id, state: 'new'｜'changed'｜'gone' }]，都對得上就是空陣列
+ */
+export function outOfSync({ items, meId, entry, rowsOf }) {
+  const rec = new Set(entry?.rec ?? []); const sig = entry?.sig ?? {};
+  const out = [];
+  for (const it of items) {
+    const rel = involves(it, meId); const has = rowsOf(it.id).length > 0;
+    if (!has && !rec.has(it.id)) { if (rel) out.push({ id: it.id, item: it, state: 'new' }); continue; }
+    if (has && sig[it.id] && sig[it.id] !== '-' && sig[it.id] !== itemSig(it, meId)) out.push({ id: it.id, item: it, state: 'changed' });
+  }
+  const live = new Set(items.map((i) => i.id));
+  for (const id of Object.keys(sig)) if (!live.has(id) && rowsOf(id).length) out.push({ id, item: null, state: 'gone' });
+  return out;
 }

@@ -1175,3 +1175,12 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .tick.on { background: var(--accent); border-color: var(--accent); }
 .tick svg { width: 14px; height: 14px; stroke-width: 3; }
 .chips.guess { margin: 8px 0 2px; }
+.sb-actions.four { grid-template-columns: repeat(4, 1fr); }
+button.card.trip-group { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border: 0; font: inherit; color: inherit; text-align: center; }
+.trip-group span { display: grid; gap: 2px; } .trip-group span + span { border-left: 1px solid var(--line); }
+.trip-group small { color: var(--muted); font-size: 13px; } .trip-group b { font-size: 19px; }
+button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; text-align: left; color: inherit; cursor: pointer; }
+.split-notice b { color: var(--accent); }
+.sync-row { align-items: flex-start; } .sync-row .tickbtn { display: grid; place-items: center; width: 34px; min-height: 40px; flex: none; }
+.sync-row .pick { border: 0; background: none; padding: 0; min-height: 34px; display: flex; align-items: center; gap: 4px; font: inherit; font-size: 14px; color: var(--accent); } .sync-row .pick .chev { width: 13px; height: 13px; }
+.item:disabled { opacity: .6; }

@@ -1,5 +1,5 @@
-import { test, expect } from 'bun:test';
-import { bookKeys, bookNets, bookSettles, checkItem, ledgerDraft, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
+import { describe, test, expect } from 'bun:test';
+import { bookKeys, bookNets, bookSettles, checkItem, itemSig, ledgerRows, outOfSync, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
 
 const people = [{ id: 'a', name: '我' }, { id: 'b', name: '小明' }, { id: 'c', name: '阿華' }];
 const exp = (o) => ({ kind: 'expense', title: '晚餐', date: '2026-08-20', currency: 'TWD', rate: 1, ...o });
@@ -34,15 +34,57 @@ test('檢查一筆', () => {
   expect(checkItem(exp({ amount: 0, payer: 'a', shares: { a: 0 } }))).toMatch('金額');
 });
 
-test('記到自己帳本：我付的勾分帳、別人付的記成從應收款付、跟我無關不記', () => {
-  const book = { name: '東京', currency: 'TWD' };
-  const it = exp({ currency: 'JPY', rate: 0.2, amount: 5510, payer: 'a', shares: { a: 2755, b: 2755 } });
-  expect(ledgerDraft({ book, item: it, meId: 'a', people, foId: 'fo' })).toMatchObject({ type: 'expense', amount: 1102, split_mine: 551, counterparty: '東京' });
-  expect(ledgerDraft({ book, item: it, meId: 'b', people, foId: 'fo' })).toMatchObject({ type: 'expense', account_id: 'fo', amount: 551 });
-  expect(ledgerDraft({ book, item: it, meId: 'c', people, foId: 'fo' })).toBeNull();
-  const solo = exp({ amount: 300, payer: 'a', shares: { a: 300 } });
-  expect(ledgerDraft({ book, item: solo, meId: 'a', people, foId: 'fo' }).split_mine).toBeUndefined();
-  const pay = { kind: 'pay', date: '2026-08-21', currency: 'TWD', rate: 1, amount: 338, payer: 'a', shares: { b: 338 } };
-  expect(ledgerDraft({ book, item: pay, meId: 'a', people, foId: 'fo' })).toMatchObject({ type: 'transfer', to_account_id: 'fo', amount: 338 });
-  expect(ledgerDraft({ book, item: pay, meId: 'b', people, foId: 'fo' })).toMatchObject({ type: 'transfer', account_id: 'fo', amount: 338 });
+let n = 0; const uid = () => `r${++n}`;
+const TWD = { id: 'bank', currency: 'TWD' }; const YEN = { id: 'yen', currency: 'JPY' };
+const rows = (item, o = {}) => ledgerRows({ name: '東京', item: { id: 'g1', ...item }, meId: 'a', people, foId: 'fo', acc: TWD, categoryId: 'food', at: 'T', uid, ...o });
+const eff = (rs, id) => rs.reduce((x, r) => x - (r.account_id === id ? r.amount : 0) + (r.to_account_id === id ? r.to_amount : 0), 0);
+const yen = exp({ currency: 'JPY', rate: 0.2, amount: 5510, payer: 'a', shares: { a: 2755, b: 2755 } });
+
+describe('記進我的帳本', () => {
+  test('我用台幣帳戶付日圓：我的部分是支出、別人的進應收款、對得上帳本淨額', () => {
+    const r = rows(yen);
+    expect(r[0]).toMatchObject({ type: 'expense', amount: 551, category_id: 'food', orig_currency: 'JPY', orig_amount: 2755, group_id: 'g1', source: 'split' });
+    expect(r[1]).toMatchObject({ type: 'transfer', to_account_id: 'fo', amount: 551, to_amount: 551, counterparty: '東京' });
+    expect(eff(r, 'fo')).toBe(bookNets(people, [yen]).a);
+  });
+  test('刷卡海外手續費算我的，別人欠的不變', () => {
+    const r = rows(yen, { feePct: 1.5 });
+    expect(eff(r, 'fo')).toBe(551); expect(eff(r, 'bank')).toBe(-1119); expect(r[0].amount).toBe(568);
+    const all = rows(exp({ currency: 'JPY', rate: 0.2, amount: 1000, payer: 'a', shares: { b: 1000 } }), { feePct: 1.5 });
+    expect(all.map((x) => [x.type, x.amount])).toEqual([['expense', 3], ['transfer', 200]]);
+    expect(all[0].orig_currency).toBeUndefined();
+  });
+  test('用日圓現金付：帳戶扣日圓、應收款是台幣；別的外幣帳戶用台幣換', () => {
+    const r = rows(yen, { acc: YEN, accRate: 0.21 });
+    expect(eff(r, 'yen')).toBe(-5510); expect(eff(r, 'fo')).toBe(551); expect(r[0].fx_rate).toBe(0.21); expect(r[0].orig_currency).toBeUndefined();
+    expect(eff(rows(yen, { acc: { id: 'usd', currency: 'USD' }, accRate: 32 }), 'usd')).toBeCloseTo(-34.44, 2);
+  });
+  test('別人付：我的部分從應收款出；跟我無關不記；只有我自己', () => {
+    const r = rows({ ...yen, payer: 'b' }); expect(r.length).toBe(1); expect(r[0]).toMatchObject({ type: 'expense', account_id: 'fo', amount: 551, note: '晚餐（小明付）' });
+    expect(rows(yen, { meId: 'c' })).toEqual([]);
+    expect(rows(exp({ amount: 300, payer: 'a', shares: { a: 300 } })).map((x) => [x.type, x.amount])).toEqual([['expense', 300]]);
+  });
+  test('還款：我給、我收', () => {
+    const pay = { kind: 'pay', date: '2026-08-21', currency: 'TWD', rate: 1, amount: 338, payer: 'a', shares: { b: 338 } };
+    expect(rows(pay)[0]).toMatchObject({ type: 'transfer', account_id: 'bank', to_account_id: 'fo', amount: 338 });
+    expect(rows(pay, { meId: 'b' })[0]).toMatchObject({ type: 'transfer', account_id: 'fo', to_account_id: 'bank', to_amount: 338 });
+    expect(rows(pay, { meId: 'c' })).toEqual([]);
+  });
+  test('除不盡：全部記完再結清，應收款剛好歸零', () => {
+    const items = [exp({ amount: 100, payer: 'a', shares: { a: 33.33, b: 33.33, c: 33.34 } }), exp({ amount: 50, payer: 'b', shares: { a: 25, b: 25 } })];
+    const net = bookNets(people, items).a; expect(eff(items.flatMap((i) => rows(i)), 'fo')).toBeCloseTo(net, 2);
+  });
+});
+
+test('對帳：新的、改過的、刪掉的都找得出來；說過不用記的不再問；舊版記過的不動', () => {
+  const it = { id: 'x', ...yen }; const has = new Set(['x', 'gone']); const rowsOf = (id) => (has.has(id) ? [{}] : []);
+  const base = { meId: 'a', rowsOf };
+  expect(outOfSync({ ...base, items: [it], entry: { rec: ['x'], sig: { x: itemSig(it, 'a') } } })).toEqual([]);
+  expect(outOfSync({ ...base, items: [{ ...it, amount: 6000, shares: { a: 3000, b: 3000 } }], entry: { sig: { x: itemSig(it, 'a') } } })[0].state).toBe('changed');
+  expect(outOfSync({ ...base, items: [], entry: { sig: { gone: 'q' } } })).toEqual([{ id: 'gone', item: null, state: 'gone' }]);
+  const y = { ...it, id: 'y' };
+  expect(outOfSync({ ...base, items: [y], entry: null })[0].state).toBe('new');
+  expect(outOfSync({ ...base, items: [y], entry: { rec: ['y'], sig: { y: '-' } } })).toEqual([]);
+  expect(outOfSync({ ...base, items: [y], entry: { rec: ['y'] } })).toEqual([]);
+  expect(outOfSync({ ...base, items: [y], entry: null, meId: 'c' })).toEqual([]);
 });
