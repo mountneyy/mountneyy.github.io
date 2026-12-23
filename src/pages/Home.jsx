@@ -1,6 +1,6 @@
 // 首頁：本月收支與結餘、淨資產（含股票市值）、待確認清單、範本、最近明細
 import { BudgetCard } from './Budget.jsx';
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
 import { Empty, EyeButton, Icon, Money, Page, Section, Tile, go, useAction, useBal, useUI } from '../ui/kit.jsx';
 import { TxnRow } from '../ui/TxnList.jsx';
@@ -11,6 +11,9 @@ import { addDays, dayLabel, localDate, monthRange, parseYmd, todayStr } from '..
 import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
+import { BILL_KINDS, billState, cardOwed, currentBill, dueBills, expiringPolicies, leftLabel, readBills, shortDate } from '../lib/bills.js';
+import { activeTrip, tripDays, tripState, tripSummary } from '../lib/trips.js';
+import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
 import { HamsterInvite, HomeHamster } from './Hamster.jsx';
 import { guessInbox } from '../lib/inboxGuess.js';
@@ -190,7 +193,65 @@ export function WorthCard({ big = false, eye = true }) {
   );
 }
 
-/** 首頁提醒：訂閱快到期、備份有問題 */
+const PaySheet = lazyPage(() => import('./Bills.jsx'), 'PaySheet');
+/** 快到期、過期的帳單：直接在首頁按「繳了」 */
+function DueBills() {
+  const { data } = useLedger();
+  const [pay, setPay] = useState(null);
+  const today = todayStr();
+  const { list, ending } = useMemo(() => {
+    const bills = readBills(data.settings);
+    if (!bills.length) return { list: [], ending: [] };
+    const ctx = { accById: data.accById, txns: data.transactions };
+    const owed = (b) => (b.kind === 'card' ? cardOwed({ card: data.accById.get(b.card_id), txns: data.transactions, due: b.due, close: b.close, today }) : null);
+    return {
+      list: dueBills(bills.map((b) => currentBill(b, ctx, today)), today).map((b) => ({ b, st: billState(b, today), amount: b.kind === 'card' ? owed(b).amount : b.amount })),
+      ending: expiringPolicies(bills, today, 14),
+    };
+  }, [data.settings, data.transactions, data.accById, today]);
+  if (!list.length && !ending.length) return null;
+  const more = list.length - 3;
+  return (
+    <>
+      <div className="list duebills">
+        {list.slice(0, 3).map(({ b, st, amount }) => (
+          <div key={b.id} className="item">
+            <Tile name={b.icon || BILL_KINDS[b.kind]?.icon || 'receipt'} size={34} />
+            <button type="button" className="main plain" onClick={() => go('bills')}>
+              <div className="title">{b.name}</div>
+              <div className={`sub ${st.state === 'late' ? 'expense' : ''}`}>{leftLabel(st.left)} · {shortDate(b.due, today)}</div>
+            </button>
+            {amount > 0 && <span className="num">{fmt(amount)}</span>}
+            <button type="button" className="btn small" aria-label={`${b.name}繳了`} onClick={() => setPay(b)}>繳了</button>
+          </div>
+        ))}
+        {ending.map((b) => <button key={`e${b.id}`} type="button" className="item" onClick={() => go('bills', 'ins')}><Tile name="shield" size={34} /><div className="main"><div className="title">{b.name}</div><div className="sub">保障 {dayLabel(b.until)}到期</div></div><Icon name="chev" className="chev" /></button>)}
+        {more > 0 && <button type="button" className="item small muted" onClick={() => go('bills')}><span className="grow">還有 {more} 筆要繳</span><Icon name="chev" className="chev" /></button>}
+      </div>
+      {pay && <Suspense fallback={null}><PaySheet bill={pay} onClose={() => setPay(null)} /></Suspense>}
+    </>
+  );
+}
+
+/** 旅行中：第幾天、花了多少 */
+function TripNow() {
+  const { data } = useLedger();
+  const today = todayStr();
+  const trip = activeTrip(data.settings, today);
+  const s = useMemo(() => (trip ? tripSummary(trip, data.transactions, data.tree, today) : null), [trip, data.transactions, data.tree, today]);
+  if (!trip) return null;
+  return (
+    <div className="list">
+      <button type="button" className="item" onClick={() => go('trips', trip.id)}>
+        <Tile name="plane" size={34} />
+        <div className="main"><div className="title">{trip.name}</div><div className="sub">第 {tripState(trip, today).n}/{tripDays(trip)} 天{s.leftPerDay ? ` · 一天還能花 ${fmt(s.leftPerDay)}` : ''}</div></div>
+        <span className="num">{fmt(s.total)}</span><Icon name="chev" className="chev" />
+      </button>
+    </div>
+  );
+}
+
+/** 首頁提醒：旅行中、帳單到期、訂閱快到期、備份有問題 */
 export function HomeNotices() {
   const { data } = useLedger();
   const today = todayStr();
@@ -201,6 +262,8 @@ export function HomeNotices() {
   const dismissBackup = () => { const v = { text: backup.warning, at: Date.now() }; remember.set('backupDismissed', v); setHidden(v); };
   return (
     <>
+      <TripNow />
+      <DueBills />
       {expiringSoon(data.subscriptions, today).map((s) => (
         <button key={s.id} type="button" className="notice warn row-flex" style={{ width: '100%', textAlign: 'left', font: 'inherit', border: 0, cursor: 'pointer' }} onClick={() => go('subscriptions')}>
           <span className="grow">{s.name} {s.end_date === today ? '今天' : dayLabel(s.end_date)}到期，要續訂嗎？</span><Icon name="chev" className="chev" />

@@ -303,7 +303,8 @@ export function Settings() {
             <AccountSelect value={s.defaultAccountId} onChange={(v) => upd({ defaultAccountId: v })} allowEmpty placeholder="上次用的帳戶" />
           </Field>
           <Group label="預設分類">
-            <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'first', label: '第一個' }, { value: 'last', label: '上次選的' }, { value: 'none', label: '自己選' }]} />
+            <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'smart', label: '自動猜' }, { value: 'first', label: '第一個' }, { value: 'last', label: '上次的' }, { value: 'none', label: '自己選' }]} />
+            {s.categoryDefault === 'smart' && <span className="small muted">看你平常這個時間、這個金額都記什麼，猜不準就用上次的。</span>}
           </Group>
           <Switch label="打開記帳就跳出計算機" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
         </div>

@@ -1149,3 +1149,29 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]):not([data-theme=pink]) .seg button[aria-pressed=true] { background: #3a403a; } }
 .hero .stats { align-items: start; } .hero .stats > div { align-content: start; }
 @media (max-width: 350px) { .hero .stats b { font-size: 15px; } }
+
+/* ---------- 帳單、報稅、旅行 ---------- */
+.item .plain { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; min-height: 40px; }
+.item.dim { opacity: .6; }
+.warn-ink { color: var(--warn); }
+.bill-hero { display: grid; gap: 4px; justify-items: center; text-align: center; }
+.bill-hero > b { font-size: 32px; line-height: 1.2; letter-spacing: -.01em; }
+.bill-hero > b.words { font-size: 24px; }
+.bill-hero > .meter { justify-self: stretch; margin-top: 10px; }
+.bill-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.bill-pick { display: grid; justify-items: center; gap: 6px; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--surface); color: inherit; font: inherit; font-size: 14px; }
+.bill-hist { display: flex; align-items: flex-end; gap: 6px; min-height: 96px; }
+.bill-hist > div { flex: 1 1 0; min-width: 0; max-width: 64px; display: grid; justify-items: center; gap: 4px; }
+.bill-hist i { display: block; width: 100%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--accent) 38%, var(--surface-2)); }
+.bill-hist .on i { background: var(--accent); }
+.bill-hist small { font-size: 11px; white-space: nowrap; }
+.trip-cats { display: grid; gap: 10px; }
+.trip-cats > div { display: grid; grid-template-columns: 30px 4.5em minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 15px; }
+.trip-cats b { min-width: 4.6em; text-align: right; }
+.trip-cats span:not(.tile) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trip-cats i { display: block; height: 8px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.trip-cats u { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.tick { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--accent-ink); }
+.tick.on { background: var(--accent); border-color: var(--accent); }
+.tick svg { width: 14px; height: 14px; stroke-width: 3; }
+.chips.guess { margin: 8px 0 2px; }

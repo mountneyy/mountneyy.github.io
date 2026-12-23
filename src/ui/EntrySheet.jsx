@@ -6,6 +6,7 @@ import { AccountSelect, CategoryPicker } from './pickers.jsx';
 import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
 import { addDays, fromInputDateTime, toInputDateTime, todayStr } from '../lib/dates.js';
+import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
 import { costRate, foreignFeeOf, foreignToTwd, splitShares } from '../lib/ledger.js';
 
@@ -62,9 +63,13 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
     for (const id of cands) { const a = id && accById.get(id); if (a && (!a.hidden || id === original?.account_id)) return id; }
     return data.accounts.find((a) => !a.hidden && a.type !== 'brokerage' && a.type !== 'friends_owe')?.id ?? null;
   };
-  // 預設分類：'first' 第一個主分類（分類選單最上面那個）｜'last' 上次選的｜'none' 不帶
+  // 預設分類：'smart' 照時間和金額猜｜'first' 第一個主分類（分類選單最上面那個）｜'last' 上次選的｜'none' 不帶
+  const smart = settings.categoryDefault === 'smart';
+  // 補記別天的帳（時間是帶進來的中午 12 點）不知道真正幾點，就不看時間
+  const guess = (t, iso, amt) => (t === 'transfer' ? [] : guessCategories({ txns: data.transactions, tree: data.tree, type: t, at: new Date(iso), amount: amt, limit: 4, timeKnown: !initial.occurred_at || iso !== initial.occurred_at }));
   const lastCat = (t) => {
     const mode = settings.categoryDefault;
+    if (mode === 'smart') { const g = guess(t, initial.occurred_at ?? new Date().toISOString(), null); if (confident(g)) return g[0].id; }
     if (mode === 'none') return null;
     if (mode === 'first') return data.tree.roots[t]?.find((n) => !n.archived)?.id ?? null;
     const id = remember.get(`lastCategory.${t}`);
@@ -101,6 +106,10 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   // 台幣帳戶（刷卡、台幣錢包）付外幣：選了外幣就打外幣金額，自動換算台幣；選過的幣別會記住（出國時不用每筆重選）
   const [payCur, setPayCur] = useState(original ? (original.orig_currency ?? null) : (remember.get('tripCurrency') || null));
   const [error, setError] = useState('');
+  // 自動猜的分類：自己選過就不再動它
+  const picked = useRef(!!src.category_id);
+  const excTouched = useRef(false);
+  const chooseCat = (id) => { picked.current = true; setCategoryId(id); if (alwaysExc(id)) setIsException(true); setError(''); };
   // 「再記一筆」帶入的金額：第一次按數字直接取代，按運算子則接在後面（例如 +50）
   const [freshAmount, setFreshAmount] = useState(!!initial.repeat);
   const [tplName, setTplName] = useState(null);
@@ -126,7 +135,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   // 換類型時，分類換成該類型上次用的
   const changeType = (t) => {
     setType(t); setError('');
-    if (t !== 'transfer' && data.tree.byId.get(categoryId)?.kind !== t) setCategoryId(lastCat(t));
+    if (t !== 'transfer' && data.tree.byId.get(categoryId)?.kind !== t) { picked.current = false; setCategoryId(lastCat(t)); }
     if (t !== 'expense') setSplit(false);
     // 計算機停在這個類型沒有的欄位（例如轉帳的手續費）就回到金額
     setActive((a) => ((a === 'mine' && t !== 'expense') || ((a === 'fee' || a === 'to_amount') && t !== 'transfer') || (a === 'twd' && t === 'transfer') ? null : a));
@@ -154,6 +163,18 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
     const r1 = Number(fxRate); const r2 = Number(toFxRate);
     setEx((e) => ({ ...e, to_amount: amount != null && r1 > 0 && r2 > 0 ? String(round2(amount * r1 / r2)) : '' }));
   }, [amount, fxRate, toFxRate, crossCurrency, type, manual.toAmount]);
+
+  // 猜分類：金額停下來再猜，數字打到一半不會一直跳
+  const canGuess = !original && !initial.pending_item_id && !initial.repeat && type !== 'transfer';
+  const guessAmt = foreignPay ? twdAmount : amount != null && amount > 0 ? amount * (Number(fxRate) || 1) : null;
+  const [settled, setSettled] = useState(null);
+  useEffect(() => { const t = setTimeout(() => setSettled(guessAmt), 350); return () => clearTimeout(t); }, [guessAmt]);
+  const guesses = useMemo(() => (canGuess ? guess(type, fromInputDateTime(when), settled) : []), [canGuess, type, when, settled, data.transactions, data.tree]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!smart || !canGuess || picked.current || !confident(guesses) || guesses[0].id === categoryId) return;
+    setCategoryId(guesses[0].id);
+    if (!excTouched.current) setIsException(alwaysExc(guesses[0].id));
+  }, [guesses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 打開進階設定後捲到看得到的位置（內容在最下面，不捲的話會以為沒打開）
   useEffect(() => { if (advanced) advRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [advanced]);
@@ -444,7 +465,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
     setCatTab('recent'); setDrill(null);
     if (t.account_id && accById.get(t.account_id)) setAccountId(t.account_id);
     setToAccountId(t.to_account_id ?? null);
-    if (t.type !== 'transfer') setCategoryId(t.category_id ?? null);
+    if (t.type !== 'transfer') { picked.current = !!t.category_id; setCategoryId(t.category_id ?? null); }
     setEx((e) => ({ ...e, amount: t.amount != null && t.amount !== '' ? String(Number(t.amount)) : e.amount }));
     if (t.note) setNote(t.note);
     setIsException(!!t.is_exception);
@@ -472,7 +493,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
     const ctab = catTab === 'recent' && type !== 'transfer' ? 'all' : catTab; // 'recent' 是轉帳的主畫面
     const drillNode = drill && data.tree.byId.get(drill)?.kind === kind ? data.tree.byId.get(drill) : null;
     const inChain = (n) => chain.some((c) => c.id === n.id);
-    const pick = (id) => { setCategoryId(id); if (alwaysExc(id)) setIsException(true); setError(''); };
+    const pick = chooseCat;
     // 新增分類：在主分類那層加主分類，點進某個分類後就加在它底下；新增完直接選它
     const addCategory = async (parentId) => {
       const parent = parentId ? data.tree.byId.get(parentId) : null;
@@ -620,7 +641,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
           {active && active !== 'amount' && <div className="pe-target">正在輸入：{TARGET[active]}　<button type="button" className="link" onClick={() => setActive('amount')}>改回金額</button></div>}
           <div className="pe-row4">
             {type !== 'transfer' && data.useExc
-              ? <button type="button" className="pe-key soft" aria-pressed={isException} onClick={() => setIsException(!isException)} aria-label="例外（不規律的大額支出）"><Cute name="face" /><small>例外</small></button>
+              ? <button type="button" className="pe-key soft" aria-pressed={isException} onClick={() => { excTouched.current = true; setIsException(!isException); }} aria-label="例外（不規律的大額支出）"><Cute name="face" /><small>例外</small></button>
               : <span />}
             <label className="pe-key soft pe-date">
               <span className="num">{date === todayStr() ? 'TODAY' : `${mo}/${d}`}</span>
@@ -684,6 +705,11 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
                 ) : <span className="curchip static">{CUR_NAMES[currency] ?? currency} {currency}</span>}
               </div>
             </div>
+            {canGuess && guesses.length > 1 && (
+              <div className="chips guess" role="group" aria-label="猜你要選">
+                {guesses.map((g) => <button key={g.id} type="button" className="chip" aria-pressed={categoryId === g.id} onClick={() => chooseCat(g.id)}>{data.tree.byId.get(g.id).name}</button>)}
+              </div>
+            )}
             {fxBlock}
             </>
           ) : (
@@ -740,7 +766,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
           <textarea className="input enote" rows={3} maxLength={500} placeholder="請輸入備註" aria-label="備註" value={note} onChange={(e) => setNote(e.target.value)} onFocus={() => setActive(null)} />
 
           {type !== 'transfer' && data.useExc && (
-            <div className="erow"><span className="grow">例外<span className="small muted">　不規律的大額支出</span></span><Toggle label="例外" checked={isException} onChange={setIsException} /></div>
+            <div className="erow"><span className="grow">例外<span className="small muted">　不規律的大額支出</span></span><Toggle label="例外" checked={isException} onChange={(v) => { excTouched.current = true; setIsException(v); }} /></div>
           )}
 
           {refundBtn}
@@ -766,7 +792,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
             </div>
           )}
           {active && <Keypad onKey={onKey} onDone={finishKeypad} />}
-          {pickCat && <CategoryPicker kind={type} value={categoryId} onClose={() => setPickCat(false)} onPick={(id) => { setCategoryId(id); if (alwaysExc(id)) setIsException(true); setPickCat(false); if (!(amount > 0)) setActive('amount'); }} />}
+          {pickCat && <CategoryPicker kind={type} value={categoryId} onClose={() => setPickCat(false)} onPick={(id) => { chooseCat(id); setPickCat(false); if (!(amount > 0)) setActive('amount'); }} />}
         </>
       )}
     </Sheet>

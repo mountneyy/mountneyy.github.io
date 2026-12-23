@@ -27,6 +27,9 @@ const Subscriptions = lazyPage(() => import('./pages/Subscriptions.jsx'));
 const Inbox = lazyPage(() => import('./pages/Inbox.jsx'));
 const Friends = lazyPage(() => import('./pages/Friends.jsx'));
 const Year = lazyPage(() => import('./pages/Year.jsx'));
+const Bills = lazyPage(() => import('./pages/Bills.jsx'));
+const TaxYear = lazyPage(() => import('./pages/TaxYear.jsx'));
+const Trips = lazyPage(() => import('./pages/Trips.jsx'));
 const Worth = lazyPage(() => import('./pages/Worth.jsx'));
 const Groups = lazyPage(() => import('./pages/Groups.jsx'));
 const GroupDetail = lazyPage(() => import('./pages/Groups.jsx'), 'GroupDetail');
@@ -89,7 +92,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -147,6 +150,9 @@ function Shell({ openEntry }) {
     case 'hamster': page = <Hamster />; break;
     case 'worth': page = <Worth />; break;
     case 'goals': page = <Goals />; break;
+    case 'bills': page = <Bills arg={route.arg} />; break;
+    case 'taxyear': page = <TaxYear />; break;
+    case 'trips': page = <Trips id={route.arg} key={route.arg ?? 'list'} />; break;
     case 'year': page = <Year />; break;
     case 'export': page = <Export />; break;
     case 'settings': page = <Settings />; break;

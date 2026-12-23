@@ -7,7 +7,7 @@ import { friendlyError } from './data/errors.js';
 import { OFFLINE_TABLES, applyOp, applyOps, flushOps, isNetworkError, readOutbox, stampRows, writeOutbox } from './data/outbox.js';
 import { SNAP_VERSION, hasSnapshot, readSnapshot, writeSnapshot } from './data/snapshot.js';
 import { keepSame, mergeShared, sharedPlan } from './data/sync.js';
-import { buildTree } from './lib/categories.js';
+import { buildTree, exceptionSource } from './lib/categories.js';
 import { makeFx } from './lib/fx.js';
 import { computeBalances, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
@@ -16,6 +16,7 @@ import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
 import { addDays, cmp, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
+import { markPaid, readBills, undoPaid } from './lib/bills.js';
 import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
 
 const Ctx = createContext(null);
@@ -435,7 +436,7 @@ export function LedgerProvider({ backend, user, children }) {
           if (base.spread_months) rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months; });
           rows[0].pending_item_id = form.pending_item_id ?? null; // 固定收支分帳：確認待確認項目
         } else {
-          const row = { id: uid(), ...base, source: form.source ?? 'manual', pending_item_id: form.pending_item_id ?? null };
+          const row = { id: form.id ?? uid(), ...base, source: form.source ?? 'manual', pending_item_id: form.pending_item_id ?? null };
           rows = [row];
           if (form.type === 'transfer' && fee > 0) rows.push(buildFee({ transfer: row, fee, feeCategoryId: d.feeCat.id }));
         }
@@ -784,6 +785,40 @@ export function LedgerProvider({ backend, user, children }) {
       return run;
     }
 
+    // ---------------- 帳單（存在設定 bills，見 lib/bills.js） ----------------
+    async function putBill(id, row) {
+      const before = readBills(T().profiles[0].settings);
+      const bills = before.map((b) => (b.id === id ? row : b));
+      try { await updateSettings({ bills }); } catch (e) {
+        // 沒存成功（例如沒網路）：畫面退回原本的，不要看起來像繳了
+        commit((t) => ({ ...t, profiles: t.profiles.map((p) => (p.settings?.bills === bills ? { ...p, settings: { ...p.settings, bills: before } } : p)) }));
+        throw e;
+      }
+    }
+    /** 繳了一期。record＝順便記一筆（信用卡記成轉帳）；link＝對到自己早就記好的那筆 */
+    async function payBill(bill, { at, amount, account_id, category_id, record, link = null }) {
+      const cur = readBills(T().profiles[0].settings).find((b) => b.id === bill.id);
+      if (!cur) throw new Error('找不到這張帳單，請重新整理');
+      if ((cur.paid ?? []).at(-1)?.due === bill.due) throw new Error('這一期已經記過了');
+      const tx = record ? uid() : link?.id ?? null;
+      await putBill(cur.id, { ...markPaid({ ...cur, due: bill.due }, { at, amount, tx, link: !!link }), ...(account_id ? { account_id } : {}), ...(category_id ? { category_id } : {}) });
+      if (!record) return;
+      const base = { id: tx, amount, account_id, fx_rate: 1, note: bill.name, occurred_at: at === todayStr() ? new Date().toISOString() : new Date(`${at}T12:00:00`).toISOString() };
+      try {
+        await saveTxn(bill.kind === 'card' ? { ...base, type: 'transfer', to_account_id: cur.card_id, to_amount: amount, to_fx_rate: 1, note: '繳卡費' }
+          : { ...base, type: 'expense', category_id, is_exception: d.useExc && !!exceptionSource(d.tree, category_id, d.settings.exceptionCats) });
+      } catch (e) { await putBill(cur.id, cur).catch(() => {}); throw e; }
+    }
+    /** 取消最近一次：回到那一期，順便記的那筆也刪掉 */
+    async function undoBill(bill) {
+      const cur = readBills(T().profiles[0].settings).find((b) => b.id === bill.id);
+      const last = cur?.paid?.at(-1);
+      if (!last) return;
+      await putBill(cur.id, undoPaid(cur));
+      const t = last.tx && !last.link && T().transactions.find((x) => x.id === last.tx);
+      if (t) await deleteTxn(t);
+    }
+
     // ---------------- 分帳群組（存在設定 splitGroups，跟我有關的部分另外記交易） ----------------
     const groupsOf = () => T().profiles[0]?.settings?.splitGroups ?? [];
     const putGroups = (list) => updateSettings({ splitGroups: list });
@@ -988,7 +1023,7 @@ export function LedgerProvider({ backend, user, children }) {
       setCategoryException, pastNotException,
       saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
       confirmRecurring, skipPending, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
-      updateSettings, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
+      updateSettings, payBill, undoBill, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
     };
   }, [derived, insertRows, updateRow, removeRows, load]);
 

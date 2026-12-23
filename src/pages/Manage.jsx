@@ -5,6 +5,8 @@ import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { exceptionSource, parentOptions, validateCategory } from '../lib/categories.js';
 import { describe, nextDate, splitMine, UNIT_LABEL } from '../lib/recurring.js';
+import { currentBill, dueBills, readBills } from '../lib/bills.js';
+import { readTrips } from '../lib/trips.js';
 import { TXN_LABEL } from '../lib/ledger.js';
 import { dayLabel, todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
@@ -12,12 +14,18 @@ import { fmt } from '../lib/money.js';
 /** 「更多」的項目：[頁面, 圖示, 名稱, 小字] */
 export function useMoreLinks() {
   const { data, user } = useLedger();
+  const today = todayStr();
+  const bills = readBills(data.settings).filter((b) => !b.ended);
+  const due = dueBills(bills.map((b) => currentBill(b, { accById: data.accById, txns: data.transactions }, today)), today).length;
   return [
     ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠'],
     ['transactions', 'doc', '明細', ''],
     ['friends', 'people', '應收款', data.friendsOwe && data.balances.get(data.friendsOwe.id) > 0 ? `未收 ${Math.round(data.balances.get(data.friendsOwe.id)).toLocaleString()}` : ''],
     ['groups', 'people', '分帳本', (data.settings.splitBooks ?? []).length ? `${data.settings.splitBooks.length} 本` : '旅行、室友'],
     ['goals', 'star', '存錢目標', (data.settings.goals ?? []).length ? `${data.settings.goals.length} 個目標` : ''],
+    ['bills', 'receipt', '帳單與保險', due ? `${due} 筆快到期` : bills.length ? `${bills.length} 筆` : '卡費、水電、稅金'],
+    ['trips', 'plane', '旅行', readTrips(data.settings).length ? `${readTrips(data.settings).length} 趟` : '一趟花了多少'],
+    ['taxyear', 'percent', '報稅整理', ''],
     ['year', 'calendar', '年度回顧', ''],
     ['budget', 'wallet', '預算', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '未設定'],
     ['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`],
@@ -35,7 +43,7 @@ export function useMoreLinks() {
 
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
-  const groups = [['', ['hamster']], ['帳目', ['transactions', 'budget', 'goals', 'year', 'stocks']], ['跟別人的錢', ['friends', 'groups']], ['自動和快速記', ['inbox', 'cards', 'recurring', 'subscriptions', 'templates']], ['資料', ['categories', 'import', 'export', 'settings']]];
+  const groups = [['', ['hamster']], ['帳目', ['transactions', 'budget', 'goals', 'trips', 'year', 'stocks']], ['要繳的錢', ['bills', 'subscriptions', 'taxyear']], ['跟別人的錢', ['friends', 'groups']], ['自動和快速記', ['inbox', 'cards', 'recurring', 'templates']], ['資料', ['categories', 'import', 'export', 'settings']]];
   return (
     <Page title="更多">
       {groups.map(([label, keys]) => (

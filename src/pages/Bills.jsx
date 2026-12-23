@@ -1,0 +1,378 @@
+// 帳單與保險：接下來要付的、每張帳單、保單、每年的稅。按「繳了」就換到下一期，順便記一筆
+import { useEffect, useMemo, useState } from 'react';
+import { remember, useLedger } from '../store.jsx';
+import { Empty, Field, Group, Icon, Item, Page, Section, Seg, Sheet, Tile, Toggle, back, go, useAction, useBal, useUI } from '../ui/kit.jsx';
+import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { BILL_KINDS, BILL_PRESETS, EVERY, POLICY_TYPES, TAX_PRESETS, billState, cardOwed, covered, currentBill, defaultRemind, everyLabel, expiringPolicies, findCat, leftLabel, nextOn, readBills, recordedFor, shortDate, skipDue, taxDue, trend, upcoming, yearly } from '../lib/bills.js';
+import { subscriptionStatus } from '../lib/subscriptions.js';
+import { addDays, dayLabel, localDate, todayStr } from '../lib/dates.js';
+import { fmt } from '../lib/money.js';
+import { uid } from '../lib/ledger.js';
+
+const clean = (v) => Number(String(v ?? '').replace(/[,\s$]/g, ''));
+const payable = (a) => a.currency === 'TWD' && !['brokerage', 'friends_owe', 'loan'].includes(a.type);
+const iconOf = (b) => b.icon || BILL_KINDS[b.kind]?.icon || 'receipt';
+const shortDay = (s) => (s.slice(0, 4) === todayStr().slice(0, 4) ? dayLabel(s) : `${s.slice(0, 4)}/${dayLabel(s)}`);
+const typeName = (v) => POLICY_TYPES.find((x) => x.v === v)?.name;
+
+/** 所有帳單；信用卡已經自己繳掉的會看下一期 */
+export function useBills() {
+  const { data } = useLedger();
+  const today = todayStr();
+  return useMemo(() => {
+    const raw = readBills(data.settings);
+    const ctx = { accById: data.accById, txns: data.transactions };
+    const bills = raw.map((b) => currentBill(b, ctx, today));
+    const owed = (b) => (b.kind === 'card' ? cardOwed({ card: data.accById.get(b.card_id), txns: data.transactions, due: b.due, close: b.close, today }) : null);
+    return { raw, bills, today, owed, amountOf: (b) => (b.kind === 'card' ? owed(b).amount : b.amount ?? null) };
+  }, [data.settings, data.transactions, data.accById, today]);
+}
+
+// ---------------------------------------------------------------- 繳了
+export function PaySheet({ bill, onClose }) {
+  const { data, actions } = useLedger();
+  const { toast } = useUI();
+  const [run, busy] = useAction();
+  const { raw, today, owed } = useBills();
+  const card = bill.kind === 'card';
+  const o = card ? owed(bill) : null;
+  const found = useMemo(() => recordedFor(bill, raw, data.transactions, today), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const usable = (id) => { const a = id && data.accById.get(id); return a && !a.hidden && payable(a) && a.id !== bill.card_id && !(card && a.type === 'credit_card') ? id : null; };
+  const [mode, setMode] = useState(found ? 'link' : 'record');
+  const [f, setF] = useState(() => ({
+    amount: String((card ? o.amount : bill.amount) || ''), at: today,
+    account_id: usable(bill.account_id) ?? usable(data.settings.defaultAccountId) ?? usable(remember.get('lastAccount')) ?? null,
+    category_id: bill.category_id ?? findCat(data.tree, bill.kind === 'tax' ? /稅/ : bill.kind === 'insurance' ? /保險/ : null, /繳費|帳單/) ?? null,
+  }));
+  const [err, setErr] = useState('');
+  const set = (k) => (v) => { setErr(''); setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v })); };
+  const link = mode === 'link' ? found : null;
+  const amount = link ? Number(link.amount) * Number(link.fx_rate || 1) : clean(f.amount);
+  async function save() {
+    if (!(amount > 0)) return setErr('請輸入金額');
+    if (mode === 'record' && !f.account_id) return setErr('請選從哪個帳戶付');
+    if (mode === 'record' && !card && !f.category_id) return setErr('請選分類');
+    if (mode === 'record' && f.account_id === bill.card_id) return setErr('請選扣款的銀行帳戶');
+    const at = link ? localDate(link.occurred_at) : f.at || today;
+    if (await run(() => actions.payBill(bill, { at, amount, account_id: f.account_id, category_id: card ? null : f.category_id, record: mode === 'record', link }))) {
+      toast(bill.every ? `${bill.name} 繳好了` : `${bill.name} 繳好了，已結束`); onClose(true);
+    }
+  }
+  async function skip() {
+    const next = raw.map((b) => (b.id === bill.id ? skipDue({ ...b, due: bill.due }) : b));
+    if (await run(() => actions.updateSettings({ bills: next }), '換到下一期了')) onClose(true);
+  }
+  return (
+    <Sheet title={bill.name} onClose={() => onClose(false)} onSave={save} saveLabel="繳了" saving={busy}>
+      <div className="form">
+        <p className="small muted" style={{ margin: 0 }}>{bill.kind === 'card' && o.end ? `${dayLabel(o.end)}結帳，` : ''}{shortDay(bill.due)}前要繳{trend(bill) && !card ? `，上次 ${fmt(trend(bill).last)}` : ''}</p>
+        {found && <Seg label="怎麼記" value={mode} onChange={setMode} options={[{ value: 'link', label: '已經記過了' }, { value: 'record', label: '記一筆新的' }]} />}
+        {mode === 'link' && found ? (
+          <div className="list"><Item left={<Tile name="check" />} title={`${dayLabel(localDate(found.occurred_at))} 記的這筆`} sub={found.note || data.tree.path(found.category_id)} value={<b className="num">{fmt(amount)}</b>} /></div>
+        ) : (
+          <>
+            <div className="grid2">
+              <Field label="金額"><input className="input num" inputMode="decimal" value={f.amount} placeholder="0" onChange={set('amount')} /></Field>
+              <Field label="哪天繳的"><input className="input" type="date" value={f.at} max={today} onChange={set('at')} /></Field>
+            </div>
+            <div className="formlist">
+              {mode === 'record' && <div className="frow"><span className="lbl">{card ? '從哪扣款' : '付款帳戶'}</span><div className="ctrl"><AccountSelect className="" value={f.account_id} filter={(a) => payable(a) && a.id !== bill.card_id && !(card && a.type === 'credit_card')} onChange={set('account_id')} /></div></div>}
+              {mode === 'record' && !card && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={f.category_id} onChange={set('category_id')} /></div></div>}
+              <div className="frow"><span className="lbl">順便記帳</span><span className="grow small muted">{card ? '記成轉帳到信用卡' : '自己記過就關掉'}</span><Toggle label="順便記帳" checked={mode === 'record'} onChange={(v) => setMode(v ? 'record' : 'none')} /></div>
+            </div>
+          </>
+        )}
+        {err && <div className="error" role="alert">{err}</div>}
+        <button type="button" className="btn block" onClick={skip} disabled={busy}>這期不用繳</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- 新增、修改
+const REMIND = [[0, '當天'], [1, '1 天前'], [3, '3 天前'], [7, '7 天前'], [14, '14 天前'], [30, '30 天前'], [-1, '不提醒']];
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+function BillSheet({ original, draft, onClose }) {
+  const { data, actions } = useLedger();
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
+  const today = todayStr();
+  const list = readBills(data.settings);
+  const [f, setF] = useState(() => {
+    const b = original ?? { every: 1, due: addDays(today, 7), remind: defaultRemind(draft.kind), ...draft };
+    return { ...b, amount: b.amount == null ? '' : String(b.amount), dueDay: Number(b.day) || Number(b.due.slice(8)), close: b.close ?? '', who: b.who ?? '本人' };
+  });
+  const [err, setErr] = useState('');
+  const set = (k) => (v) => { setErr(''); setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v })); };
+  const card = f.kind === 'card'; const ins = f.kind === 'insurance';
+  const cards = data.accounts.filter((a) => a.type === 'credit_card' && a.currency === 'TWD' && !a.hidden);
+  const whos = [...new Set(['本人', ...list.map((b) => b.who).filter(Boolean)])];
+  async function save() {
+    const name = (card ? f.name || data.accById.get(f.card_id)?.name : f.name)?.trim();
+    if (card && !f.card_id) return setErr('請選信用卡');
+    if (card && list.some((b) => b.kind === 'card' && b.card_id === f.card_id && b.id !== original?.id)) return setErr('這張卡已經加過了');
+    if (!name) return setErr('請輸入名稱');
+    if (!card && !f.due) return setErr('請選下次什麼時候要繳');
+    if (f.amount !== '' && !(clean(f.amount) >= 0)) return setErr('金額要是數字');
+    if (ins && f.until && f.until < f.due && !f.ended) return setErr('保障到期日在下次繳費之前，請看一下日期');
+    const day = Number(f.dueDay);
+    // 信用卡改了繳款日就重新算；沒改就留著原本這一期
+    const due = card ? (original && original.day === day ? original.due : nextOn(day, today)) : f.due;
+    const row = {
+      id: f.id ?? uid(), kind: f.kind, name: name.slice(0, 30), icon: f.icon ?? null, every: card ? 1 : Number(f.every), due,
+      day: card ? day : original && original.due === f.due ? original.day ?? Number(due.slice(8)) : Number(due.slice(8)),
+      amount: card || f.amount === '' ? null : clean(f.amount), remind: Number(f.remind), account_id: f.account_id ?? null, category_id: card ? null : f.category_id ?? null,
+      paid: f.paid ?? [], ...(f.open ? { open: f.open } : {}),
+      ...(card ? { card_id: f.card_id, close: Number(f.close) || null } : {}),
+      ...(ins ? { co: (f.co ?? '').trim().slice(0, 20), ptype: f.ptype ?? 'other', who: (f.who ?? '').trim().slice(0, 12) || '本人', until: f.until || null, cover: (f.cover ?? '').trim().slice(0, 80) } : {}),
+      ...(original?.ended && original.due === due ? { ended: true } : {}),
+    };
+    const next = original ? list.map((b) => (b.id === row.id ? row : b)) : [...list, row];
+    if (await run(() => actions.updateSettings({ bills: next }), '已儲存')) onClose(true);
+  }
+  async function remove() {
+    if (!(await confirm(`刪除「${original.name}」？已經記好的帳不會被刪。`, { ok: '刪除', danger: true }))) return;
+    if (await run(() => actions.updateSettings({ bills: list.filter((b) => b.id !== original.id) }), '已刪除')) onClose(true);
+  }
+  const daySelect = (k, label, opt) => (
+    <Field label={label}><select className="input" value={f[k]} onChange={set(k)}>{opt && <option value="">{opt}</option>}{DAYS.map((d) => <option key={d} value={d}>每月 {d} 號</option>)}</select></Field>
+  );
+  return (
+    <Sheet title={`${original ? '修改' : '新增'}${ins ? '保單' : card ? '信用卡' : '帳單'}`} onClose={() => onClose(false)} onSave={save} saving={busy} full>
+      <div className="form">
+        {card ? (
+          <>
+            <Field label="哪張卡">
+              <select className="input" value={f.card_id ?? ''} onChange={(e) => setF((x) => ({ ...x, card_id: e.target.value || null, name: data.accById.get(e.target.value)?.name ?? '' }))}>
+                <option value="">選擇信用卡</option>{cards.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </Field>
+            {!cards.length && <p className="small muted" style={{ margin: 0 }}>還沒有信用卡帳戶，先到「帳戶」新增一張。</p>}
+            <div className="grid2">{daySelect('close', '結帳日', '不知道')}{daySelect('dueDay', '繳款截止日')}</div>
+            <p className="small muted" style={{ margin: 0 }}>這期要繳多少會用你記的刷卡自動算。</p>
+          </>
+        ) : (
+          <>
+            <Field label={ins ? '保單名稱' : '名稱'}><input className="input" value={f.name ?? ''} maxLength={30} placeholder={ins ? '例如：新光意外險' : '例如：電費'} onChange={set('name')} /></Field>
+            {ins && (
+              <>
+                <div className="grid2">
+                  <Field label="保險公司"><input className="input" value={f.co ?? ''} maxLength={20} placeholder="可不填" onChange={set('co')} /></Field>
+                  <Field label="種類"><select className="input" value={f.ptype ?? 'other'} onChange={set('ptype')}>{POLICY_TYPES.map((t) => <option key={t.v} value={t.v}>{t.name}</option>)}</select></Field>
+                </div>
+                <Field label="保誰"><input className="input" list="who-ins" value={f.who} maxLength={12} onChange={set('who')} /><datalist id="who-ins">{whos.map((w) => <option key={w} value={w} />)}</datalist></Field>
+              </>
+            )}
+            <div className="grid2">
+              <Field label={ins ? '每次保費' : '每次大概多少'}><input className="input num" inputMode="decimal" value={f.amount} placeholder="可不填" onChange={set('amount')} /></Field>
+              <Field label="多久一次"><select className="input" value={f.every} onChange={set('every')}>{EVERY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            </div>
+            <Field label="下次最晚哪天繳"><input className="input" type="date" value={f.due} onChange={set('due')} /></Field>
+            {ins && <Field label="保障到哪天" hint="可不填"><input className="input" type="date" value={f.until ?? ''} onChange={set('until')} /></Field>}
+            {ins && <Field label="保障內容" hint="可不填"><input className="input" value={f.cover ?? ''} maxLength={80} placeholder="例如：意外 300 萬、住院一天 2,000" onChange={set('cover')} /></Field>}
+          </>
+        )}
+        <div className="formlist">
+          <div className="frow"><span className="lbl">提醒</span><div className="ctrl"><select aria-label="提醒" value={f.remind} onChange={set('remind')}>{REMIND.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div></div>
+          <div className="frow"><span className="lbl">{card ? '從哪扣款' : '付款帳戶'}</span><div className="ctrl"><AccountSelect className="" value={f.account_id ?? null} filter={(a) => payable(a) && !(card && a.type === 'credit_card')} placeholder="繳的時候再選" allowEmpty onChange={set('account_id')} /></div></div>
+          {!card && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={f.category_id ?? null} placeholder="繳的時候再選" onChange={set('category_id')} /></div></div>}
+        </div>
+        {!card && (
+          <Group label="圖示">
+            <div className="iconpick" role="radiogroup" aria-label="圖示">
+              {ICONS.map((n) => <button key={n} type="button" className="ip" role="radio" aria-label={n} aria-checked={iconOf(f) === n} onClick={() => set('icon')(n)}><Tile name={n} size={36} /></button>)}
+            </div>
+          </Group>
+        )}
+        {err && <div className="error" role="alert">{err}</div>}
+        {original && <button type="button" className="btn danger block" onClick={remove} disabled={busy}>刪除</button>}
+      </div>
+    </Sheet>
+  );
+}
+const ICONS = ['receipt', 'bolt', 'drop', 'gas', 'wifi', 'phone', 'home', 'book', 'car', 'shield', 'medical', 'percent', 'plane', 'heart', 'bank', 'layers'];
+
+/** 選要加哪一種帳單 */
+function AddSheet({ onPick, onClose }) {
+  const { data } = useLedger();
+  const has = new Set(readBills(data.settings).filter((b) => !b.ended).map((b) => b.name));
+  const tile = (key, icon, name, draft) => (
+    <button key={key} type="button" className="bill-pick" onClick={() => onPick(draft)}><Tile name={icon} size={44} /><span>{name}</span></button>
+  );
+  return (
+    <Sheet title="新增帳單" onClose={onClose}>
+      <div className="bill-picks">
+        {tile('card', 'card', '信用卡', { kind: 'card', name: '', due: todayStr() })}
+        {BILL_PRESETS.filter((p) => !has.has(p.name)).map((p) => tile(p.name, p.icon, p.name, { kind: p.kind, name: p.name, icon: p.icon, every: p.every, category_id: findCat(data.tree, p.cat) }))}
+        {tile('ins', 'shield', '保險', { kind: 'insurance', every: 12 })}
+        {tile('other', 'receipt', '其他', { kind: 'other' })}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- 一張帳單的明細
+function DetailSheet({ bill, onPay, onEdit, onClose }) {
+  const { actions } = useLedger();
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
+  const { amountOf, today } = useBills();
+  const st = billState(bill, today);
+  const paid = (bill.paid ?? []).slice(-12);
+  const top = Math.max(1, ...paid.map((p) => p.amount));
+  const t = trend(bill);
+  async function undo() {
+    const last = paid.at(-1);
+    if (!(await confirm(`取消 ${dayLabel(last.at)} 繳的 ${fmt(last.amount)}？${last.tx && !last.link ? '順便記的那筆帳也會刪掉。' : ''}`, { ok: '取消這次', cancel: '不要' }))) return;
+    if (await run(() => actions.undoBill(bill), '已取消')) onClose();
+  }
+  const facts = [
+    bill.kind === 'insurance' && ['保誰', bill.who], bill.kind === 'insurance' && ['種類', [bill.co, typeName(bill.ptype)].filter(Boolean).join(' · ')],
+    bill.cover && ['保障', bill.cover], bill.until && ['保障到', shortDay(bill.until)], ['多久一次', everyLabel(bill.every)],
+    bill.kind === 'card' && bill.close && ['結帳日', `每月 ${bill.close} 號`],
+  ].filter(Boolean);
+  return (
+    <Sheet title={bill.name} onClose={onClose}>
+      <div className="form">
+        <div className="bill-hero">
+          <span className="small muted">{covered(bill, today) && bill.ended ? '保費繳完了' : st.state === 'done' ? '已結束' : `${shortDay(bill.due)}前`}</span>
+          <b className="num">{amountOf(bill) == null ? '金額還不知道' : fmt(amountOf(bill))}</b>
+          {st.state !== 'done' && <span className={`small ${st.state === 'late' ? 'expense' : 'muted'}`}>{st.openIn > 0 ? `${st.openIn} 天後開始繳` : leftLabel(st.left)}</span>}
+        </div>
+        {st.state !== 'done' && <button type="button" className="btn primary block" onClick={onPay}>繳了</button>}
+        {paid.length > 0 && (
+          <Section title="繳過的" action={t && t.diff !== 0 ? <span className={`small ${t.diff > 0 ? 'expense' : 'income'}`}>比上次{t.diff > 0 ? '多' : '少'} {fmt(Math.abs(t.diff))}</span> : undefined}>
+            <div className="card bill-hist">
+              {paid.map((p, i) => <div key={i} className={i === paid.length - 1 ? 'on' : ''}><small className="num">{fmt(p.amount, 'TWD', { symbol: false })}</small><i style={{ height: `${Math.max(4, Math.round(p.amount / top * 56))}px` }} /><small className="muted num">{Number(p.at.slice(5, 7))}/{Number(p.at.slice(8))}</small></div>)}
+            </div>
+          </Section>
+        )}
+        <div className="formlist">{facts.map(([k, v]) => <div key={k} className="frow"><span className="lbl">{k}</span><div className="ctrl">{v}</div></div>)}</div>
+        <div className={paid.length ? 'grid2' : ''}>
+          {paid.length > 0 && <button type="button" className="btn" onClick={undo} disabled={busy}>取消上次繳費</button>}
+          <button type="button" className="btn block" onClick={onEdit}>修改</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- 頁面
+const TABS = [{ value: 'soon', label: '接下來' }, { value: 'bill', label: '帳單' }, { value: 'ins', label: '保險' }, { value: 'tax', label: '稅金' }];
+export default function Bills({ arg }) {
+  const { data, actions } = useLedger();
+  const bal = useBal();
+  const [run, busy] = useAction();
+  const { bills, today, amountOf } = useBills();
+  const [tab, setTab] = useState(TABS.some((t) => t.value === arg) ? arg : 'soon');
+  const [sheet, setSheet] = useState(null);
+  useEffect(() => { if (TABS.some((t) => t.value === arg)) setTab(arg); }, [arg]);
+  const live = bills.filter((b) => !b.ended || covered(b, today)); // 保費繳完、保障還在的保單照樣列出來
+  const next = useMemo(() => upcoming({
+    bills, txns: data.transactions, accById: data.accById, rateOf: (c) => data.fx.latest(c) ?? 0,
+    rules: data.recurring_rules, linked: new Set(data.subscriptions.map((s) => s.recurring_id).filter(Boolean)),
+    subs: data.subscriptions.filter((s) => subscriptionStatus(s, null, today).active),
+  }, today, 30), [bills, data, today]);
+  const total = next.reduce((x, r) => x + (r.amount ?? 0), 0);
+  const unknown = next.filter((r) => r.amount == null).length;
+  const cash = data.accounts.filter((a) => ['cash', 'bank', 'e_payment'].includes(a.type) && a.currency === 'TWD').reduce((x, a) => x + (data.balances.get(a.id) ?? 0), 0);
+  const open = (b) => setSheet({ kind: 'detail', bill: b });
+  const pay = (b) => setSheet({ kind: 'pay', bill: b });
+  const add = (draft) => setSheet({ kind: 'edit', draft });
+  const byDue = (a, b) => (a.due < b.due ? -1 : 1);
+
+  const row = (b) => {
+    const st = billState(b, today); const amt = amountOf(b);
+    const when = covered(b, today) && b.ended ? `繳完了，保到 ${shortDate(b.until, today)}` : st.state === 'done' ? '已結束' : st.openIn > 0 ? `${st.openIn} 天後開始繳` : st.state === 'late' ? leftLabel(st.left) : `${shortDate(b.due, today)} 前`;
+    const sub = b.kind === 'insurance' ? [typeName(b.ptype), when].filter(Boolean).join(' · ') : [everyLabel(b.every), when].join(' · ');
+    return (
+      <Item key={b.id} className={st.state === 'done' && !covered(b, today) ? 'dim' : ''} left={<Tile name={iconOf(b)} />} title={b.name} onClick={() => open(b)}
+        sub={<span className={st.state === 'late' ? 'expense' : st.state === 'soon' ? 'warn-ink' : ''}>{sub}</span>} value={amt == null ? <span className="small muted">未填金額</span> : <span className="num">{fmt(amt)}</span>} />
+    );
+  };
+  const soonRow = (r) => {
+    const left = Math.round((Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5);
+    const hit = r.bill && left <= Math.max(7, r.bill.remind ?? 0);
+    return (
+      <div key={r.key} className="item">
+        <Tile name={r.icon} />
+        <button type="button" className="main plain" onClick={() => (r.bill ? open(r.bill) : r.href ? go(r.href) : null)}>
+          <div className="title">{r.name}</div>
+          <div className={`sub ${left < 0 ? 'expense' : ''}`}>{leftLabel(left)} · {shortDate(r.date, today)}{r.kind === 'rule' ? ' · 固定收支' : r.kind === 'sub' ? ' · 訂閱' : ''}</div>
+        </button>
+        <div className="value">{r.amount == null ? <span className="small muted">？</span> : <span className="num">{fmt(r.amount)}</span>}</div>
+        {hit && <button type="button" className="btn small" onClick={() => pay(r.bill)}>繳了</button>}
+      </div>
+    );
+  };
+  const groups = [['過期', next.filter((r) => r.date < today)], ['這 7 天', next.filter((r) => r.date >= today && r.date <= addDays(today, 7))], ['之後', next.filter((r) => r.date > addDays(today, 7))]];
+  const ins = live.filter((b) => b.kind === 'insurance');
+  const whos = [...new Set(ins.map((b) => b.who || '本人'))].sort((a, b) => (a === '本人' ? -1 : b === '本人' ? 1 : a.localeCompare(b)));
+  const expiring = expiringPolicies(ins, today);
+  const others = live.filter((b) => b.kind !== 'insurance' && b.kind !== 'tax').sort(byDue);
+  const ended = bills.filter((b) => b.ended && !covered(b, today));
+  const endedOf = (f) => ended.filter(f);
+  const taxes = live.filter((b) => b.kind === 'tax').sort(byDue);
+  const newTax = (p) => ({ id: uid(), kind: 'tax', name: p.name, icon: p.icon, every: 12, due: taxDue(p, today), open: p.open, day: Number(p.to.slice(3)), amount: null, remind: 14, account_id: null, category_id: findCat(data.tree, p.cat, /^稅/), paid: [] });
+  const endedList = (list) => list.length > 0 && <Section title="已結束"><div className="list">{list.map(row)}</div></Section>;
+
+  return (
+    <Page title="帳單與保險" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => (tab === 'ins' ? add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) }) : tab === 'tax' ? add({ kind: 'tax', every: 12, icon: 'percent' }) : setSheet({ kind: 'add' }))}><Icon name="plus" /></button>}>
+      <Seg label="帳單與保險" value={tab} onChange={setTab} options={TABS} />
+
+      {tab === 'soon' && (next.length ? (
+        <>
+          <div className="card bill-hero">
+            <span className="small muted">30 天內要付</span>
+            <b className="num">{fmt(total)}</b>
+            <span className="small muted">付完，現金和銀行大約剩 <b className="num">{bal(fmt(cash - total))}</b></span>
+            {unknown > 0 && <span className="small muted">有 {unknown} 筆還不知道金額，沒算進來</span>}
+          </div>
+          {groups.map(([t, list]) => list.length > 0 && <Section key={t} title={t}><div className="list">{list.map(soonRow)}</div></Section>)}
+        </>
+      ) : <Empty pose="a_stretch_1" title="30 天內沒有要付的" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增帳單</button>}>卡費、水電、手機費加進來，快到期會提醒你</Empty>)}
+
+      {tab === 'bill' && (others.length || endedOf((b) => b.kind !== 'insurance' && b.kind !== 'tax').length ? (
+        <>
+          <div className="list">{others.map(row)}</div>
+          {endedList(endedOf((b) => b.kind !== 'insurance' && b.kind !== 'tax'))}
+        </>
+      ) : <Empty pose="a_carry_1" title="還沒有帳單" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增帳單</button>}>繳完按「繳了」，會順便記好帳、換到下一期</Empty>)}
+
+      {tab === 'ins' && (ins.length || endedOf((b) => b.kind === 'insurance').length ? (
+        <>
+          <div className="card bill-hero"><span className="small muted">一年保費</span><b className="num">{fmt(yearly(ins, today))}</b><span className="small muted">{ins.length} 張保單{whos.length > 1 ? `，保 ${whos.length} 個人` : ''}</span></div>
+          {expiring.map((b) => <div key={b.id} className="notice warn">{b.name}的保障 {shortDay(b.until)}到期</div>)}
+          {whos.map((w) => <Section key={w} title={w} action={whos.length > 1 ? <span className="small muted num">一年 {fmt(yearly(ins.filter((b) => (b.who || '本人') === w), today))}</span> : undefined}><div className="list">{ins.filter((b) => (b.who || '本人') === w).sort(byDue).map(row)}</div></Section>)}
+          {endedList(endedOf((b) => b.kind === 'insurance'))}
+        </>
+      ) : <Empty pose="a_hold_1" title="還沒有保單" action={<button type="button" className="btn primary" onClick={() => add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) })}>新增保單</button>}>保費一年多少、什麼時候繳、保障到哪天，都放在一起</Empty>)}
+
+      {tab === 'tax' && (
+        <>
+          {taxes.length > 0 && <div className="list">{taxes.map(row)}</div>}
+          {TAX_PRESETS.some((p) => !taxes.some((b) => b.name === p.name)) && (
+            <Section title="每年固定要繳的">
+              <div className="list">
+                {TAX_PRESETS.filter((p) => !taxes.some((b) => b.name === p.name)).map((p) => (
+                  <Item key={p.name} left={<Tile name={p.icon} tone="plain" />} title={p.name} sub={`${Number(p.open.slice(0, 2))} 月 · ${p.hint}`}>
+                    <button type="button" className="btn small" disabled={busy} aria-label={`加入${p.name}`} onClick={() => run(() => actions.updateSettings({ bills: [...readBills(data.settings), newTax(p)] }), `已加入，${p.name}開始繳會提醒`)}>加入</button>
+                  </Item>
+                ))}
+              </div>
+              <p className="small muted">最後一天遇到假日會順延，日期以繳款書為準。</p>
+            </Section>
+          )}
+          <Section><div className="list"><Item left={<Tile name="doc" />} title="報稅整理" sub="今年的收入和可以扣的錢" onClick={() => go('taxyear')} /></div></Section>
+          {endedList(endedOf((b) => b.kind === 'tax'))}
+        </>
+      )}
+
+      {sheet?.kind === 'add' && <AddSheet onClose={() => setSheet(null)} onPick={(draft) => add(draft)} />}
+      {sheet?.kind === 'edit' && <BillSheet original={sheet.bill && readBills(data.settings).find((b) => b.id === sheet.bill.id)} draft={sheet.draft} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'detail' && <DetailSheet bill={sheet.bill} onPay={() => pay(sheet.bill)} onEdit={() => setSheet({ kind: 'edit', bill: sheet.bill })} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'pay' && <PaySheet bill={sheet.bill} onClose={() => setSheet(null)} />}
+    </Page>
+  );
+}
