@@ -144,6 +144,7 @@ export function seedDemo(db) {
     px.push({ market: 'TW', symbol: '0050', price_date: d, close: p50, name: '元大台灣50' });
     px.push({ market: 'TW', symbol: '2330', price_date: d, close: p2330, name: '台積電' });
   }
-  db.shared = { fx_rates: fx, stock_prices: px };
+  const divs = [{ market: 'TW', symbol: '2330', ex_date: addDays(today, -30), pay_date: addDays(today, -1), cash: 7, stock: 0 }, { market: 'TW', symbol: '0050', ex_date: addDays(today, -5), pay_date: addDays(today, 18), cash: 1, stock: 0 }];
+  db.shared = { fx_rates: fx, stock_prices: px, dividend_events: divs };
   T.manual_prices.push(stamp({ id: uid(), market: 'US', symbol: 'VOO', price_date: addDays(today, -1), close: 561.2 }));
 }

@@ -48,6 +48,12 @@ insert into public.stock_prices (market, symbol, price_date, close) values ('TW'
   on conflict (market, symbol, price_date) do update set close = excluded.close;
 select t.ok((select updated_at > '2000-01-02' from public.stock_prices where symbol = '0050'), '覆寫同一天的股價時更新寫入時間');
 delete from public.stock_prices where symbol = '0050';
+insert into public.dividend_events (market, symbol, ex_date, pay_date, cash) values ('TW', '0050', '2026-11-20', '2026-12-20', 1.5);
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.ok((select count(*) from public.dividend_events) = 1, '除息資料：登入的人讀得到');
+select t.throws($q$insert into public.dividend_events (market, symbol, ex_date, cash) values ('TW', '1', '2026-01-01', 1)$q$, 'permission denied', '除息資料：使用者不能改');
+reset role;
+delete from public.dividend_events;
 
 -- ================= 使用者 A =================
 select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');

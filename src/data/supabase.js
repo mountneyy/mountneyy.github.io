@@ -9,7 +9,7 @@ import { isNetworkError } from './outbox.js';
 
 const PAGE = 1000;
 // 分頁要有固定順序；不是每張表都有 id 欄位
-const ORDER = { profiles: ['user_id'], fx_rates: ['currency', 'rate_date'], stock_prices: ['market', 'symbol', 'price_date'] };
+const ORDER = { profiles: ['user_id'], fx_rates: ['currency', 'rate_date'], stock_prices: ['market', 'symbol', 'price_date'], dividend_events: ['market', 'symbol', 'ex_date'] };
 const CHUNK = 500;
 
 const unwrap = ({ data, error }) => { if (error) throw error; return data; };
@@ -120,11 +120,13 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
 
     /** 公開資料：用到的幣別的匯率、持有股票的收盤價；recent 有給就只抓那天之後的 */
     async loadShared({ currencies = [], symbols = [], since, recent = null }) {
-      const [fx_rates, stock_prices] = await Promise.all([
+      const [fx_rates, stock_prices, dividend_events] = await Promise.all([
         currencies.length ? selectAll('fx_rates', (q) => (recent ? q.in('currency', currencies).gte('rate_date', recent) : q.in('currency', currencies))) : [],
         symbols.length ? selectAll('stock_prices', (q) => q.in('symbol', symbols).gte('price_date', recent && recent > since ? recent : since)) : [],
+        // 除息：只要最近和接下來會發的
+        symbols.length ? selectAll('dividend_events', (q) => q.in('symbol', symbols).gte('ex_date', new Date(Date.now() - 200 * 864e5).toISOString().slice(0, 10))) : [],
       ]);
-      return { fx_rates, stock_prices };
+      return { fx_rates, stock_prices, dividend_events };
     },
 
     async insert(table, rows, { ignoreDuplicates = false, onConflict } = {}) {

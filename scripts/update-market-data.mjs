@@ -16,6 +16,7 @@ const TPEX_URL = 'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_
 const BOT_URL = (day = 'day') => `https://rate.bot.com.tw/xrt/flcsv/0/${day}`;
 const ER_URL = 'https://open.er-api.com/v6/latest/TWD';
 const STOOQ_URL = (sym) => `https://stooq.com/q/l/?s=${encodeURIComponent(sym.toLowerCase())}.us&f=sd2t2c&h&e=csv`;
+const FINMIND_URL = (sym, from) => `https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=${encodeURIComponent(sym)}&start_date=${from}`;
 const YAHOO_URL = (sym) => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`;
 const CURRENCIES = ['USD', 'JPY', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD', 'CAD', 'SGD', 'KRW', 'CHF', 'NZD', 'THB'];
 
@@ -41,6 +42,25 @@ export function parseTwDate(s, fallback) {
 }
 
 const price = (v) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
+
+/** FinMind 股利表 → [{ market, symbol, ex_date, pay_date, cash, stock }]；沒有除息日的（還沒公告）跳過，同一天除息的加在一起 */
+export function parseDividends(json, symbol) {
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null);
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const out = new Map();
+  for (const r of Array.isArray(json?.data) ? json.data : []) {
+    const cash = num(r.CashEarningsDistribution) + num(r.CashStatutorySurplus);
+    const stock = num(r.StockEarningsDistribution) + num(r.StockStatutorySurplus);
+    const ex = day(r.CashExDividendTradingDate) ?? day(r.StockExDividendTradingDate);
+    if (!ex || !(cash + stock > 0) || r.stock_id !== symbol) continue;
+    const old = out.get(ex);
+    out.set(ex, {
+      market: 'TW', symbol, ex_date: ex, pay_date: day(r.CashDividendPaymentDate) ?? old?.pay_date ?? null,
+      cash: Math.round((cash + (old?.cash ?? 0)) * 1e8) / 1e8, stock: Math.round((stock + (old?.stock ?? 0)) * 1e8) / 1e8,
+    });
+  }
+  return [...out.values()];
+}
 
 /** TWSE / TPEx JSON → [{ market, symbol, price_date, close, name }]，只留 wanted 裡的代號 */
 export function parseTwPrices(rows, wanted, today) {
@@ -231,6 +251,24 @@ export async function runUpdate({ base: rawBase, key, intraday = false, fxFrom =
       console.log(`台股收盤價：${rows.length}/${wanted.size} 檔`);
     } else console.log('台股收盤價：沒有人持有台股，略過');
   } catch (e) { failures++; console.error('台股收盤價失敗：', e.message); }
+
+  // 1a. 台股除息資料（除息日、發放日、每股多少）
+  try {
+    const wanted = await heldSymbols(rest, 'TW');
+    const from = new Date(Date.parse(`${today}T00:00:00Z`) - 200 * 864e5).toISOString().slice(0, 10);
+    const rows = []; let bad = 0;
+    for (const sym of wanted) {
+      try {
+        const json = await (await get(FINMIND_URL(sym, from))).json();
+        if (!Array.isArray(json?.data)) throw new Error('格式不對');
+        rows.push(...parseDividends(json, sym));
+      } catch (e) { bad++; console.warn(`除息資料有一檔失敗：${e.message}`); }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    await upsert('dividend_events', 'market,symbol,ex_date', rows);
+    if (wanted.length) console.log(`台股除息：${wanted.length - bad}/${wanted.length} 檔，${rows.length} 筆`);
+    if (bad && bad === wanted.length) throw new Error('全部都抓不到');
+  } catch (e) { failures++; console.error('台股除息失敗：', e.message); }
 
   // 1b. 美股收盤價（只抓有人持有的代號）
   try {

@@ -16,6 +16,7 @@ import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
 import { addDays, cmp, localDate, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
+import { dividendPlan } from './lib/dividends.js';
 import { markPaid, readBills, undoPaid } from './lib/bills.js';
 import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
 import { fixedId, itemSig, ledgerRows, myPart } from './lib/splitbook.js';
@@ -388,12 +389,19 @@ export function LedgerProvider({ backend, user, children }) {
   // 統計用：平攤的支出拆到後面幾個月、退款變成負支出（報表、預算、首頁本月收支、年度回顧）
   const statTxns = useMemo(() => (book ? sortByTime(statView(book.transactions, { useExceptions: useExc }), true) : null), [book, useExc]);
 
+  // 台股股利：發放日到了還沒記的（due）、接下來會發的（next）
+  const divSkip = tables?.profiles[0]?.settings?.divSkip; const settleTW = tables?.profiles[0]?.settings?.settlementTW;
+  const dividendDue = useMemo(() => (book ? dividendPlan({
+    events: shared.dividend_events, trades: tS, dividends: tables.dividends, txns: tT, dividendCats: new Set(tables.categories.filter((c) => c.kind === 'income' && (c.system_key === 'dividend' || /股利|股息|配息/.test(c.name))).map((c) => c.id)), skip: divSkip,
+    settlement: settleTW && book.accById.has(settleTW) ? settleTW : null, nameOf: (x) => book.priceBook.name('TW', x), today: todayStr(),
+  }) : { due: [], next: [] }), [book, tables?.dividends, divSkip, settleTW, shared.dividend_events]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const derived = useMemo(() => {
     if (!book) return null;
     const settings = { ...DEFAULT_SETTINGS, ...(tables.profiles[0]?.settings ?? {}) };
     const pending = tables.pending_items.filter((p) => p.status === 'pending').sort((a, b) => cmp(a.due_date, b.due_date));
-    return { ...tables, ...book, statTxns, settings, useExc, ratesReady: sharedReady, pending };
-  }, [tables, book, statTxns, useExc, sharedReady]);
+    return { ...tables, ...book, statTxns, settings, useExc, ratesReady: sharedReady, pending, dividendDue };
+  }, [tables, book, statTxns, useExc, sharedReady, dividendDue]);
 
   // ---------- 動作 ----------
   const actions = useMemo(() => {
@@ -723,6 +731,10 @@ export function LedgerProvider({ backend, user, children }) {
       } catch (e) { await removeRows('transactions', [t.id]); throw e; }
     }
 
+    /** 台股股利入帳（待確認按「入帳了」） */
+    const confirmTwDividend = (x) => saveDividend({ ...x, market: 'TW', currency: 'TWD', withholding: x.wire, nhi_premium: x.nhi, note: '' });
+    /** 這次不記（例如已經用別的方式記過）；只留最近 60 個 */
+    const skipTwDividend = (x) => updateSettings({ divSkip: [...(T().profiles[0]?.settings?.divSkip ?? []), x.key].slice(-60) });
     const deleteDividend = (div) => removeRows('transactions', [div.transaction_id]);
 
     /** 排序：照 ids 的順序把 sort_order 設成 0, 1, 2…（只寫有變的） */
@@ -1091,7 +1103,7 @@ export function LedgerProvider({ backend, user, children }) {
 
     return {
       saveSubscription, setRecurringSubscription, stopSubscription, restartSubscription, renewSubscription, deleteSubscription,
-      applyBrokerPending,
+      applyBrokerPending, confirmTwDividend, skipTwDividend,
       setCategoryException, pastNotException,
       saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
       confirmRecurring, skipPending, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,

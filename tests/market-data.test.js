@@ -84,6 +84,7 @@ test('runUpdate：每日模式整套流程（假的網路），寫入台股、�
     if (u.includes('/rest/v1/stock_trades')) return json(u.includes('market=eq.TW') ? [{ symbol: '2330' }] : [{ symbol: 'voo' }]);
     if (u.includes('/rest/v1/')) { posts.push([u.split('/rest/v1/')[1].split('?')[0], JSON.parse(init.body)]); return new Response(null, { status: 201 }); }
     if (u.includes('twse')) return json([{ Code: '2330', Name: '台積電', ClosingPrice: '1,085.00', Date: '1151125' }]);
+    if (u.includes('finmind')) return json({ data: [{ stock_id: '2330', CashEarningsDistribution: 7.00000137, CashStatutorySurplus: 0, CashExDividendTradingDate: '2026-12-10', CashDividendPaymentDate: '2027-01-07' }] });
     if (u.includes('tpex')) return json([]);
     if (u.includes('stooq')) return new Response('Symbol,Date,Time,Close\nVOO.US,2026-11-24,22:00:00,600.5\n');
     if (u.includes('rate.bot')) return new Response('<html>blocked</html>');
@@ -101,6 +102,7 @@ test('runUpdate：每日模式整套流程（假的網路），寫入台股、�
     { market: 'TW', symbol: '2330', price_date: '2026-11-25', close: 1085, name: '台積電' },
     { market: 'US', symbol: 'VOO', price_date: '2026-11-24', close: 600.5, name: '' },
   ]);
+  expect(posts.find(([t]) => t === 'dividend_events')[1]).toEqual([{ market: 'TW', symbol: '2330', ex_date: '2026-12-10', pay_date: '2027-01-07', cash: 7.00000137, stock: 0 }]);
   expect(posts.find(([t]) => t === 'fx_rates')[1][0]).toMatchObject({ currency: 'USD', rate: 32.786885 });
 });
 
@@ -119,4 +121,13 @@ test('Yahoo 歷史日線：日期用交易所時區、跳過空值、同一天�
     { market: 'US', symbol: 'SOXX', price_date: '2026-03-06', close: 101.2346, name: '' },
     { market: 'US', symbol: 'SOXX', price_date: '2026-03-08', close: 103, name: '' },
   ]);
+});
+
+test('除息資料：現金＋公積加起來、配股、還沒公告的跳過、代號不對的不收', async () => {
+  const { parseDividends } = await import('../scripts/update-market-data.mjs');
+  const r = (o) => ({ stock_id: '9999', CashEarningsDistribution: 0, CashStatutorySurplus: 0, StockEarningsDistribution: 0, CashExDividendTradingDate: '', CashDividendPaymentDate: '', StockExDividendTradingDate: '', ...o });
+  const data = [r({ CashEarningsDistribution: 2, CashStatutorySurplus: 0.5, StockEarningsDistribution: 1, CashExDividendTradingDate: '2026-07-01', StockExDividendTradingDate: '2026-07-01', CashDividendPaymentDate: '2026-07-31' }),
+    r({ CashEarningsDistribution: 3 }), r({ stock_id: '1', CashEarningsDistribution: 3, CashExDividendTradingDate: '2026-07-01' }), r({ CashEarningsDistribution: 1, CashExDividendTradingDate: '2026-12-30' })];
+  expect(parseDividends({ data }, '9999')).toEqual([{ market: 'TW', symbol: '9999', ex_date: '2026-07-01', pay_date: '2026-07-31', cash: 2.5, stock: 1 }, { market: 'TW', symbol: '9999', ex_date: '2026-12-30', pay_date: null, cash: 1, stock: 0 }]);
+  expect(parseDividends(null, 'x')).toEqual([]);
 });

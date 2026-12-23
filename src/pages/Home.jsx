@@ -28,9 +28,11 @@ export function PendingList() {
   const [run, busy] = useAction();
   const [divSheet, setDivSheet] = useState(null);   // 機器人送來的股息：打開股利表單確認
   const pend = useMemo(() => data.pending.map((p) => guessInbox(p, data)), [data]);
-  if (!data.pending.length) return null;
+  const divs = data.dividendDue.due;
+  if (!data.pending.length && !divs.length) return null;
   const today = todayStr();
 
+  const openDiv = (x) => setDivSheet({ ...x, market: 'TW', withholding: x.wire, nhi_premium: x.nhi });
   async function quickConfirm(p) {
     const r = await run(async () => {
       try { await actions.confirmRecurring(p); return 'done'; } catch (e) { if (e.message === 'NEED_FORM') return 'form'; throw e; }
@@ -91,8 +93,22 @@ export function PendingList() {
   }
 
   return (
-    <Section title={`待確認（${pend.length}）`}>
+    <Section title={`待確認（${pend.length + divs.length}）`}>
       <div className="list">
+        {divs.map((x) => (
+          <div key={x.key} className="item" style={{ flexWrap: 'wrap' }}>
+            <div className="main">
+              <div className="title">{x.name || x.symbol} 股利</div>
+              <div className="sub">{dayLabel(x.pay_date)}發放 · {x.shares.toLocaleString()} 股 × {x.cash >= 0.01 ? Number(x.cash.toFixed(4)) : x.cash} 元</div>
+            </div>
+            <Money value={x.net} tone="income" />
+            <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
+              <button className="btn small" disabled={busy} onClick={async () => { if (await confirm('這次股利不記？', { ok: '跳過' })) run(() => actions.skipTwDividend(x), '已跳過'); }}>跳過</button>
+              <button className="btn small" disabled={busy} onClick={() => openDiv(x)}>改金額</button>
+              <button className="btn small primary" disabled={busy} onClick={() => (x.deposit_account_id ? run(() => actions.confirmTwDividend(x), '已記好') : openDiv(x))}>入帳了</button>
+            </div>
+          </div>
+        ))}
         {pend.map((p) => {
           const rule = data.recurring_rules.find((r) => r.id === p.recurring_id);
           const acc = data.accById.get(rule?.account_id ?? p.payload?.brokerage_account_id);

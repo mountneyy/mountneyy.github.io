@@ -81,5 +81,8 @@ export function mergeShared(prev, fresh, meta) {
   };
   const fx_rates = by(prev.fx_rates, fresh.fx_rates, (r) => `${r.currency}|${r.rate_date}`);
   const stock_prices = by(prev.stock_prices, fresh.stock_prices, (r) => `${r.market}|${r.symbol}|${r.price_date}`);
-  return fx_rates === prev.fx_rates && stock_prices === prev.stock_prices ? prev : { fx_rates, stock_prices, meta };
+  // 除息資料每次都整份抓（很少），公告會改日期
+  const same = JSON.stringify(prev.dividend_events ?? []) === JSON.stringify(fresh.dividend_events ?? []);
+  const dividend_events = same ? prev.dividend_events ?? [] : fresh.dividend_events;
+  return fx_rates === prev.fx_rates && stock_prices === prev.stock_prices && same ? prev : { fx_rates, stock_prices, dividend_events, meta };
 }

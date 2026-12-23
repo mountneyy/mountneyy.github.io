@@ -85,6 +85,7 @@ function MonthCalendar({ month, day, setDay, daily, show }) {
   );
 }
 
+const waiting = (d) => d.pending.length + d.dividendDue.due.length;
 export function PinkHome() {
   const { data, user, actions } = useLedger();
   const [run] = useAction();
@@ -138,8 +139,8 @@ export function PinkHome() {
             </label>
             <button type="button" className="pk-arrow" aria-label="下個月" onClick={() => moveMonth(1)}><Icon name="chev" /></button>
             <span className="grow" />
-            <button type="button" className="pk-ibtn2" aria-label={`待確認 ${data.pending.length} 筆`} onClick={() => pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-              <Cute name="mail" />{data.pending.length > 0 && <i className="pk-dot">{data.pending.length}</i>}
+            <button type="button" className="pk-ibtn2" aria-label={`待確認 ${waiting(data)} 筆`} onClick={() => pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+              <Cute name="mail" />{waiting(data) > 0 && <i className="pk-dot">{waiting(data)}</i>}
             </button>
             <span className="pk-vsep" />
             <button type="button" className="pk-ibtn2" aria-pressed={hideBal} aria-label={hideBal ? '顯示餘額' : '隱藏餘額'} onClick={toggleHide}>

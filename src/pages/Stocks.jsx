@@ -1,7 +1,7 @@
 // 股票：持股（股數、成本、市值、報酬率）、資產配置、已實現損益（按年／月）、個股交易與股利紀錄
 import { useEffect, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { Donut } from '../ui/charts.jsx';
 import { AccountSelect } from '../ui/pickers.jsx';
 import { allocation, currencyOfMarket, dayChange, priceFreshness, defaultSettleDate, estimateNhi, estimateTwFee, estimateTwTax, guessKind, marketOfAccount, tradeNetAmount } from '../lib/stocks.js';
@@ -201,7 +201,7 @@ export function DividendSheet({ original, initial = {}, onClose }) {
         </div>
         <Field label={`股利總額（${divCur}）`}><input className="input num" inputMode="decimal" value={f.gross} onChange={set('gross')} /></Field>
         <div className="grid2">
-          <Field label="預扣稅" hint={f.market === 'US' && f.withholding === '' ? `預設 ${Math.round(data.settings.usWithholding * 100)}%` : ''}><input className="input num" inputMode="decimal" value={f.withholding} placeholder={String(wh)} onChange={set('withholding')} /></Field>
+          <Field label={f.market === 'US' ? '預扣稅' : '匯費'} hint={f.market === 'US' && f.withholding === '' ? `預設 ${Math.round(data.settings.usWithholding * 100)}%` : ''}><input className="input num" inputMode="decimal" value={f.withholding} placeholder={String(wh)} onChange={set('withholding')} /></Field>
           <Field label="二代健保" hint={f.market === 'TW' && f.nhi_premium === '' ? '滿 2 萬扣 2.11%' : ''}><input className="input num" inputMode="decimal" value={f.nhi_premium} placeholder={String(nhi)} onChange={set('nhi_premium')} /></Field>
         </div>
         <Field label="入帳帳戶"><AccountSelect value={f.deposit_account_id} onChange={set('deposit_account_id')} filter={(a) => a.type !== 'brokerage'} /></Field>
@@ -385,6 +385,18 @@ export default function Stocks() {
         <span className="grow">這頁只看還持有的股票。已經賣掉的獲益記在交割戶，到「報表 › 收入 › 投資收入 › 股票獲利」查（虧損在「支出 › 其他支出 › 股票虧損」）。</span>
         <button className="btn small" onClick={() => go('reports')}>看報表</button>
       </div>
+
+      {data.dividendDue.next.length > 0 && (
+        <Section title="快要發的股利">
+          <div className="list">
+            {data.dividendDue.next.map((x) => (
+              <Item key={x.key} left={<Tile name="coins" />} title={x.name || x.symbol} sub={`${dayLabel(x.pay_date)}發放 · ${fmtShares(x.shares)} 股${x.ex_date > todayStr() ? ` · ${dayLabel(x.ex_date)}除息` : ''}${x.bonus ? ` · 另配 ${x.bonus} 股` : ''}`}
+                value={<span className="num income">{fmt(x.net)}</span>} />
+            ))}
+          </div>
+          <p className="small muted">照除息前一天的股數算，發放日會出現在首頁讓你確認。</p>
+        </Section>
+      )}
 
       <Section title="最近股利">
         <div className="list">
