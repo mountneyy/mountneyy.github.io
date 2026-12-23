@@ -3,7 +3,7 @@ import Budget from './pages/Budget.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { LedgerProvider, useLedger } from './store.jsx';
 import { clearSnapshot, hasSnapshot } from './data/snapshot.js';
-import { Cute, Icon, PinkProvider, UIProvider, go, useRoute } from './ui/kit.jsx';
+import { Cute, Icon, PinkProvider, UIProvider, addOverride, go, useRoute } from './ui/kit.jsx';
 import { PinkAccounts, PinkHome, PinkMore } from './pages/Pink.jsx';
 import EntrySheet from './ui/EntrySheet.jsx';
 import RefundSheet from './ui/RefundSheet.jsx';
@@ -205,7 +205,7 @@ function Shell({ openEntry }) {
       <div className="tabbar">
         <nav aria-label="主選單">
           {TABS.map((t) => (t.name === 'add' ? (
-            <button key={t.name} className="tab tab-add" aria-label="記一筆" onClick={() => openEntry({})}>
+            <button key={t.name} className="tab tab-add" aria-label="記一筆" onClick={() => (addOverride.fn ? addOverride.fn() : openEntry({}))}>
               <span><Icon name="plus" /></span>
             </button>
           ) : (

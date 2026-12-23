@@ -84,7 +84,7 @@ function NewBookSheet({ onClose }) {
     if (!name.trim()) throw new Error('請填分帳本名稱');
     if (!me.trim()) throw new Error('請填你在這本裡的名字');
     const r = await createBook(backend.split, { name: name.trim(), currency, me: me.trim() });
-    await actions.updateSettings({ splitBooks: [...(data.settings.splitBooks ?? []), { token: r.token, me: r.me, name: name.trim(), rec: [] }] });
+    await actions.updateSettings({ splitBooks: [...(data.settings.splitBooks ?? []), { token: r.token, me: r.me, name: name.trim(), rec: [], auto: true }] });
     onClose(); go('split', r.token);
   });
   return (

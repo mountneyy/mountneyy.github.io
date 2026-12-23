@@ -220,6 +220,13 @@ if (typeof window !== 'undefined') {
   window.visualViewport?.addEventListener('resize', () => setTimeout(realign, 60));
   window.addEventListener('scroll', () => { if (locks) realign(); }, { passive: true });
 }
+// 底部「＋」在某些頁有自己的記法（旅行頁＝記到那趟）；want：到了那頁要馬上打開記一筆
+export const addOverride = { fn: null, want: null };
+export function useAddOverride(fn) {
+  const ref = useRef(fn); ref.current = fn;
+  const on = !!fn;
+  useEffect(() => { if (!on) return undefined; const f = () => ref.current?.(); addOverride.fn = f; return () => { if (addOverride.fn === f) addOverride.fn = null; }; }, [on]);
+}
 export const go = (name, arg) => { location.hash = arg ? `${name}/${encodeURIComponent(arg)}` : name; };
 // 只有這次打開 app 之後在 app 裡走過的頁才用「上一頁」；app 被系統關掉再打開時，history 裡的上一頁可能是同一頁或根本不在 app 裡，按了會卡住
 export const back = (fallback = 'home') => { if (visited.length >= 2) history.back(); else go(fallback); };

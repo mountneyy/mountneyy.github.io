@@ -1,5 +1,5 @@
-// 分帳本和自己帳本的橋：哪些記過了、哪些還沒、用哪個帳戶和分類記。分帳本頁和旅行頁共用
-import { useMemo, useState } from 'react';
+// 分帳本和自己帳本的橋：我的部分自動算進自己的帳，只有「我用什麼付」需要問。分帳本頁和旅行頁共用
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { remember, useLedger } from '../store.jsx';
 import { Icon, Sheet, useAction } from './kit.jsx';
 import { AccountSelect, CategoryButton } from './pickers.jsx';
@@ -32,16 +32,20 @@ export function useSplitLedger(token) {
     for (const t of item ? rowsOf(item.id) : []) for (const id of [t.account_id, t.to_account_id]) if (id && id !== foId) return id;
     return okAcc(entry?.acc) ?? okAcc(data.settings.defaultAccountId) ?? okAcc(remember.get('lastAccount'));
   };
-  /** 這本最近用過的付款方式（最多 4 個），一筆換一個時按一下就好 */
-  const recentAccs = () => {
-    const ids = new Set(entry?.rec ?? []); const last = new Map();
-    for (const t of data.transactions) if (t.group_id && ids.has(t.group_id)) for (const id of [t.account_id, t.to_account_id]) if (okAcc(id) && (last.get(id) ?? '') < t.occurred_at) last.set(id, t.occurred_at);
-    const out = [...last].sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(([id]) => id);
-    const first = accountOf(null); if (first && !out.includes(first)) out.push(first);
-    return out.slice(0, 4).map((id) => data.accById.get(id));
+  /** 付款方式的按鈕（最多 5 個）：這本最近用過的、跟這筆同幣別的、平常最常用的 */
+  const quickAccs = (currency, value) => {
+    const ids = new Set(entry?.rec ?? []); const last = new Map(); const often = new Map(); const since = new Date(Date.now() - 90 * 864e5).toISOString();
+    for (const t of data.transactions) {
+      if (t.group_id && ids.has(t.group_id)) for (const id of [t.account_id, t.to_account_id]) if ((last.get(id) ?? '') < t.occurred_at) last.set(id, t.occurred_at);
+      if (t.type === 'expense' && t.occurred_at > since) often.set(t.account_id, (often.get(t.account_id) ?? 0) + 1);
+    }
+    const out = [value, accountOf(null), ...[...last].sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(([id]) => id),
+      ...(currency !== 'TWD' ? data.accounts.filter((a) => a.currency === currency).map((a) => a.id) : []), ...[...often].sort((a, b) => b[1] - a[1]).map(([id]) => id)];
+    const list = [...new Set(out)].filter((id) => okAcc(id) || (id && id === value)).slice(0, 5).map((id) => data.accById.get(id)).filter(Boolean);
+    return list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); // 位置固定，不會每次跳來跳去
   };
   const okCat = (id) => { const n = id && data.tree.byId.get(id); return n && !n.archived ? id : null; };
-  const categoryOf = (item) => (item?.id && rowsOf(item.id).find((t) => t.type === 'expense')?.category_id) || okCat(data.settings.splitCats?.[item?.cat]) || findCat(data.tree, ...(GUESS[item?.cat] ?? GUESS.receipt)) || null;
+  const categoryOf = (item) => (item?.id && rowsOf(item.id).find((t) => t.type === 'expense')?.category_id) || okCat(data.settings.splitCats?.[item?.cat]) || findCat(data.tree, ...(GUESS[item?.cat] ?? GUESS.receipt)) || [...data.tree.byId.values()].find((n) => n.system_key === 'other_expense')?.id || null;
   const toTwd = (book, date) => (book.currency === 'TWD' ? 1 : data.rateFor(book.currency, date) ?? data.fx.latest(book.currency) ?? 0);
   /** 我的部分（台幣）；還款不算花費 */
   const shareTwd = (b, it) => (it.kind === 'pay' ? 0 : inBook(it, myPart(it, meId).share) * toTwd(b.book, it.date));
@@ -57,31 +61,57 @@ export function useSplitLedger(token) {
     if (changed) await actions.updateSettings({ splitCats: cats });
     if (acc && acc !== entry?.acc) await actions.patchBook(token, { acc });
   }
-  const mark = (it) => {
-    if (!meId || !involves(it, meId)) return '';
-    if (rowsOf(it.id).length) return '已記帳';
-    return entry?.sig?.[it.id] === '-' ? '' : entry?.rec?.includes(it.id) ? '已記帳' : '還沒記進帳本';
-  };
+  const hold = useRef(0); // 畫面自己正在存的時候，自動更新先等一下
+  const busyWith = async (fn) => { hold.current++; try { return await fn(); } finally { hold.current--; } };
+  const needsAcc = (it) => it && (it.kind === 'pay' || myPart(it, meId).paid > 0);
+  /** 可以自己處理的：別人付的、改過的、刪掉的。只剩「我付的，不知道用什麼付」要問 */
+  const autoPlans = (b) => pending(b).filter((x) => x.state === 'gone' || !needsAcc(x.item) || (x.state === 'changed' && payAcc(x.id)))
+    .map((x) => ({ id: x.id, item: x.item, accountId: needsAcc(x.item) ? payAcc(x.id) : null, categoryId: x.item ? categoryOf(x.item) : null }));
+  const payAcc = (id) => rowsOf(id).flatMap((t) => [t.account_id, t.to_account_id]).find((a) => a && a !== foId) ?? null;
   const Notice = (b) => {
-    const list = pending(b);
-    if (!list.length) return null;
-    const n = (s) => list.filter((x) => x.state === s).length;
-    const text = [n('new') && `${n('new')} 筆還沒記進你的帳本`, n('changed') && `${n('changed')} 筆被改過`, n('gone') && `${n('gone')} 筆被刪了`].filter(Boolean).join('、');
+    const auto = new Set(entry?.auto ? autoPlans(b).map((p) => p.id) : []);
+    const list = pending(b).filter((x) => !auto.has(x.id));
+    if (!list.length && !sheet) return null;
     return (
       <>
-        <button type="button" className="notice row-flex split-notice" onClick={() => setSheet(list)}><span className="grow">{text}</span><b>{n('new') ? '記進來' : '更新'}</b><Icon name="chev" className="chev" /></button>
-        {sheet && <SyncSheet b={b} list={sheet} bridge={{ meId, noteOf: (id) => rowsOf(id)[0]?.note, accountOf, categoryOf, shareTwd, sync, usable }} onClose={() => setSheet(null)} />}
+        {list.length > 0 && <button type="button" className="notice row-flex split-notice" onClick={() => setSheet(list)}><span className="grow">{entry?.auto ? `有 ${list.length} 筆是你付的，用什麼付？` : `之前的 ${list.length} 筆還沒算進你的帳`}</span><b>{entry?.auto ? '選一下' : '加進來'}</b><Icon name="chev" className="chev" /></button>}
+        {sheet && <SyncSheet b={b} list={sheet} simple={!!entry?.auto} bridge={{ meId, noteOf: (id) => rowsOf(id)[0]?.note, accountOf, categoryOf, shareTwd, sync: (...x) => busyWith(() => sync(...x)), usable }} onClose={() => setSheet(null)} />}
       </>
     );
   };
-  return { entry, meId, has: (id) => rowsOf(id).length > 0, usable, recentAccs, accountOf, categoryOf, shareTwd, pending, sync, mark, Notice };
+  const saveOwn = (b, item, accountId, categoryId) => actions.saveOwnItem({ book: b.book, people: b.people, meId, item, accountId, categoryId });
+  const setAuto = () => actions.patchBook(token, { auto: true });
+  return { entry, meId, has: (id) => rowsOf(id).length > 0, usable, quickAccs, accountOf, categoryOf, shareTwd, toTwd, pending, autoPlans, sync, saveOwn, setAuto, hold, busyWith, Notice, nameOfAcc: (id) => data.accById.get(payAcc(id))?.name };
 }
 
-/** 一次把分帳本裡還沒記的都記進來；不想記的取消勾選，之後不會再問 */
-function SyncSheet({ b, list, bridge, onClose }) {
+/** 背景：別人記的、改的、刪的，自動更新到我的帳。之前就有的舊帳本先問過一次才開始 */
+export function AutoSync({ b, ledger }) {
+  const tried = useRef(''); const running = useRef(false);
+  useEffect(() => {
+    if (b?.status !== 'ok' || !ledger.meId || !ledger.entry || running.current || ledger.hold.current) return;
+    const go = (key, fn) => { if (tried.current === key) return; tried.current = key; running.current = true; fn().catch(() => {}).finally(() => { running.current = false; }); };
+    if (!ledger.entry.auto) { if (!ledger.pending(b).some((x) => x.state === 'new')) go('auto', ledger.setAuto); return; }
+    const plans = ledger.autoPlans(b);
+    if (plans.length) go(plans.map((p) => `${p.id}${p.item ? JSON.stringify([p.item.amount, p.item.shares, p.item.date, p.item.title]) : ''}`).join(), () => ledger.sync(b, plans));
+  });
+  return null;
+}
+
+/** 付款方式：常用的一按就換，其他的從選單挑 */
+export function PayWith({ ledger, value, currency = 'TWD', onChange, label = '用什麼付' }) {
+  return (
+    <div className="chips wrap" role="group" aria-label={label}>
+      {ledger.quickAccs(currency, value).map((a) => <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>{a.name}</button>)}
+      <label className="chip more-acc">其他<AccountSelect className="overlay-select" value={value} filter={ledger.usable} onChange={onChange} /></label>
+    </div>
+  );
+}
+
+/** simple：只問用什麼付。不然是舊帳本第一次加進來，可以挑哪些要、改分類 */
+function SyncSheet({ b, list, bridge, simple, onClose }) {
   const [run, busy] = useAction();
   const { meId } = bridge;
-  const nameOf = (id) => b.people.find((p) => p.id === id)?.name ?? '';
+  const nameOf = (id) => (id === meId ? '我' : b.people.find((p) => p.id === id)?.name ?? '');
   const [on, setOn] = useState(() => new Set(list.map((x) => x.id)));
   const [cats, setCats] = useState(() => Object.fromEntries(list.filter((x) => x.item && x.item.kind !== 'pay').map((x) => [x.id, bridge.categoryOf(x.item)])));
   // 每筆可以用不同的帳戶付；上面那個是一次全部換
@@ -97,9 +127,9 @@ function SyncSheet({ b, list, bridge, onClose }) {
     }));
     await bridge.sync(b, plans);
     onClose();
-  }, '帳本更新好了');
+  }, '好了');
   return (
-    <Sheet title="記進我的帳本" onClose={onClose} onSave={save} saving={busy} full>
+    <Sheet title={simple ? '用什麼付的？' : '加進我的帳'} onClose={onClose} onSave={save} saving={busy} full>
       <div className="form">
         {paidRows.length > 1 && <div className="formlist"><div className="frow"><span className="lbl">全部都用</span><div className="ctrl"><AccountSelect className="" value={same} placeholder="每筆不一樣" filter={bridge.usable} onChange={(id) => id && setAccs((m) => ({ ...m, ...Object.fromEntries(paidRows.map((x) => [x.id, id])) }))} /></div></div></div>}
         <div className="list">
@@ -108,19 +138,19 @@ function SyncSheet({ b, list, bridge, onClose }) {
             const share = it ? Math.round(bridge.shareTwd(b, it)) : 0;
             return (
               <div key={x.id} className="item sync-row">
-                <button type="button" className="plain tickbtn" role="checkbox" aria-checked={yes} aria-label={it?.title || '這筆'} onClick={() => toggle(x.id)}><span className={`tick ${yes ? 'on' : ''}`}>{yes && <Icon name="check" />}</span></button>
+                {!simple && <button type="button" className="plain tickbtn" role="checkbox" aria-checked={yes} aria-label={it?.title || '這筆'} onClick={() => toggle(x.id)}><span className={`tick ${yes ? 'on' : ''}`}>{yes && <Icon name="check" />}</span></button>}
                 <div className="main">
-                  <div className="title">{!it ? bridge.noteOf(x.id) || '一筆分帳' : it.kind === 'pay' ? `${nameOf(it.payer)} → ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
+                  <div className="title">{!it ? bridge.noteOf(x.id) || '一筆分帳' : it.kind === 'pay' ? `${nameOf(it.payer)} 給 ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
                   <div className="sub">{!it ? '分帳本裡刪掉了，你的也拿掉' : `${dayLabel(it.date)} · ${it.kind === 'pay' ? '還款' : `${payerText(it, nameOf, meId)}付`}${x.state === 'changed' ? ' · 改過' : ''}`}</div>
-                  {it && it.kind !== 'pay' && yes && share > 0 && <CategoryButton kind="expense" value={cats[x.id]} onChange={(id) => setCats((c) => ({ ...c, [x.id]: id }))} />}
+                  {!simple && it && it.kind !== 'pay' && yes && share > 0 && <CategoryButton kind="expense" value={cats[x.id]} onChange={(id) => setCats((c) => ({ ...c, [x.id]: id }))} />}
                   {yes && mine(it) && <label className="pay-with">{it.kind === 'pay' && it.payer !== meId ? '收到' : '用'}<AccountSelect className="" value={accs[x.id]} filter={bridge.usable} onChange={(id) => setAccs((m) => ({ ...m, [x.id]: id }))} /></label>}
                 </div>
-                {it && <div className="value"><b className="num">{fmt(it.kind === 'pay' ? it.amount : share, it.kind === 'pay' ? it.currency : 'TWD')}</b>{it.kind !== 'pay' && myPart(it, meId).paid > 0 && <span className="sub">付了 {fmt(myPart(it, meId).paid, it.currency)}</span>}</div>}
+                {it && <div className="value"><b className="num">{fmt(it.kind === 'pay' ? it.amount : simple ? myPart(it, meId).paid : share, it.kind === 'pay' || simple ? it.currency : 'TWD')}</b>{!simple && it.kind !== 'pay' && myPart(it, meId).paid > 0 && <span className="sub">付了 {fmt(myPart(it, meId).paid, it.currency)}</span>}</div>}
               </div>
             );
           })}
         </div>
-        <p className="small muted" style={{ margin: 0 }}>金額是你自己的部分。沒勾的不會動，之後也不會再問。</p>
+        {!simple && <p className="small muted" style={{ margin: 0 }}>金額是你自己的部分。不要的取消勾選，之後新的會自動算進來。</p>}
       </div>
     </Sheet>
   );

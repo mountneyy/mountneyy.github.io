@@ -90,6 +90,15 @@ export function itemSig(it, meId) {
   return h.toString(36);
 }
 
+/** 固定的 id：同一筆、同樣內容算出來都一樣，兩支手機同時記也不會變兩筆 */
+export function fixedId(text) {
+  const h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); for (let k = 0; k < 4; k++) { h[k] = Math.imul(h[k] ^ (c + k * 97), 0x01000193 + k * 2); h[k] ^= h[k] >>> 13; } }
+  for (let k = 0; k < 4; k++) h[k] = Math.imul(h[k] ^ h[(k + 1) % 4], 0x85ebca6b) >>> 0;
+  const x = h.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-8${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
+
 /**
  * 一筆分帳要記進我帳本的交易（跟我無關就是空陣列）。group_id＝這筆的 id，改、刪時整組換掉。
  * 我付的比我的部分少（好幾個人一起付）：付的那些記支出，差的記成從應收款付。

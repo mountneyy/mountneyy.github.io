@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { bookKeys, bookNets, bookSettles, checkItem, itemSig, ledgerRows, outOfSync, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
+import { bookKeys, bookNets, bookSettles, checkItem, fixedId, itemSig, ledgerRows, outOfSync, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
 
 const people = [{ id: 'a', name: '我' }, { id: 'b', name: '小明' }, { id: 'c', name: '阿華' }];
 const exp = (o) => ({ kind: 'expense', title: '晚餐', date: '2026-08-20', currency: 'TWD', rate: 1, ...o });
@@ -97,4 +97,10 @@ test('對帳：新的、改過的、刪掉的都找得出來；說過不用記�
   expect(outOfSync({ ...base, items: [y], entry: { rec: ['y'], sig: { y: '-' } } })).toEqual([]);
   expect(outOfSync({ ...base, items: [y], entry: { rec: ['y'] } })).toEqual([]);
   expect(outOfSync({ ...base, items: [y], entry: null, meId: 'c' })).toEqual([]);
+});
+
+test('固定 id：同樣內容一樣、不同內容不一樣，格式是 uuid', () => {
+  expect(fixedId('a|1')).toBe(fixedId('a|1'));
+  const s = new Set(Array.from({ length: 20000 }, (_, i) => fixedId(`item-${i % 100}|${i}`))); expect(s.size).toBe(20000);
+  for (const x of [...s].slice(0, 200)) expect(x).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
 });

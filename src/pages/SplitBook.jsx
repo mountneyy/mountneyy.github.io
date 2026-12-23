@@ -1,11 +1,12 @@
 // 共用分帳本畫面（登入的人和拿連結進來的訪客共用）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Field, Group, Icon, Page, Section, Sheet, Tile, Toggle, UIProvider, useAction, useUI } from '../ui/kit.jsx';
-import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { Empty, Field, Group, Icon, Page, Section, Sheet, Tile, UIProvider, useAction, useUI } from '../ui/kit.jsx';
+import { CategoryButton } from '../ui/pickers.jsx';
+import { AutoSync, PayWith } from '../ui/useSplitLedger.jsx';
 import { bookKeys, bookNets, bookSettles, checkItem, inBook, involves, linkOf, openBook, openRow, payerText, paysOf, sealBook, sealRow } from '../lib/splitbook.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
-import { todayStr } from '../lib/dates.js';
+import { dayLabel, todayStr } from '../lib/dates.js';
 
 export const CURRENCIES = ['TWD', 'JPY', 'KRW', 'USD', 'EUR', 'THB', 'HKD', 'CNY', 'SGD', 'GBP', 'AUD', 'VND', 'MYR', 'PHP'];
 const CATS = [['food', '吃'], ['coffee', '喝'], ['bag', '買'], ['shirt', '衣服'], ['home', '住'], ['bus', '交通'], ['plane', '機票'], ['film', '玩'], ['receipt', '其他']];
@@ -110,7 +111,7 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger,
 }
 
 /** 分帳本的內容（分帳本頁、旅行頁共用）。sheet 由外面管，外面的按鈕也能打開「記一筆」 */
-export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setSheet, embed = false, sheetsOnly = false }) {
+export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setSheet, own, sheetsOnly = false }) {
   const { toast } = useUI();
   const { book, people, items } = b;
   const cur = book.currency;
@@ -119,7 +120,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
 
   const nets = bookNets(people, items);
   const mine = nets[me] ?? 0;
-  const nameOf = (id) => people.find((p) => p.id === id)?.name ?? '（已移除）';
+  const nameOf = (id) => (id === me ? '我' : people.find((p) => p.id === id)?.name ?? '（已移除）');
   const invite = () => shareBook(token, book.name, toast);
   const byDate = [];
   for (const it of items) {
@@ -129,37 +130,36 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
 
   return (
     <>
+      {ledger && <AutoSync b={b} ledger={ledger} />}
       {!sheetsOnly && <>
-      {!embed && <div className="card hero">
+      <div className="card hero">
         <div>
           <div className="label">{meP.name}</div>
           <div className={`big num ${mine > 0.005 ? 'income' : mine < -0.005 ? 'expense' : 'muted'}`}>
-            {mine > 0.005 ? `應收 ${fmt(mine, cur)}` : mine < -0.005 ? `你欠 ${fmt(-mine, cur)}` : '已結清'}
+            {mine > 0.005 ? `別人要給你 ${fmt(mine, cur)}` : mine < -0.005 ? `你要給別人 ${fmt(-mine, cur)}` : '已結清'}
           </div>
           <div className="small muted">{people.length} 人 · {items.filter((i) => i.kind === 'expense').length} 筆</div>
         </div>
-      </div>}
-      <div className={`sb-actions ${embed ? 'four' : ''}`}>
+      </div>
+      <div className="sb-actions">
         <button type="button" onClick={invite}><Tile name="gift" size={44} /><span>邀請</span></button>
         <button type="button" onClick={() => setSheet({ type: 'settle' })}><Tile name="coins" size={44} /><span>結算</span></button>
         <button type="button" onClick={() => setSheet({ type: 'members' })}><Tile name="people" size={44} /><span>成員</span></button>
-        {embed && <button type="button" onClick={() => setSheet({ type: 'book' })}><Tile name="gear" size={44} /><span>設定</span></button>}
       </div>
-      {!embed && <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 記一筆</button>}
-      {!embed && ledger?.Notice(b)}
+      <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 記一筆</button>
+      {ledger?.Notice(b)}
 
       {byDate.length ? byDate.map((g) => (
         <Section key={g.date} title={g.date.replaceAll('-', '/')}>
           <div className="list">
             {g.list.map((it) => {
               const share = Number(it.shares?.[me] ?? 0);
-              const mark = ledger?.mark(it);
               return (
                 <button key={it.id} type="button" className="item" onClick={() => setSheet({ type: 'item', it })}>
                   <Tile name={it.kind === 'pay' ? 'coins' : (it.cat || 'receipt')} round size={38} />
                   <div className="main">
-                    <div className="title">{it.kind === 'pay' ? `${nameOf(it.payer)} → ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
-                    <div className="sub">{it.kind === 'pay' ? '還款' : `${payerText(it, nameOf)} 付 ${fmt(it.amount, it.currency)}`}{mark ? ` · ${mark}` : ''}</div>
+                    <div className="title">{it.kind === 'pay' ? `${nameOf(it.payer)} 給 ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
+                    <div className="sub">{it.kind === 'pay' ? '還款' : `${payerText(it, nameOf)} 付 ${fmt(it.amount, it.currency)}`}</div>
                   </div>
                   <div className="value">
                     {it.kind === 'pay' ? <b className="num">{fmt(it.amount, it.currency)}</b>
@@ -175,7 +175,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
       {footer}
       </>}
 
-      {sheet?.type === 'item' && <ItemSheet b={b} me={me} original={sheet.it} ledger={ledger} nameOf={nameOf} api={api} onClose={() => setSheet(null)} />}
+      {sheet?.type === 'item' && <ItemSheet b={b} me={me} original={sheet.it} ledger={ledger} nameOf={nameOf} api={api} own={own} onClose={() => setSheet(null)} />}
       {sheet?.type === 'settle' && <SettleSheet b={b} nets={nets} me={me} nameOf={nameOf} ledger={ledger} onClose={() => setSheet(null)} />}
       {sheet?.type === 'members' && <MembersSheet b={b} me={me} onClose={() => setSheet(null)} />}
       {sheet?.type === 'book' && <BookSheet b={b} onClose={() => setSheet(null)} onSwitch={() => { setSheet(null); setMe(null); }} />}
@@ -206,10 +206,11 @@ function WhoAmI({ people, onPick, onNew }) {
   );
 }
 
-function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
-  const { confirm } = useUI();
+function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
+  const { confirm, prompt } = useUI();
   const [run, busy] = useAction();
-  const { book, people } = b;
+  const { book } = b;
+  const people = useMemo(() => [...b.people].sort((x, y) => Number(y.id === me) - Number(x.id === me)), [b.people, me]); // 我排第一個
   const isPay = original?.kind === 'pay';
   const [title, setTitle] = useState(original?.title ?? '');
   const [cat, setCat] = useState(original?.cat ?? 'food');
@@ -228,8 +229,8 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
   const [rateNote, setRateNote] = useState('');
   const touchedRate = useRef(!!original);
   const idRef = useRef(original?.id ?? uuid()); // 存到一半失敗再按一次，還是同一筆
-  // 記進我的帳本：帳戶、分類（登入才有）
-  const [mineOn, setMineOn] = useState(() => (ledger ? !original || ledger.has(original.id) : false));
+  // 登入的人：我的部分自動算進自己的帳，只要選用什麼付
+  const [more, setMore] = useState(!!original?.note);
   const [acc, setAcc] = useState(() => ledger?.accountOf(original) ?? null);
   const [catId, setCatId] = useState(() => ledger?.categoryOf(original ?? { cat: 'food' }) ?? null);
   const pickedCat = useRef(!!original && !!ledger?.has(original.id));
@@ -273,95 +274,115 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
   const iPay = isPay ? original.payer === me || receiver === me : payers ? Number(payers[me] ?? 0) > 0 : payer === me;
   const myShare = isPay ? 0 : shareOf[me] ?? 0;
   const related = !!ledger && (iPay || myShare > 0);
+  const onlyMe = !isPay && !payers && payer === me && list.length === 1 && list[0].id === me;
+  const asOwn = !!own && !original && onlyMe; // 旅行裡只有我的：不放進大家的分帳本
   const save = () => run(async () => {
     const it = { ...build(), id: idRef.current };
-    const wrote = !!ledger && !!original && ledger.has(original.id);
-    if (related && mineOn) {
-      if (iPay && !acc) throw new Error(isPay ? '請選帳戶' : '請選你用哪個帳戶付的');
-      if (myShare > 0 && !catId) throw new Error('請選分類');
-    }
+    if (related && iPay && !acc) throw new Error(isPay ? '請選帳戶' : '請選用什麼付');
     const { id, ...body } = it;
-    await b.put('item', id, body);
+    const work = async () => {
+      if (asOwn) { own(await ledger.saveOwn(b, it, acc, catId), date); return; }
+      await b.put('item', id, body);
+      if (related || (original && ledger?.has(original.id))) await ledger.sync(b, [{ id, item: it, accountId: iPay ? acc : null, categoryId: catId }]);
+    };
+    await (ledger ? ledger.busyWith(work) : work());
     try { localStorage.setItem('mountney.split.cur', currency); } catch { /* ignore */ }
-    if (related && mineOn) await ledger.sync(b, [{ id, item: it, accountId: acc, categoryId: catId }]);
-    else if (wrote || (related && !original)) await ledger.sync(b, [{ id, item: it, off: true }]);
     onClose();
   });
   const del = async () => {
-    if (await confirm(`刪除「${isPay ? '這筆還款' : original.title}」？大家的分帳本都會拿掉${ledger?.has(original.id) ? '，你帳本裡的那筆也會刪' : ''}。`, { ok: '刪除', danger: true }) && await run(async () => {
-      await b.put('item', original.id, null, true);
-      if (ledger?.has(original.id)) await ledger.sync(b, [{ id: original.id, item: null }]);
+    if (await confirm(`刪除「${isPay ? '這筆還款' : original.title}」？${people.length > 1 ? '其他人那邊也會刪掉。' : ''}`, { ok: '刪除', danger: true }) && await run(async () => {
+      const work = async () => {
+        await b.put('item', original.id, null, true);
+        if (ledger?.has(original.id)) await ledger.sync(b, [{ id: original.id, item: null }]);
+      };
+      await (ledger ? ledger.busyWith(work) : work());
     })) onClose();
   };
+  const addPerson = async () => {
+    const n = await prompt('一起分的人叫什麼？', { ok: '加入', placeholder: '名字' });
+    if (!n?.trim()) return;
+    const id = uuid();
+    if (await run(() => b.put('person', id, { name: n.trim().slice(0, 20) }))) setWho((x) => new Set([...x, id]));
+  };
+  // 一句話講結果：這筆記下去，誰要給誰多少
+  const say = (() => {
+    if (isPay || !(total > 0) || !list.length) return null;
+    const money = (v) => `${fmt(v, currency)}${currency !== book.currency && num(rate) > 0 ? `（約 ${fmt(round2(v * num(rate)), book.currency)}）` : ''}`;
+    if (onlyMe) return people.length > 1 && asOwn ? '只有你的，其他人看不到這筆' : null;
+    const others = (payers ? people : list).filter((p) => p.id !== me).map((p) => p.name); const them = others.length <= 2 ? others.join('、') : '其他人';
+    const paidMe = payers ? Number(payers[me] ?? 0) : payer === me ? total : 0; const diff = round2(paidMe - myShare);
+    if (diff > 0.005) return `${them} ${others.length > 1 ? '一共' : ''}要給你 ${money(diff)}`;
+    if (diff < -0.005) return `你要給 ${payers ? them : nameOf(payer)} ${money(-diff)}`;
+    return myShare > 0 ? '這筆你付的剛好是你的部分' : '這筆跟你沒關係';
+  })();
 
   return (
     <Sheet title={isPay ? '還款' : original ? '修改' : '記一筆'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        {isPay ? (
-          <div className="card center"><b>{nameOf(original.payer)} → {nameOf(Object.keys(original.shares)[0])}</b></div>
-        ) : (
-          <>
-            <Field label="買了什麼"><input className="input" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-            <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => chooseCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
-          </>
-        )}
-        <div className="row-flex" style={{ gap: 8 }}>
+        {isPay && <div className="card center"><b>{nameOf(original.payer)} 給 {nameOf(Object.keys(original.shares)[0])}</b></div>}
+        <div className="row-flex it-amt" style={{ gap: 8 }}>
           <select className="input" style={{ width: 100 }} value={currency} onChange={(e) => { touchedRate.current = false; setCurrency(e.target.value); }} aria-label="幣別">
             {[...new Set([book.currency, ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}
           </select>
           <input className="input num grow" inputMode="decimal" value={amount} placeholder="金額" onChange={(e) => setAmount(e.target.value)} />
         </div>
-        {currency !== book.currency && (
-          <Field label={`匯率：1 ${currency} = ? ${book.currency}`} hint={rateNote}>
-            <input className="input num" inputMode="decimal" value={rate} onChange={(e) => { touchedRate.current = true; setRate(e.target.value); }} />
-          </Field>
-        )}
-        <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         {!isPay && (
           <>
-            <Field label="誰付的">
-              <div className="chips">{people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={payer === p.id} onClick={() => setPayer(p.id)}>{p.name}</button>)}</div>
-            </Field>
-            {people.length > 1 && (multi ? (
-              <Group label="各付多少" hint="沒填的算 0">
-                <div className="list">
-                  {people.map((p) => (
-                    <div key={p.id} className="item">
-                      <span className="grow">{p.name}</span>
-                      {p.id === payer ? <span className={`num ${restPay < 0 ? 'expense' : 'muted'}`}>{fmt(restPay, currency)}</span>
-                        : <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${p.name}付了多少`} value={pays[p.id] ?? ''} placeholder="0" onChange={(e) => setPays({ ...pays, [p.id]: e.target.value })} />}
-                    </div>
-                  ))}
+            <input className="input" maxLength={60} value={title} placeholder="買了什麼" aria-label="買了什麼" onChange={(e) => setTitle(e.target.value)} />
+            <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => chooseCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
+            {people.length > 1 && (
+              <Group label="誰付的">
+                <div className="chips wrap">
+                  {people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={!multi && payer === p.id} onClick={() => { setMulti(false); setPays({}); setPayer(p.id); }}>{nameOf(p.id)}</button>)}
+                  <button type="button" className="chip" aria-pressed={multi} onClick={() => { setMulti(true); setPayer(me); }}>一起付</button>
                 </div>
-                <button type="button" className="link small" onClick={() => { setMulti(false); setPays({}); }}>改回一個人付</button>
               </Group>
-            ) : <button type="button" className="link small" style={{ justifySelf: 'start', marginTop: -6 }} onClick={() => setMulti(true)}>這筆不只一個人付？</button>)}
-            <Field label="誰要分" hint={custom ? '每個人填自己的金額，沒填的人平分剩下的' : '平分'}>
+            )}
+            {multi && (
               <div className="list">
                 {people.map((p) => (
                   <div key={p.id} className="item">
-                    <label className="row-flex grow" style={{ gap: 10 }}>
-                      <input type="checkbox" checked={who.has(p.id)} onChange={() => toggle(p.id)} /><span>{p.name}</span>
-                    </label>
-                    {who.has(p.id) && (custom
-                      ? <input className="input num" style={{ width: 110 }} inputMode="decimal" value={fixed[p.id] ?? ''} placeholder={fmt(shareOf[p.id] ?? 0, currency)} onChange={(e) => setFixed({ ...fixed, [p.id]: e.target.value })} />
-                      : <span className="num muted">{fmt(shareOf[p.id] ?? 0, currency)}</span>)}
+                    <span className="grow">{nameOf(p.id)}付了</span>
+                    {p.id === payer ? <span className={`num ${restPay < 0 ? 'expense' : ''}`}>{fmt(restPay, currency)}</span>
+                      : <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${p.name}付了多少`} value={pays[p.id] ?? ''} placeholder="0" onChange={(e) => setPays({ ...pays, [p.id]: e.target.value })} />}
                   </div>
                 ))}
               </div>
-              <button type="button" className="link small" onClick={() => setCustom(!custom)}>{custom ? '改回平分' : '每個人金額不一樣？'}</button>
-            </Field>
+            )}
           </>
         )}
-        {related && (
-          <div className="formlist">
-            <div className="frow"><span className="lbl">我的帳本</span><span className="grow small muted">{isPay ? '順便記一筆轉帳' : myShare > 0 ? `我的部分 ${fmt(myShare, currency)}` : total > 0 ? '幫大家付的' : ''}</span><Toggle label="記進我的帳本" checked={mineOn} onChange={setMineOn} /></div>
-            {mineOn && iPay && ledger.recentAccs().length > 1 && <div className="chips pay-chips" role="group" aria-label="最近用的付款方式">{ledger.recentAccs().map((a) => <button key={a.id} type="button" className="chip" aria-pressed={acc === a.id} onClick={() => setAcc(a.id)}>{a.name}</button>)}</div>}
-            {mineOn && iPay && <div className="frow"><span className="lbl">{isPay && receiver === me ? '收到哪裡' : '我用什麼付'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} onChange={setAcc} /></div></div>}
-            {mineOn && myShare > 0 && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={catId} onChange={(id) => { pickedCat.current = true; setCatId(id); }} /></div></div>}
-          </div>
+        {ledger && iPay && <Group label={isPay ? (receiver === me ? '收到哪裡' : '用什麼付') : '我用什麼付'}><PayWith ledger={ledger} value={acc} currency={currency} onChange={setAcc} /></Group>}
+        {!isPay && (
+          <Group label="分給誰">
+            <div className="chips wrap">
+              {people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={who.has(p.id)} onClick={() => toggle(p.id)}>{nameOf(p.id)}</button>)}
+              <button type="button" className="chip add" onClick={addPerson} disabled={busy}>＋ 加人</button>
+            </div>
+            {list.length > 1 && (custom ? (
+              <div className="list" style={{ marginTop: 8 }}>
+                {list.map((p) => (
+                  <div key={p.id} className="item"><span className="grow">{nameOf(p.id)}</span>
+                    <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${nameOf(p.id)}的部分`} value={fixed[p.id] ?? ''} placeholder={fmt(shareOf[p.id] ?? 0, currency, { symbol: false })} onChange={(e) => setFixed({ ...fixed, [p.id]: e.target.value })} /></div>
+                ))}
+              </div>
+            ) : null)}
+{list.length > 1 && <div className="row-flex small muted" style={{ marginTop: 6 }}><span>{custom ? '沒填的人平分剩下的' : total > 0 ? `平分，每人 ${fmt(total / list.length, currency)}` : '平分'}</span><button type="button" className="link small" onClick={() => { setCustom(!custom); setFixed({}); }}>{custom ? '改回平分' : '每人不一樣'}</button></div>}
+          </Group>
         )}
-        <Field label="備註"><input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        {say && <div className="notice it-say">{say}</div>}
+        <button type="button" className="adv-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span>{date === todayStr() ? '日期、備註' : `${dayLabel(date)}、備註`}{currency !== book.currency ? '、匯率' : ''}</span><Icon name="chev" className={`chev ${more ? 'up' : 'down'}`} /></button>
+        {more && (
+          <>
+            <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            {currency !== book.currency && (
+              <Field label={`匯率：1 ${currency} = ? ${book.currency}`} hint={rateNote}>
+                <input className="input num" inputMode="decimal" value={rate} onChange={(e) => { touchedRate.current = true; setRate(e.target.value); }} />
+              </Field>
+            )}
+            {ledger && myShare > 0 && <div className="formlist"><div className="frow"><span className="lbl">我的分類</span><div className="ctrl"><CategoryButton kind="expense" value={catId} onChange={(id) => { pickedCat.current = true; setCatId(id); }} /></div></div></div>}
+            <Field label="備註"><input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          </>
+        )}
         {original && <button type="button" className="btn danger block" onClick={del}>刪除</button>}
       </div>
     </Sheet>
@@ -377,36 +398,27 @@ function SettleSheet({ b, nets, me, nameOf, ledger, onClose }) {
   const pay = (s) => run(async () => {
     const id = uuid();
     const it = { kind: 'pay', date: todayStr(), currency: book.currency, rate: 1, amount: s.amount, payer: s.from, shares: { [s.to]: s.amount }, note: '' };
-    await b.put('item', id, it);
-    if (ledger && acc && involves(it, me)) await ledger.sync(b, [{ id, item: { ...it, id }, accountId: acc }]);
-  }, '已記還款');
+    const work = async () => {
+      await b.put('item', id, it);
+      if (ledger && acc && involves(it, me)) await ledger.sync(b, [{ id, item: { ...it, id }, accountId: acc }]);
+    };
+    await (ledger ? ledger.busyWith(work) : work());
+  }, '記好了');
+  const mineFirst = [...sugg].sort((x, y) => Number(y.from === me || y.to === me) - Number(x.from === me || x.to === me));
   return (
-    <Sheet title="結算" onClose={onClose}>
+    <Sheet title="誰要給誰" onClose={onClose}>
       <div className="form">
-        <div className="list">
-          {people.map((p) => {
-            const v = nets[p.id] ?? 0;
-            return (
-              <div key={p.id} className="item">
-                <div className="main"><div className="title">{p.name}{p.id === me ? '（你）' : ''}</div></div>
-                <b className={`num ${v > 0.005 ? 'income' : v < -0.005 ? 'expense' : 'muted'}`}>{v > 0.005 ? '+' : ''}{fmt(v, book.currency)}</b>
-              </div>
-            );
-          })}
-        </div>
-        <div className="small muted" style={{ margin: '4px 4px 0' }}>最少轉帳次數的還法：</div>
+        {mineIn && <Group label={nets[me] < 0 ? '我用什麼付' : '收到哪裡'}><PayWith ledger={ledger} value={acc} currency={book.currency} onChange={setAcc} /></Group>}
         {sugg.length ? (
           <div className="list">
-            {sugg.map((s, i) => (
+            {mineFirst.map((s, i) => (
               <div key={i} className="item">
-                <div className="main"><div className="title">{nameOf(s.from)} → {nameOf(s.to)}</div><div className="sub">{fmt(s.amount, book.currency)}</div></div>
-                <button className="btn small primary" disabled={busy} onClick={() => pay(s)}>已付</button>
+                <div className="main"><div className="title">{nameOf(s.from)} 給 {nameOf(s.to)}</div><div className="sub num">{fmt(s.amount, book.currency)}</div></div>
+                <button className="btn small primary" disabled={busy} onClick={() => pay(s)}>{s.to === me ? '收到了' : '給了'}</button>
               </div>
             ))}
           </div>
-        ) : <div className="card small muted center">大家都結清了</div>}
-        {mineIn && <div className="formlist"><div className="frow"><span className="lbl">{nets[me] < 0 ? '從哪付' : '收到哪裡'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} placeholder="不記進帳本" allowEmpty onChange={setAcc} /></div></div></div>}
-        <p className="small muted" style={{ margin: 0 }}>按「已付」會記一筆還款，大家的分帳本都看得到。記錯了可以在列表點那筆刪掉。</p>
+        ) : <div className="card small muted center">都結清了</div>}
       </div>
     </Sheet>
   );

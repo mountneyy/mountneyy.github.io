@@ -1,11 +1,12 @@
 // 記一筆（新增／修改）：支出、收入、轉帳；內建計算機鍵盤；分帳；轉帳手續費；外幣自動帶匯率
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
-import { Cute, Icon, Sheet, Tile, Toggle, accountIcon, categoryIcon, go, useAction, useBal, usePink, useUI } from './kit.jsx';
+import { Cute, Icon, addOverride, Sheet, Tile, Toggle, accountIcon, categoryIcon, go, useAction, useBal, usePink, useUI } from './kit.jsx';
 import { AccountSelect, CategoryPicker } from './pickers.jsx';
 import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
 import { addDays, fromInputDateTime, toInputDateTime, todayStr } from '../lib/dates.js';
+import { activeTrip } from '../lib/trips.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
 import { costRate, foreignFeeOf, foreignToTwd, splitShares } from '../lib/ledger.js';
@@ -485,6 +486,14 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
     </div>
   );
 
+  // 旅行中、有跟別人分帳：一起花的直接去那趟記，不用自己算
+  const trip = !original && !initial.pending_item_id && !initial.repeat && type === 'expense' ? activeTrip(settings, todayStr()) : null;
+  const tripRow = trip?.book && (
+    <button type="button" className="notice row-flex split-notice" onClick={() => { addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
+      <span className="grow">{trip.name}一起花的？</span><b>大家一起分</b><Icon name="chev" className="chev" />
+    </button>
+  );
+
   if (pink) {
     const kind = type === 'transfer' ? 'expense' : type;
     const live = (n) => !n.archived || n.id === categoryId;
@@ -539,6 +548,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
         {title !== '記一筆' && <div className="pe-title">{title}</div>}
 
         <div className="pe-scroll">
+          {tripRow}
           <div className="pe-tabs" role="tablist">
             {tabs.map(([v, l, ic]) => (
               <button key={v} type="button" role="tab" aria-selected={ctab === v}
@@ -680,6 +690,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
         templateList
       ) : (
         <>
+          {tripRow}
           {type !== 'transfer' ? (
             <>
             <div className="ehero">
