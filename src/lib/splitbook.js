@@ -6,7 +6,8 @@
 //   book   { name, currency }                       帳本，currency＝結算用的幣別
 //   person { name }                                  成員
 //   item   { kind: 'expense' | 'pay', title, cat, date, currency, amount, rate,
-//            payer: 成員id, shares: { 成員id: 金額 }, note }
+//            payer: 成員id, shares: { 成員id: 金額 }, note, payers?: { 成員id: 金額 } }
+//          payers＝好幾個人一起付的時候，每個人各付多少（payer 是其中付最多的）
 //          rate＝1 單位 item.currency 等於多少 book.currency；pay＝還款（payer 給 shares 裡那個人）
 
 import { b64u, decryptJSON, encryptJSON, randomBytes } from './e2ee.js';
@@ -33,6 +34,10 @@ export const openRow = (key, lookup, id, kind, enc) => decryptJSON(key, enc, `${
 
 export const linkOf = (token, base = `${location.origin}${location.pathname}`) => `${base}#split/${token}`;
 
+/** 誰付了多少：{ 成員id: 金額 } */
+export const paysOf = (it) => (it.payers && it.kind !== 'pay' ? it.payers : { [it.payer]: Number(it.amount) });
+/** 「我、小明」：誰付的 */
+export const payerText = (it, nameOf, meId = null) => Object.entries(paysOf(it)).filter(([, v]) => v > 0).map(([id]) => (id === meId ? '我' : nameOf(id))).join('、');
 /** 一筆換成帳本幣別的金額 */
 export const inBook = (item, v) => round2(Number(v) * (Number(item.rate) || 1));
 
@@ -42,7 +47,7 @@ export function bookNets(people, items) {
   const add = (k, v) => { net[k] = round2((net[k] ?? 0) + v); };
   for (const it of items) {
     if (it.deleted) continue;
-    add(it.payer, inBook(it, it.amount));
+    for (const [pid, v] of Object.entries(paysOf(it))) add(pid, inBook(it, v));
     for (const [pid, v] of Object.entries(it.shares ?? {})) add(pid, -inBook(it, v));
   }
   return net;
@@ -58,22 +63,28 @@ export function checkItem(it) {
   if (!keys.length) return it.kind === 'pay' ? '請選付給誰' : '請選要分的人';
   const sum = round2(Object.values(it.shares).reduce((a, v) => a + Number(v), 0));
   if (Math.abs(sum - round2(Number(it.amount))) > 0.005) return `每個人加起來是 ${sum}，跟總額 ${it.amount} 不一樣`;
+  if (it.payers) {
+    const v = Object.values(it.payers).map(Number);
+    if (v.some((x) => !(x >= 0))) return '付的金額不能是負的';
+    const paid = round2(v.reduce((a, x) => a + x, 0));
+    if (Math.abs(paid - round2(Number(it.amount))) > 0.005) return `大家付的加起來是 ${paid}，跟總額 ${it.amount} 不一樣`;
+  }
   if (!(Number(it.rate) > 0)) return '匯率要大於 0';
   return null;
 }
 
 /** 我（meId）在這一筆的狀況：付了多少、我的那份（都是這筆的幣別） */
 export function myPart(it, meId) {
-  return { paid: it.payer === meId ? Number(it.amount) : 0, share: Number(it.shares?.[meId] ?? 0) };
+  return { paid: Number(paysOf(it)[meId] ?? 0), share: Number(it.shares?.[meId] ?? 0) };
 }
 
 /** 這一筆跟我有沒有關係（要不要進我的帳本） */
-export const involves = (it, meId) => (it.kind === 'pay' ? it.payer === meId || it.shares?.[meId] != null : it.payer === meId || Number(it.shares?.[meId] ?? 0) > 0);
+export const involves = (it, meId) => (it.kind === 'pay' ? it.payer === meId || it.shares?.[meId] != null : Number(paysOf(it)[meId] ?? 0) > 0 || Number(it.shares?.[meId] ?? 0) > 0);
 
 /** 一筆的指紋：會影響我帳本的內容變了，指紋就不一樣（用來發現「別人改過這筆」） */
 export function itemSig(it, meId) {
   const { paid, share } = myPart(it, meId);
-  const s = [it.kind, it.date, it.currency, Number(it.rate), it.payer === meId ? 1 : 0, paid, share, it.kind === 'pay' ? Object.keys(it.shares ?? {})[0] : '', it.title ?? ''].join('|');
+  const s = [it.kind, it.date, it.currency, Number(it.rate), paid > 0 ? 1 : 0, paid, share, it.kind === 'pay' ? Object.keys(it.shares ?? {})[0] : '', it.title ?? ''].join('|');
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -81,6 +92,7 @@ export function itemSig(it, meId) {
 
 /**
  * 一筆分帳要記進我帳本的交易（跟我無關就是空陣列）。group_id＝這筆的 id，改、刪時整組換掉。
+ * 我付的比我的部分少（好幾個人一起付）：付的那些記支出，差的記成從應收款付。
  * 我付的：我的部分記支出、幫別人付的轉進「應收款」；別人付的：我的部分記成從應收款付（＝我欠大家）；還款：轉帳。
  * 應收款的對象是帳本名稱，金額照帳本的匯率算，所以跟分帳本的結算對得起來。
  * acc＝我付錢或收錢的帳戶；accRate＝那個帳戶幣別 → 台幣；feePct＝信用卡海外手續費（%，沒有人幫忙分，算我的）
@@ -102,10 +114,10 @@ export function ledgerRows({ name, currency = 'TWD', item, meId, people, toTwd =
       : { ...base, id: uid(), type: 'transfer', account_id: foId, amount: t, fx_rate: 1, to_account_id: acc.id, to_amount: mine.amount, to_fx_rate: mine.fx_rate, note: `${nameOf(item.payer)} 還款（${name}）`, counterparty: name }];
   }
   const orig = (v) => (item.currency !== 'TWD' && v > 0 ? { orig_currency: item.currency, orig_amount: round2(v) } : {});
-  if (!(paid > 0)) {
-    const t = twd(share);
-    return t > 0 ? [{ ...base, id: uid(), type: 'expense', account_id: foId, amount: t, fx_rate: 1, category_id: categoryId, note: `${item.title}（${nameOf(item.payer)}付）`, counterparty: name, ...orig(share) }] : [];
-  }
+  const by = Object.entries(paysOf(item)).filter(([id, v]) => v > 0 && id !== meId).map(([id]) => nameOf(id)).join('、');
+  const owe = (v) => { const t = twd(share) - twd(share - v); return t > 0 ? [{ ...base, id: uid(), type: 'expense', account_id: foId, amount: round2(t), fx_rate: 1, category_id: categoryId, note: `${item.title}（${by}付）`, counterparty: name, ...orig(v) }] : []; };
+  if (!(paid > 0)) return owe(share);
+  if (share - paid > 0.005) return [...ledgerRows({ name, currency, item: { ...item, payers: undefined, payer: meId, amount: paid, shares: { [meId]: paid } }, meId, people, toTwd, foId, acc, accRate, feePct, categoryId, at, uid }), ...owe(round2(share - paid))];
   const rows = [];
   const others = round2(twd(paid) - twd(share)); const rest = round2(paid - share);
   const push = (m, o) => { if (m.amount > 0) rows.push({ ...base, id: uid(), account_id: acc.id, ...m, ...o }); };

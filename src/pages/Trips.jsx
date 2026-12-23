@@ -1,7 +1,7 @@
 // 旅行：一趟花了多少。日期內的支出自動算，先付的機票自己加進來；跟別人去的話接一本分帳本，兩邊一起看
 import { useEffect, useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, back, categoryIcon, go, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, accountIcon, back, categoryIcon, go, useAction, useUI } from '../ui/kit.jsx';
 import { Meter } from './Budget.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { BookBody, createBook, shareBook, useBook } from './SplitBook.jsx';
@@ -167,7 +167,7 @@ function Detail({ trip, b = null, ledger = null }) {
   const live = b?.status === 'ok' && b.people.some((p) => p.id === ledger.meId);
   const waiting = live ? ledger.pending(b).filter((x) => x.state === 'new') : [];
   const pending = waiting.reduce((a, x) => a + ledger.shareTwd(b, x.item), 0);
-  const s = useMemo(() => tripSummary(trip, data.transactions, data.tree, today, { links, pending }), [trip, data.transactions, data.tree, today, links, pending]);
+  const s = useMemo(() => tripSummary(trip, data.transactions, data.tree, today, { links, pending, foId: data.friendsOwe?.id }), [trip, data.transactions, data.tree, today, links, pending]);
   const spent = live ? b.items.filter((i) => i.kind === 'expense') : [];
   const group = spent.reduce((a, i) => a + inBook(i, i.amount), 0);
   const net = live ? bookNets(b.people, b.items)[ledger.meId] ?? 0 : 0;
@@ -212,6 +212,16 @@ function Detail({ trip, b = null, ledger = null }) {
               <div key={c.id ?? 'none'}><Tile name={categoryIcon(data.tree, c.id)} size={30} /><span>{c.name}</span><i><u style={{ width: `${Math.max(2, Math.round(c.total / catTop * 100))}%` }} /></i><b className="num">{fmt(c.total)}</b></div>
             ))}
           </div>
+        </Section>
+      )}
+      {s.pays.length > 1 && (
+        <Section title="怎麼付的">
+          <div className="card trip-cats">
+            {s.pays.map((c) => { const a = data.accById.get(c.id); const fo = c.id === data.friendsOwe?.id; return (
+              <div key={c.id}><Tile name={fo ? 'people' : accountIcon(a)} size={30} /><span>{fo ? '別人先付' : a?.name ?? '？'}</span><i><u style={{ width: `${Math.max(2, Math.round(c.total / s.pays[0].total * 100))}%` }} /></i><b className="num">{fmt(c.total)}</b></div>
+            ); })}
+          </div>
+          {s.pays.some((c) => c.id !== data.friendsOwe?.id) && trip.book && <p className="small muted" style={{ margin: '6px 4px 0' }}>包含先幫別人付的</p>}
         </Section>
       )}
       {s.on > 0 && s.days.length > 1 && s.days.length <= 31 && (

@@ -64,6 +64,16 @@ describe('記進我的帳本', () => {
     expect(rows(yen, { meId: 'c' })).toEqual([]);
     expect(rows(exp({ amount: 300, payer: 'a', shares: { a: 300 } })).map((x) => [x.type, x.amount])).toEqual([['expense', 300]]);
   });
+  test('好幾個人一起付：各付多少都對得上結算', () => {
+    const it = exp({ amount: 1000, payer: 'a', payers: { a: 700, b: 300 }, shares: { a: 500, b: 500 } });
+    expect(checkItem(it)).toBeNull(); expect(checkItem({ ...it, payers: { a: 700, b: 200 } })).toMatch('不一樣');
+    expect(bookNets(people, [it])).toEqual({ a: 200, b: -200, c: 0 });
+    const r = rows(it); expect(eff(r, 'bank')).toBe(-700); expect(eff(r, 'fo')).toBe(200);
+    // 我付的比我的部分少：差的算我欠
+    const q = rows(it, { meId: 'b' }); expect(q.map((x) => [x.type, x.account_id, x.amount])).toEqual([['expense', 'bank', 300], ['expense', 'fo', 200]]); expect(q[1].note).toBe('晚餐（我付）');
+    const y = exp({ currency: 'JPY', rate: 0.2, amount: 9000, payer: 'b', payers: { a: 1000, b: 8000 }, shares: { a: 3000, b: 3000, c: 3000 } });
+    const z = rows(y, { feePct: 1.5 }); expect(eff(z, 'fo')).toBe(bookNets(people, [y]).a); expect(eff(z, 'bank')).toBe(-203); expect(z.map((x) => x.orig_amount)).toEqual([1000, 2000]);
+  });
   test('還款：我給、我收', () => {
     const pay = { kind: 'pay', date: '2026-08-21', currency: 'TWD', rate: 1, amount: 338, payer: 'a', shares: { b: 338 } };
     expect(rows(pay)[0]).toMatchObject({ type: 'transfer', account_id: 'bank', to_account_id: 'fo', amount: 338 });

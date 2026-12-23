@@ -1,8 +1,8 @@
 // 共用分帳本畫面（登入的人和拿連結進來的訪客共用）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Field, Icon, Page, Section, Sheet, Tile, Toggle, UIProvider, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Page, Section, Sheet, Tile, Toggle, UIProvider, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
-import { bookKeys, bookNets, bookSettles, checkItem, inBook, involves, linkOf, openBook, openRow, sealBook, sealRow } from '../lib/splitbook.js';
+import { bookKeys, bookNets, bookSettles, checkItem, inBook, involves, linkOf, openBook, openRow, payerText, paysOf, sealBook, sealRow } from '../lib/splitbook.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
 import { todayStr } from '../lib/dates.js';
@@ -159,7 +159,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
                   <Tile name={it.kind === 'pay' ? 'coins' : (it.cat || 'receipt')} round size={38} />
                   <div className="main">
                     <div className="title">{it.kind === 'pay' ? `${nameOf(it.payer)} → ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
-                    <div className="sub">{it.kind === 'pay' ? '還款' : `${nameOf(it.payer)} 付 ${fmt(it.amount, it.currency)}`}{mark ? ` · ${mark}` : ''}</div>
+                    <div className="sub">{it.kind === 'pay' ? '還款' : `${payerText(it, nameOf)} 付 ${fmt(it.amount, it.currency)}`}{mark ? ` · ${mark}` : ''}</div>
                   </div>
                   <div className="value">
                     {it.kind === 'pay' ? <b className="num">{fmt(it.amount, it.currency)}</b>
@@ -218,6 +218,9 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
   const [amount, setAmount] = useState(original ? String(original.amount) : '');
   const [rate, setRate] = useState(original ? String(original.rate) : '1');
   const [payer, setPayer] = useState(original?.payer ?? me);
+  // 好幾個人一起付：填其他人付多少，剩下的算 payer 付
+  const [multi, setMulti] = useState(!!original?.payers);
+  const [pays, setPays] = useState(() => Object.fromEntries(Object.entries(original?.payers ?? {}).filter(([id]) => id !== original.payer).map(([k, v]) => [k, String(v)])));
   const [who, setWho] = useState(() => new Set(original ? Object.keys(original.shares) : people.map((p) => p.id)));
   const [fixed, setFixed] = useState(() => (original ? Object.fromEntries(Object.entries(original.shares).map(([k, v]) => [k, String(v)])) : {}));
   const [custom, setCustom] = useState(!!original && !isPay && new Set(Object.values(original.shares).map(String)).size > 1);
@@ -250,12 +253,16 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
   const total = num(amount) ?? 0;
   const shares = splitShares(total, list.map((p) => (custom ? num(fixed[p.id]) : null)));
   const shareOf = Object.fromEntries(list.map((p, i) => [p.id, round2(shares[i])]));
+  const otherPays = multi ? Object.fromEntries(people.filter((p) => p.id !== payer && num(pays[p.id]) > 0).map((p) => [p.id, round2(num(pays[p.id]))])) : {};
+  const restPay = round2(total - Object.values(otherPays).reduce((a, v) => a + v, 0));
+  const payers = Object.keys(otherPays).length ? { ...(restPay ? { [payer]: restPay } : {}), ...otherPays } : null;
   const toggle = (id) => setWho((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const build = () => {
     const it = isPay
       ? { ...original, amount: total, date, currency, rate: num(rate), note: note.trim() }
-      : { kind: 'expense', title: title.trim() || '花費', cat, date, currency, amount: total, rate: num(rate), payer, shares: shareOf, note: note.trim() };
+      : { kind: 'expense', title: title.trim() || '花費', cat, date, currency, amount: total, rate: num(rate), payer, shares: shareOf, note: note.trim(), ...(payers ? { payers } : {}) };
+    if (restPay < 0) throw new Error('大家付的加起來超過總額了');
     if (isPay) it.shares = { [Object.keys(original.shares)[0]]: total };
     const err = checkItem(it);
     if (err) throw new Error(err);
@@ -263,7 +270,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
     return { kind: isPay ? 'pay' : 'expense', ...clean };
   };
   const receiver = isPay ? Object.keys(original.shares)[0] : null;
-  const iPay = isPay ? original.payer === me || receiver === me : payer === me;
+  const iPay = isPay ? original.payer === me || receiver === me : payers ? Number(payers[me] ?? 0) > 0 : payer === me;
   const myShare = isPay ? 0 : shareOf[me] ?? 0;
   const related = !!ledger && (iPay || myShare > 0);
   const save = () => run(async () => {
@@ -315,6 +322,20 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
             <Field label="誰付的">
               <div className="chips">{people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={payer === p.id} onClick={() => setPayer(p.id)}>{p.name}</button>)}</div>
             </Field>
+            {people.length > 1 && (multi ? (
+              <Group label="各付多少" hint="沒填的算 0">
+                <div className="list">
+                  {people.map((p) => (
+                    <div key={p.id} className="item">
+                      <span className="grow">{p.name}</span>
+                      {p.id === payer ? <span className={`num ${restPay < 0 ? 'expense' : 'muted'}`}>{fmt(restPay, currency)}</span>
+                        : <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${p.name}付了多少`} value={pays[p.id] ?? ''} placeholder="0" onChange={(e) => setPays({ ...pays, [p.id]: e.target.value })} />}
+                    </div>
+                  ))}
+                </div>
+                <button type="button" className="link small" onClick={() => { setMulti(false); setPays({}); }}>改回一個人付</button>
+              </Group>
+            ) : <button type="button" className="link small" style={{ justifySelf: 'start', marginTop: -6 }} onClick={() => setMulti(true)}>這筆不只一個人付？</button>)}
             <Field label="誰要分" hint={custom ? '每個人填自己的金額，沒填的人平分剩下的' : '平分'}>
               <div className="list">
                 {people.map((p) => (
@@ -334,8 +355,9 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, onClose }) {
         )}
         {related && (
           <div className="formlist">
-            <div className="frow"><span className="lbl">我的帳本</span><span className="grow small muted">{isPay ? '順便記一筆轉帳' : myShare > 0 ? `我的部分 ${fmt(myShare, currency)}` : '幫大家付的'}</span><Toggle label="記進我的帳本" checked={mineOn} onChange={setMineOn} /></div>
-            {mineOn && iPay && <div className="frow"><span className="lbl">{isPay && receiver === me ? '收到哪裡' : '付款帳戶'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} onChange={setAcc} /></div></div>}
+            <div className="frow"><span className="lbl">我的帳本</span><span className="grow small muted">{isPay ? '順便記一筆轉帳' : myShare > 0 ? `我的部分 ${fmt(myShare, currency)}` : total > 0 ? '幫大家付的' : ''}</span><Toggle label="記進我的帳本" checked={mineOn} onChange={setMineOn} /></div>
+            {mineOn && iPay && ledger.recentAccs().length > 1 && <div className="chips pay-chips" role="group" aria-label="最近用的付款方式">{ledger.recentAccs().map((a) => <button key={a.id} type="button" className="chip" aria-pressed={acc === a.id} onClick={() => setAcc(a.id)}>{a.name}</button>)}</div>}
+            {mineOn && iPay && <div className="frow"><span className="lbl">{isPay && receiver === me ? '收到哪裡' : '我用什麼付'}</span><div className="ctrl"><AccountSelect className="" value={acc} filter={ledger.usable} onChange={setAcc} /></div></div>}
             {mineOn && myShare > 0 && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={catId} onChange={(id) => { pickedCat.current = true; setCatId(id); }} /></div></div>}
           </div>
         )}
@@ -393,7 +415,7 @@ function SettleSheet({ b, nets, me, nameOf, ledger, onClose }) {
 function MembersSheet({ b, me, onClose }) {
   const [run, busy] = useAction();
   const [name, setName] = useState('');
-  const used = useMemo(() => new Set(b.items.flatMap((i) => [i.payer, ...Object.keys(i.shares ?? {})])), [b.items]);
+  const used = useMemo(() => new Set(b.items.flatMap((i) => [...Object.keys(paysOf(i)), ...Object.keys(i.shares ?? {})])), [b.items]);
   const { prompt, confirm } = useUI();
   return (
     <Sheet title="成員" onClose={onClose}>

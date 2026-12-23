@@ -97,6 +97,8 @@ describe('旅行', () => {
     const hotel = tx({ category_id: 'go', amount: 3000, group_id: 'h', occurred_at: at('2026-05-01') });
     const links = tripLinks({ splitBooks: [{ token: 'T', rec: ['h'], sig: { z: '1' } }] }, { ...trip, book: 'T' });
     expect([...links]).toEqual(['h', 'z']); expect(tripLinks({}, trip)).toBe(null);
+    const lent = tx({ type: 'transfer', source: 'split', account_id: 'bank', to_account_id: 'fo', amount: 3000, to_amount: 3000, group_id: 'h', occurred_at: at('2026-05-01') });
+    expect(tripSummary({ ...trip, book: 'T' }, [hotel, lent, { ...a, account_id: 'cash' }], tree, T, { links, foId: 'fo' }).pays).toEqual([{ id: 'bank', total: 6000 }, { id: 'cash', total: 200 }]);
     expect(tripSummary({ ...trip, book: 'T' }, [hotel, a], tree, T, { links, pending: 500 })).toMatchObject({ total: 3700, before: 3000, on: 200, pending: 500, perDay: 175 });
   });
   test('狀態', () => { expect(tripState(trip, '2026-08-15')).toEqual({ s: 'before', n: 2 }); expect(tripState(trip, '2026-08-18')).toEqual({ s: 'now', n: 2 }); expect(tripState(trip, T).s).toBe('after'); });

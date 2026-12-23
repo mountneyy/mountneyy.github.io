@@ -18,7 +18,7 @@ import { CURRENCIES, round2 } from './lib/money.js';
 import { addDays, cmp, localDate, sortByTime, startOfDayIso, tms, todayStr } from './lib/dates.js';
 import { markPaid, readBills, undoPaid } from './lib/bills.js';
 import { checkExpense, expenseRows, settleRow } from './lib/groups.js';
-import { itemSig, ledgerRows } from './lib/splitbook.js';
+import { itemSig, ledgerRows, myPart } from './lib/splitbook.js';
 
 const Ctx = createContext(null);
 export const useLedger = () => useContext(Ctx);
@@ -921,7 +921,7 @@ export function LedgerProvider({ backend, user, children }) {
         sig[p.id] = itemSig(p.item, meId);
         if (p.keep) continue;
         const { item } = p; const date = item.date;
-        const needAcc = item.kind === 'pay' || item.payer === meId;
+        const needAcc = item.kind === 'pay' || myPart(item, meId).paid > 0;
         const acc = p.accountId ? d.accById.get(p.accountId) : null;
         if (needAcc && !acc) throw new Error('請選付錢的帳戶');
         const share = Number(item.shares?.[meId] ?? 0);

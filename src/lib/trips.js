@@ -25,7 +25,7 @@ export const inTrip = (trip, t, links = null) => {
 };
 /** 這趟的統計：總額、出發前、途中、每天、各分類（最上層） */
 /** links：tripLinks()；pending：分帳本裡還沒記進帳本的、我的部分（台幣），先算進總額 */
-export function tripSummary(trip, txns, tree, today, { links = null, pending = 0 } = {}) {
+export function tripSummary(trip, txns, tree, today, { links = null, pending = 0, foId = null } = {}) {
   const list = sortByTime(txns.filter((t) => inTrip(trip, t, links)), true);
   const v = (t) => Number(t.amount) * Number(t.fx_rate || 1) * (t.refund_of ? -1 : 1);
   let total = 0; let before = 0; const cats = new Map(); const days = new Map();
@@ -37,10 +37,16 @@ export function tripSummary(trip, txns, tree, today, { links = null, pending = 0
     const c = cats.get(root?.id ?? '') ?? { id: root?.id ?? null, name: root?.name ?? '未分類', total: 0 };
     c.total += x; cats.set(root?.id ?? '', c);
   }
+  // 每種付款方式付了多少（幫別人墊的也算，因為是從這個帳戶出去的）
+  const pays = new Map(); const groups = new Set(list.map((t) => t.group_id).filter(Boolean));
+  const paid = (id, x) => pays.set(id, (pays.get(id) ?? 0) + x);
+  for (const t of list) if (!t.refund_of) paid(t.account_id, v(t));
+  for (const t of txns) if (t.type === 'transfer' && t.source === 'split' && t.group_id && (groups.has(t.group_id) || links?.has(t.group_id)) && t.to_account_id === foId) paid(t.account_id, Number(t.amount) * Number(t.fx_rate || 1));
   const st = tripState(trip, today); const gone = st.s === 'after' ? tripDays(trip) : st.s === 'now' ? st.n : 0;
   const on = total - before; total += pending;
   const left = trip.budget > 0 ? trip.budget - total : null; const rest = st.s === 'now' ? tripDays(trip) - st.n + 1 : 0;
   return {
+    pays: [...pays].map(([id, x]) => ({ id, total: Math.round(x) })).filter((x) => x.total > 0).sort((a, b) => b.total - a.total),
     list, total: Math.round(total), before: Math.round(before), on: Math.round(on), pending: Math.round(pending), perDay: gone ? Math.round((on + pending) / gone) : null,
     cats: [...cats.values()].map((c) => ({ ...c, total: Math.round(c.total) })).sort((a, b) => b.total - a.total),
     days: Array.from({ length: Math.min(60, tripDays(trip)) }, (_, i) => addDays(trip.from, i)).map((d) => ({ d, total: Math.round(days.get(d) ?? 0) })),
