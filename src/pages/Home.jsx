@@ -27,6 +27,7 @@ export function PendingList() {
   const { openEntry, openTrade, confirm, toast } = useUI();
   const [run, busy] = useAction();
   const [divSheet, setDivSheet] = useState(null);   // 機器人送來的股息：打開股利表單確認
+  const [all, setAll] = useState(false);
   const pend = useMemo(() => data.pending.map((p) => guessInbox(p, data)), [data]);
   const divs = data.dividendDue.due;
   if (!data.pending.length && !divs.length) return null;
@@ -83,17 +84,30 @@ export function PendingList() {
     const x = p.payload ?? {};
     const acc = data.accById.get(x.account_id);
     if (!acc || acc.currency !== 'TWD' || !data.tree.byId.get(x.category_id)) { openFromPending(p); return; }
-    await run(() => actions.saveTxn({
-      type: 'expense', amount: x.amount, account_id: acc.id, category_id: x.category_id, occurred_at: x.at, note: x.merchant ?? '',
-      fx_rate: 1, is_exception: false, pending_item_id: p.id, source: 'card',
-    }), '已記好');
+    await run(() => saveCard(p), '已記好');
   }
+  // 金額、帳戶、分類都清楚的可以一次記好；可能重複的、外幣的、券商的還是要一筆一筆看
+  const twdAcc = (id) => data.accById.get(id)?.currency === 'TWD';
+  const easy = pend.filter((p) => {
+    if (p.source === 'card') return !p.payload?.maybe_dup && Number(p.payload?.amount) > 0 && twdAcc(p.payload?.account_id) && data.tree.byId.has(p.payload?.category_id);
+    const rule = p.source === 'recurring' && data.recurring_rules.find((r) => r.id === p.recurring_id);
+    return rule && p.due_date <= today && twdAcc(rule.account_id) && (!rule.to_account_id || twdAcc(rule.to_account_id));
+  });
+  async function confirmAll() {
+    if (!(await confirm(`把 ${easy.length} 筆都記好？金額、帳戶、分類照清單上的。`, { ok: '全部記好' }))) return;
+    await run(async () => { for (const p of easy) { if (p.source === 'card') await saveCard(p); else await actions.confirmRecurring(p); } }, `記好 ${easy.length} 筆`);
+  }
+  const saveCard = (p) => actions.saveTxn({
+    type: 'expense', amount: p.payload.amount, account_id: p.payload.account_id, category_id: p.payload.category_id, occurred_at: p.payload.at, note: p.payload.merchant ?? '',
+    fx_rate: 1, is_exception: false, pending_item_id: p.id, source: 'card',
+  });
+  const LIMIT = 3; const rest = all ? 0 : Math.max(0, pend.length - LIMIT);
   async function skip(p) {
     if (await confirm('跳過這次，不記帳？', { ok: '跳過' })) run(() => actions.skipPending(p), '已跳過');
   }
 
   return (
-    <Section title={`待確認（${pend.length + divs.length}）`}>
+    <Section title={`待確認（${pend.length + divs.length}）`} action={easy.length > 1 && <button type="button" className="link" disabled={busy} onClick={confirmAll}>全部記好（{easy.length}）</button>}>
       <div className="list">
         {divs.map((x) => (
           <div key={x.key} className="item" style={{ flexWrap: 'wrap' }}>
@@ -109,7 +123,7 @@ export function PendingList() {
             </div>
           </div>
         ))}
-        {pend.map((p) => {
+        {(rest ? pend.slice(0, LIMIT) : pend).map((p) => {
           const rule = data.recurring_rules.find((r) => r.id === p.recurring_id);
           const acc = data.accById.get(rule?.account_id ?? p.payload?.brokerage_account_id);
           const card = p.source === 'card';
@@ -143,6 +157,7 @@ export function PendingList() {
             </div>
           );
         })}
+        {rest > 0 && <button type="button" className="item small muted" onClick={() => setAll(true)}><span className="grow">還有 {rest} 筆</span><Icon name="chev" className="chev" /></button>}
       </div>
       {divSheet && <DividendSheet initial={divSheet} onClose={() => setDivSheet(null)} />}
     </Section>
@@ -189,15 +204,18 @@ export function WorthCard({ big = false, eye = true }) {
   const bal = useBal();
   const inc = data.settings.worthIncludeStocks;
   const total = inc ? data.worth.total : data.worthNoStocks;
+  const stocks = data.accounts.some((a) => a.type === 'brokerage');
   return (
     <div className="card hero" style={{ gap: 6 }}>
       <div className="row-flex">
         <Tile name="layers" size={32} />
-        <span className="label grow">淨資產{inc ? '（含股票）' : '（不含股票）'}</span>
+        <span className="label grow">淨資產{stocks && !inc ? '（不含股票）' : ''}</span>
         {eye && <EyeButton />}
-        <button className="chip" aria-pressed={inc} onClick={() => run(() => actions.updateSettings({ worthIncludeStocks: !inc }))} style={{ minHeight: 30, fontSize: 13 }}>
-          含股票
-        </button>
+        {stocks && (
+          <button className="chip" aria-pressed={inc} onClick={() => run(() => actions.updateSettings({ worthIncludeStocks: !inc }))} style={{ minHeight: 30, fontSize: 13 }}>
+            含股票
+          </button>
+        )}
       </div>
       <button className="row-flex" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => go('worth')} aria-label="看淨資產走勢">
         <span className={`num grow ${big ? 'big' : ''}`} style={big ? undefined : { fontSize: 26, fontWeight: 700 }}>{bal(fmt(total))}</span>
@@ -344,6 +362,7 @@ export default function Home() {
       <button className="iconbtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
     </>}>
       <HomeNotices />
+      <PendingList />
       <HamsterInvite />
       {homeShowWorth && <WorthCard />}
       <div className="card" style={{ padding: '10px 8px 14px', display: 'grid', gap: 12 }}
@@ -362,7 +381,7 @@ export default function Home() {
         </div>
         {data.settings.homeShowMonth !== false && <>
         <div className="row-flex" style={{ padding: '0 8px' }}>
-          <span className="label small muted grow">{m} 月收支{data.useExc ? (incExc ? '（含例外）' : '（不含例外）') : ''}</span>
+          <span className="label small muted grow">{m} 月收支{data.useExc && !incExc ? '（不含例外）' : ''}</span>
           {data.useExc && (
             <button className="chip" aria-pressed={incExc} onClick={() => run(() => actions.updateSettings({ includeExceptions: !incExc }))} style={{ minHeight: 30, fontSize: 13 }}>
               含例外
@@ -393,7 +412,6 @@ export default function Home() {
           : <div className="list"><Empty pose="hamster_t_low" title={data.transactions.length ? '這天沒有花錢' : '從第一筆開始'} /></div>}
       </Section>
 
-      <PendingList />
       {homeShowTemplates && <TemplateBar />}
     </Page>
   );

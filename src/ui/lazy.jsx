@@ -30,13 +30,13 @@ export function warmPages() {
   return () => clearTimeout(t);
 }
 
-/** 包住每一頁：網路不穩載不到這頁時，只有這頁顯示「再試一次」，底部選單還能用。其他錯誤照舊往外丟 */
+/** 包住每一頁：這頁壞掉或載不到時，只有這頁顯示提示，底部選單還能用；換頁就恢復 */
 export class PageFrame extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
   render() {
     const { err } = this.state;
-    if (err && !err.chunk) throw err;
+    if (err && !err.chunk) return <div className="auth"><p className="center">這一頁出了點問題<br />你記的帳沒有不見，可以先用別頁</p><button type="button" className="btn primary" onClick={() => location.reload()}>重新整理</button></div>;
     if (err) return <div className="auth"><p className="center">這一頁沒載到，可能是網路不穩</p><button type="button" className="btn primary" onClick={() => location.reload()}>再試一次</button></div>;
     return <Suspense fallback={null}>{this.props.children}</Suspense>;
   }

@@ -392,9 +392,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .utabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--line); }
 .utabs button { border: 0; background: none; padding: 10px 0; font-size: 17px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .utabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
-.pillrow { display: flex; gap: 10px; }
-.pill { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 8px 18px; font-size: 15px; font-weight: 700; }
-.pill[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* 報表：被例外篩選擋掉的提示 */
 .filtered-out { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px dashed var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 12px; padding: 8px 10px; font-size: 14px; }
@@ -1189,3 +1186,21 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .it-say { text-align: center; font-size: 15px; font-weight: 600; }
 .trip-owe { display: flex; align-items: center; gap: 10px; } .trip-owe b { font-size: 18px; }
 .stack { display: grid; gap: 12px; }
+
+/* 報表：年月和月／年切換同一排 */
+.period-row { justify-content: space-between; gap: 8px; }
+.period-row .seg { flex: none; grid-auto-columns: 46px; }
+.period-row .monthnav { margin-left: -8px; min-width: 0; }
+.period-row .monthnav b { min-width: 6em; }
+/* 明細：正在用的篩選條件，按一下取消 */
+.tag-x { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.tag-x svg { width: 14px; height: 14px; }
+/* 新手引導：現在有多少錢 */
+.guide-money { display: grid; gap: 10px; }
+.guide-money label { display: flex; align-items: center; gap: 10px; }
+.guide-money small { display: block; font-weight: 400; }
+.guide-money .input { width: 128px; flex: none; text-align: right; }
+/* 表單、對話框開著時，提示先收起來（不然會蓋住「儲存」） */
+:root:has(.sheet, .dialog, .guide-mask) .guide-tip { display: none; }
+.guide-money small { font-size: 12px; }
+.adv-filter .grid2 { grid-template-columns: 1fr; }

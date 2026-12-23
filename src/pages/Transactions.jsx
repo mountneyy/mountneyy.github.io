@@ -1,7 +1,7 @@
 // 明細：按月份（或自訂期間、全部）看交易；可依帳戶、分類、備註、類型、例外、金額篩選
 import { useMemo, useState, useDeferredValue } from 'react';
 import { useLedger } from '../store.jsx';
-import { Page, Seg, back } from '../ui/kit.jsx';
+import { Icon, Page, Seg, back } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { PeriodNav } from '../ui/PeriodPicker.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
@@ -35,7 +35,16 @@ export default function Transactions() {
   const [q, setQ] = useState('');
   const [adv, setAdv] = useState(NONE);
   const [showAdv, setShowAdv] = useState(false);
-  const advCount = ['type', 'exc'].filter((k) => adv[k] !== 'all').length + (num(adv.min) != null || num(adv.max) != null ? 1 : 0);
+  const lo$ = num(adv.min); const hi$ = num(adv.max);
+  const tags = [
+    accountId && { key: 'acc', label: data.accById.get(accountId)?.name ?? '帳戶', clear: () => setAccountId(null) },
+    categoryId && { key: 'cat', label: data.tree.byId.get(categoryId)?.name ?? '分類', clear: () => setCategoryId(null) },
+    adv.type !== 'all' && { key: 'type', label: { expense: '支出', income: '收入', transfer: '轉帳' }[adv.type], clear: () => setAdv((x) => ({ ...x, type: 'all' })) },
+    adv.exc !== 'all' && { key: 'exc', label: adv.exc === 'no' ? '不含例外' : '只看例外', clear: () => setAdv((x) => ({ ...x, exc: 'all' })) },
+    (lo$ != null || hi$ != null) && { key: 'amt', label: hi$ == null ? `${fmt(lo$)} 以上` : lo$ == null ? `${fmt(hi$)} 以下` : `${fmt(lo$)}～${fmt(hi$)}`, clear: () => setAdv((x) => ({ ...x, min: '', max: '' })) },
+  ].filter(Boolean);
+  const advCount = tags.length;
+  const clearAll = () => { setAdv(NONE); setAccountId(null); setCategoryId(null); };
 
   const find = useDeferredValue(q); // 打字優先，清單晚一點點更新
   const list = useMemo(() => {
@@ -79,6 +88,16 @@ export default function Transactions() {
       </div>
       {showAdv && (
         <div className="card form adv-filter">
+          <div className="grid2">
+            <AccountSelect value={accountId} onChange={setAccountId} includeHidden placeholder="所有帳戶" allowEmpty />
+            <div className="input row-flex" style={{ padding: '0 8px' }}>
+              <select aria-label="分類類型" value={kind} onChange={(e) => { setKind(e.target.value); setCategoryId(null); }} style={{ border: 0, background: 'none', width: 'auto' }}>
+                <option value="expense">支出</option><option value="income">收入</option>
+              </select>
+              <div className="frow" style={{ padding: 0, minHeight: 0, flex: 1 }}><div className="ctrl"><CategoryButton kind={kind} value={categoryId} onChange={setCategoryId} placeholder="所有分類" /></div></div>
+              {categoryId && <button className="link" onClick={() => setCategoryId(null)} aria-label="清除分類">✕</button>}
+            </div>
+          </div>
           <Seg label="類型" value={adv.type} onChange={setA('type')} options={[{ value: 'all', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '轉帳' }]} />
           {data.useExc && <Seg label="例外" value={adv.exc} onChange={setA('exc')} options={[{ value: 'all', label: '含例外' }, { value: 'no', label: '不含例外' }, { value: 'only', label: '只看例外' }]} />}
           <div className="row-flex">
@@ -87,19 +106,14 @@ export default function Transactions() {
             <span className="muted">～</span>
             <input className="input num" inputMode="numeric" aria-label="最高金額" placeholder="最高" value={adv.max} onChange={setA('max')} />
           </div>
-          {advCount > 0 && <button className="link small" onClick={() => setAdv(NONE)}>清除篩選</button>}
+          {advCount > 0 && <button type="button" className="link small" onClick={clearAll}>清除篩選</button>}
         </div>
       )}
-      <div className="grid2">
-        <AccountSelect value={accountId} onChange={setAccountId} includeHidden placeholder="所有帳戶" allowEmpty />
-        <div className="input row-flex" style={{ padding: '0 8px' }}>
-          <select aria-label="分類類型" value={kind} onChange={(e) => { setKind(e.target.value); setCategoryId(null); }} style={{ border: 0, background: 'none', width: 'auto' }}>
-            <option value="expense">支出</option><option value="income">收入</option>
-          </select>
-          <div className="frow" style={{ padding: 0, minHeight: 0, flex: 1 }}><div className="ctrl"><CategoryButton kind={kind} value={categoryId} onChange={setCategoryId} placeholder="所有分類" /></div></div>
-          {categoryId && <button className="link" onClick={() => setCategoryId(null)} aria-label="清除分類">✕</button>}
+      {!showAdv && tags.length > 0 && (
+        <div className="chips">
+          {tags.map((t) => <button key={t.key} type="button" className="chip tag-x" aria-label={`取消${t.label}`} onClick={t.clear}>{t.label}<Icon name="x" /></button>)}
         </div>
-      </div>
+      )}
       <div className="row-flex small muted" style={{ justifyContent: 'space-between' }}>
         <span>{list.length} 筆</span>
         <span className="num">收入 {fmt(s.income)} · 支出 {fmt(s.expense)}</span>

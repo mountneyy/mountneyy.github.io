@@ -375,7 +375,7 @@ export default function Bills({ arg }) {
             <Section title="每年固定要繳的">
               <div className="list">
                 {TAX_PRESETS.filter((p) => !taxes.some((b) => b.name === p.name)).map((p) => (
-                  <Item key={p.name} left={<Tile name={p.icon} tone="plain" />} title={p.name} sub={`${Number(p.open.slice(0, 2))} 月 · ${p.hint}`}>
+                  <Item key={p.name} left={<Tile name={p.icon} />} title={p.name} sub={`${Number(p.open.slice(0, 2))} 月 · ${p.hint}`}>
                     <button type="button" className="btn small" disabled={busy} aria-label={`加入${p.name}`} onClick={() => run(() => actions.updateSettings({ bills: [...readBills(data.settings), newTax(p)] }), `已加入，${p.name}開始繳會提醒`)}>加入</button>
                   </Item>
                 ))}

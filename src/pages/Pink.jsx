@@ -163,6 +163,7 @@ export function PinkHome() {
         </section>
 
         <HomeNotices />
+        <div ref={pendingRef} style={{ scrollMarginTop: 12 }}><PendingList /></div>
         {homeShowWorth && <WorthCard eye={false} />}
         {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
@@ -183,8 +184,6 @@ export function PinkHome() {
             {dayTxns.length ? <TxnList txns={dayTxns} /> : <PinkEmpty text={day === today ? '今天還沒有記帳喔！' : '這天沒有記帳'} />}
           </>
         ) : monthTxns.length ? <TxnList txns={monthTxns} /> : <PinkEmpty text="當期還沒有記帳喔！" />}
-
-        <div ref={pendingRef} style={{ scrollMarginTop: 12 }}><PendingList /></div>
       </main>
     </>
   );

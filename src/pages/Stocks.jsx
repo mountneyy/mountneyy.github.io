@@ -327,6 +327,27 @@ function LiveBoard({ rows }) {
   );
 }
 
+/** 新增證券戶：只問台股還是美股 */
+function NewBrokerage({ onClose }) {
+  const { data, actions } = useLedger();
+  const [run, busy] = useAction();
+  const [cur, setCur] = useState('TWD');
+  const [name, setName] = useState('');
+  const auto = cur === 'TWD' ? '台股' : '美股';
+  const save = async () => {
+    const nm = name.trim() || (data.accounts.some((a) => a.name === auto) ? `${auto}證券戶` : auto);
+    if (await run(() => actions.saveAccount({ name: nm, type: 'brokerage', currency: cur, opening_balance: 0, hidden: false }), '已新增')) onClose();
+  };
+  return (
+    <Sheet title="新增證券戶" onClose={onClose} onSave={save} saving={busy}>
+      <div className="form">
+        <Seg label="市場" value={cur} onChange={setCur} options={[{ value: 'TWD', label: '台股' }, { value: 'USD', label: '美股' }]} />
+        <Field label="名稱"><input className="input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={`${auto}，或券商的名字`} /></Field>
+      </div>
+    </Sheet>
+  );
+}
+
 export default function Stocks() {
   const { data, refreshPrices } = useLedger();
   // 開著股票頁時每分鐘重讀股價
@@ -343,6 +364,15 @@ export default function Stocks() {
   const divs = [...data.dividends].sort((a, b) => b.pay_date.localeCompare(a.pay_date)).slice(0, 6);
   const noPrice = rows.filter((r) => r.priceSource === 'cost');
 
+  if (!brokerages.length) {
+    return (
+      <Page title="股票" onBack={() => back('more')}>
+        <Empty pose="hamster_t_look" title="看你的股票賺多少">先加一個證券戶，再輸入手上的股票，市值和今天的漲跌會自動更新</Empty>
+        <button type="button" className="btn primary" style={{ justifySelf: 'center' }} onClick={() => setSheet({ kind: 'acc' })}>新增證券戶</button>
+        {sheet?.kind === 'acc' && <NewBrokerage onClose={() => setSheet(null)} />}
+      </Page>
+    );
+  }
   return (
     <Page title="股票" onBack={() => back('more')}>
       <LiveBoard rows={rows} />
@@ -352,7 +382,6 @@ export default function Stocks() {
         <button className="chip" onClick={() => setSheet({ kind: 'div' })}>＋ 股利</button>
         <button className="chip" onClick={() => setSheet({ kind: 'price' })}>手動股價</button>
       </div>
-      {!brokerages.length && <div className="notice warn">先到「帳戶」新增證券戶（類型選「證券戶」，例如：國泰台股 TWD、國泰美股 USD）。</div>}
       {noPrice.length > 0 && <div className="notice warn">{noPrice.map((r) => r.symbol).join('、')} 還沒有股價，市值暫時用成本計算。</div>}
 
       {brokerages.length > 0 && (
@@ -373,7 +402,7 @@ export default function Stocks() {
           </div>
         </Section>
       )}
-      {!rows.length && <div className="list"><Empty pose="hamster_t_look" title="還沒有持股" /></div>}
+      {!rows.length && <div className="list"><Empty pose="hamster_t_look" title="還沒有持股">按「期初持股」輸入手上已經有的，之後買賣再用「買進／賣出」</Empty></div>}
 
       {alloc.length > 0 && (
         <Section title="資產配置">
@@ -382,7 +411,7 @@ export default function Stocks() {
       )}
 
       <div className="notice row-flex wrap">
-        <span className="grow">這頁只看還持有的股票。已經賣掉的獲益記在交割戶，到「報表 › 收入 › 投資收入 › 股票獲利」查（虧損在「支出 › 其他支出 › 股票虧損」）。</span>
+        <span className="grow">已經賣掉的賺賠算在報表裡：賺的在「投資收入」，賠的在「其他支出」。</span>
         <button className="btn small" onClick={() => go('reports')}>看報表</button>
       </div>
 

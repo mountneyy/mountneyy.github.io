@@ -1,24 +1,16 @@
-// 新手引導：第一次打開的幾頁介紹（可以跳過），和每個功能第一次點進去時的小提示（按「知道了」就不再出現）。
+// 新手引導：第一次打開先設好帳戶餘額、記第一筆（可以跳過），和每個功能第一次點進去時的小提示（按「知道了」就不再出現）。
 // 記在設定：onboardingDone、tipsSeen（看過的提示）、tipsOff（全部不要提示）。
 import { useState } from 'react';
 import { useLedger } from '../store.jsx';
-
-const SLIDES = [
-  { title: '歡迎使用 Mountney', body: '記帳、看帳戶餘額、看股票，都在這裡。花一分鐘看一下怎麼用，也可以直接跳過，之後每個功能第一次點進去都會有小提示。' },
-  { title: '記一筆', body: '按「＋」（少女風是右下角的筆），打金額、選分類就好。常記的東西可以存成「範本」，在首頁一鍵記好。幫朋友代墊時打開「分帳」，會自動記到「應收款」。' },
-  { title: '待確認', body: '刷卡推播、固定收支（房租、訂閱）會先出現在首頁的「待確認」，看一下沒問題按「確認」就記好了。' },
-  { title: '刷卡自動記帳', body: '銀行 App 的刷卡通知可以自動送進來，不用自己記。到「更多 › 刷卡自動記帳」照著步驟設定一次就好。' },
-  { title: '你的資料', body: '金額、備註、帳戶和分類名稱會先加密才存到伺服器。忘記密碼就在登入畫面按「忘記密碼」用 Email 重設，資料不會不見。' },
-];
+import { Tile, useAction, useUI } from './kit.jsx';
 
 /** route 名稱 → 第一次進來的提示 */
 const TIPS = {
-  home: '用下方的「＋」（少女風是右下角的筆）記一筆。待確認、預算、淨資產都在首頁；不想看本月收支可以到「設定 › 首頁」關掉。',
-  accounts: '這裡是每個帳戶的餘額，點進去看明細。信用卡餘額是負的，代表還沒繳的卡費；繳卡費記成「轉帳」。',
-  transactions: '可以搜尋備註、用帳戶或分類篩選。點一筆就能修改或刪除。',
-  reports: '看錢花到哪裡去。點分類可以往下看細項，上面可以切換月、年。',
+  accounts: '點帳戶看明細，餘額跟實際不一樣時，裡面可以按「餘額不對？」校正。信用卡的負數是還沒繳的卡費，繳卡費記成「轉帳」。',
+  transactions: '可以搜尋備註，「篩選」裡可以選帳戶、分類、金額。點一筆就能修改或刪除。',
+  reports: '看錢花到哪裡去，點分類可以往下看細項。',
   budget: '設定每個月可以花多少，首頁會顯示這個月還剩多少。',
-  stocks: '先到「帳戶」新增證券戶，再用「買進／賣出」記成交，市值和損益會自動算。上面的「今日」可以看每檔今天的漲跌。',
+  stocks: '手上已經有的用「期初持股」輸入，之後買賣用「買進／賣出」，市值和損益會自動算。',
   templates: '把常記的東西存成範本，首頁按一下就記好，或帶入表單再改。',
   categories: '點分類可以改名、加子分類、或封存不用的。',
   goals: '設一個存錢目標，看看離目標還差多少。',
@@ -28,28 +20,77 @@ const TIPS = {
   taxyear: '把這一年的薪水、保險費、看醫生、房租加起來，5 月報稅時不用到處翻。',
   import: '從 CWMoney 或 Money+ 匯出的檔案可以在這裡匯入，之前的紀錄就不用重打。',
   cards: '照下面的步驟設定一次，之後刷卡就會自動進「待確認」。',
-  settings: '外觀、首頁要顯示什麼、記帳預設都在這裡。用不到「例外」的話可以在「報表」裡關掉。',
+  settings: '外觀、首頁要顯示什麼、記帳預設都在這裡。',
 };
 
+const START = [ // 新帳號：錢現在放在哪裡。填了金額的才建帳戶
+  { key: 'cash', name: '現金', type: 'cash', icon: 'cash' },
+  { key: 'bank', name: '銀行', type: 'bank', icon: 'bank' },
+  { key: 'epay', name: '電子支付', type: 'e_payment', icon: 'phone', hint: '悠遊卡、LINE Pay' },
+  { key: 'card', name: '信用卡', type: 'credit_card', icon: 'card', hint: '還沒繳的卡費' },
+];
+const amountOf = (v) => { const n = Number(String(v ?? '').replace(/[,\s$]/g, '')); return v && Number.isFinite(n) ? Math.abs(n) : null; };
+
 export function Onboarding() {
-  const { data, actions, backend } = useLedger();
+  const { data, actions } = useLedger();
+  const { openEntry } = useUI();
   const [i, setI] = useState(0);
   const [closing, setClosing] = useState(false);
+  const [money, setMoney] = useState({});
+  const [run, busy] = useAction();
   if (!data || data.settings.onboardingDone || closing) return null;
-  const slides = SLIDES.filter((x) => x.title !== '你的資料' || backend?.encrypted);
+  const fresh = !data.transactions.length; // 已經有資料的人（匯入過、換手機）不用再問一次
+  const steps = fresh ? ['hello', 'money', 'first'] : ['hello'];
+  const step = steps[i];
   const done = () => { setClosing(true); actions.updateSettings({ onboardingDone: true }).catch(() => {}); };
-  const s = slides[i];
-  const last = i === slides.length - 1;
+  const next = () => (i === steps.length - 1 ? done() : setI(i + 1));
+  const saveMoney = () => run(async () => {
+    for (const s of START) {
+      const n = amountOf(money[s.key]); if (n == null) continue;
+      const opening = s.type === 'credit_card' ? -n : n;
+      const have = data.accounts.find((a) => a.type === s.type && a.name === s.name);
+      if (have) await actions.updateRow('accounts', have.id, { opening_balance: opening });
+      else await actions.saveAccount({ name: s.name, type: s.type, currency: 'TWD', opening_balance: opening, hidden: false });
+    }
+    next();
+  });
   return (
     <div className="guide-mask" role="dialog" aria-modal="true" aria-label="新手引導">
       <div className="guide-card">
         <button type="button" className="link guide-skip" onClick={done}>跳過</button>
-        <div className="guide-dots" aria-hidden="true">{slides.map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</div>
-        <h2>{s.title}</h2>
-        <p>{s.body}</p>
+        {steps.length > 1 && <div className="guide-dots" aria-hidden="true">{steps.map((k) => <i key={k} className={k === step ? 'on' : ''} />)}</div>}
+        {step === 'hello' && (
+          <>
+            <h2>歡迎使用 Mountney</h2>
+            <p>花了多少、還剩多少，打開就看得到。{fresh ? '先花半分鐘把帳戶設好。' : '你的紀錄都在，可以直接用。'}</p>
+          </>
+        )}
+        {step === 'money' && (
+          <>
+            <h2>你現在有多少錢？</h2>
+            <p>填大概就好，之後都能改。沒有的留空。</p>
+            <div className="guide-money">
+              {START.map((s) => (
+                <label key={s.key}>
+                  <Tile name={s.icon} size={34} />
+                  <span className="grow">{s.name}{s.hint && <small className="muted">{s.hint}</small>}</span>
+                  <input className="input num" inputMode="numeric" placeholder="0" aria-label={`${s.name}金額`} value={money[s.key] ?? ''} onChange={(e) => setMoney({ ...money, [s.key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+        {step === 'first' && (
+          <>
+            <h2>記第一筆看看</h2>
+            <p>今天花的第一筆錢是什麼？打金額、選分類就好。以前用別的記帳 App，可以到「更多 › 匯入和匯出」把紀錄搬過來。</p>
+          </>
+        )}
         <div className="row-flex" style={{ gap: 8 }}>
-          {i > 0 && <button type="button" className="btn grow" onClick={() => setI(i - 1)}>上一步</button>}
-          <button type="button" className="btn primary grow" onClick={() => (last ? done() : setI(i + 1))}>{last ? '開始使用' : '下一步'}</button>
+          {step === 'first' && <button type="button" className="btn grow" onClick={done}>先逛逛</button>}
+          <button type="button" className="btn primary grow" disabled={busy} onClick={() => { if (step === 'money') saveMoney(); else if (step === 'first') { done(); openEntry({}); } else next(); }}>
+            {step === 'first' ? '記一筆' : i === steps.length - 1 ? '開始使用' : '下一步'}
+          </button>
         </div>
       </div>
     </div>
