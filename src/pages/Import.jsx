@@ -167,7 +167,7 @@ export default function Import() {
   }
 
   return (
-    <Page title="從其他 App 匯入" onBack={() => back('more')}>
+    <Page title="從其他 App 匯入" onBack={() => back('files')}>
       {step === 1 && (
         <>
           <div className="card prose">

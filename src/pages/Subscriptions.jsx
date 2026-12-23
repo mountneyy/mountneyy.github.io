@@ -1,7 +1,7 @@
-// 訂閱：每月扣款（停訂／重新訂閱）或一次付好幾個月（平攤、續訂）；最上面是每月訂閱總花費
+// 訂閱（顯示在「固定收支」頁）：每月扣款（停訂／重新訂閱）或一次付好幾個月（平攤、續訂）；最上面是每月訂閱總花費
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Item, Page, Section, Seg, Sheet, Toggle, back, useAction, useUI } from '../ui/kit.jsx';
+import { Field, Section, Seg, Sheet, Toggle, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { subscriptionStatus, prepaidEnd, renewedEnd, monthlyOf } from '../lib/subscriptions.js';
 import { describe, splitMine } from '../lib/recurring.js';
@@ -10,25 +10,7 @@ import { fmt } from '../lib/money.js';
 
 const BILLING = [{ value: 'monthly', label: '每月扣款' }, { value: 'prepaid', label: '一次付好幾個月' }];
 
-/** 從現有的固定收支挑一條變成訂閱 */
-function PickRecurring({ onClose }) {
-  const { data, actions } = useLedger();
-  const [run, busy] = useAction();
-  const linked = new Set(data.subscriptions.map((s) => s.recurring_id).filter(Boolean));
-  const rules = data.recurring_rules.filter((r) => r.type === 'expense' && !linked.has(r.id));
-  return (
-    <Sheet title="從固定收支加入" onClose={onClose}>
-      <div className="list">
-        {rules.length ? rules.map((r) => (
-          <Item key={r.id} title={r.name} sub={`${describe(r)} · ${fmt(r.amount)}${r.interval_unit !== 'month' || Number(r.interval_count) !== 1 ? ` · 每月約 ${fmt(monthlyOf(r))}` : ''}`}
-            onClick={async () => { if (!busy && await run(() => actions.setRecurringSubscription(r, true), `已加入 ${r.name}`)) onClose(); }} chevron />
-        )) : <Empty>沒有可以加入的支出固定收支</Empty>}
-      </div>
-    </Sheet>
-  );
-}
-
-function SubSheet({ original, onClose }) {
+export function SubSheet({ original, onClose }) {
   const { data, actions } = useLedger();
   const { confirm } = useUI();
   const [run, busy] = useAction();
@@ -118,7 +100,8 @@ function ActionSheet({ sub, mode, onClose }) {
   );
 }
 
-export default function Subscriptions() {
+/** 訂閱清單（固定收支頁的一段）：在訂中的列出來，停掉的收起來 */
+export function SubSection() {
   const { data } = useLedger();
   const [sheet, setSheet] = useState(null);
   const today = todayStr();
@@ -153,30 +136,19 @@ export default function Subscriptions() {
     );
   };
 
+  const [showEnded, setShowEnded] = useState(false);
+  if (!rows.length) return null;
   return (
-    <Page title="訂閱" onBack={() => back('more')}>
-      <div className="card hero">
-        <div>
-          <div className="label">每月訂閱</div>
-          <div className="big num">{fmt(monthly)}</div>
+    <>
+      <Section title="訂閱" action={active.length ? <span className="small muted num">每月 {fmt(monthly)}</span> : undefined}>
+        <div className="list">
+          {active.map(row)}
+          {ended.length > 0 && <button type="button" className="item small muted" onClick={() => setShowEnded(!showEnded)}>{showEnded ? '收起停掉的' : `停掉的 ${ended.length} 個`}</button>}
+          {showEnded && ended.map(row)}
         </div>
-        <div className="small muted">在訂 {active.length} 個 · 一年約 {fmt(monthly * 12)}</div>
-      </div>
-      <div className="grid2">
-        <button className="btn primary" onClick={() => setSheet({ kind: 'edit' })}>＋ 新增訂閱</button>
-        <button className="btn" onClick={() => setSheet({ kind: 'pick' })}>從固定收支加入</button>
-      </div>
-      <Section title="在訂中">
-        <div className="list">{active.length ? active.map(row) : <Empty pose="hamster_t_look" title="沒有在訂的">加進來就會提醒扣款日</Empty>}</div>
       </Section>
-      {ended.length > 0 && (
-        <Section title="已停">
-          <div className="list">{ended.map(row)}</div>
-        </Section>
-      )}
       {sheet?.kind === 'edit' && <SubSheet original={sheet.sub} onClose={() => setSheet(null)} />}
-      {sheet?.kind === 'pick' && <PickRecurring onClose={() => setSheet(null)} />}
-      {sheet && !['edit', 'pick'].includes(sheet.kind) && <ActionSheet sub={sheet.sub} mode={sheet.kind} onClose={() => setSheet(null)} />}
-    </Page>
+      {sheet && sheet.kind !== 'edit' && <ActionSheet sub={sheet.sub} mode={sheet.kind} onClose={() => setSheet(null)} />}
+    </>
   );
 }

@@ -1188,3 +1188,4 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .it-amt .input { font-size: 20px; min-height: 52px; } .it-amt select.input { font-size: 16px; }
 .it-say { text-align: center; font-size: 15px; font-weight: 600; }
 .trip-owe { display: flex; align-items: center; gap: 10px; } .trip-owe b { font-size: 18px; }
+.stack { display: grid; gap: 12px; }

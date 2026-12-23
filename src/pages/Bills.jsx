@@ -1,9 +1,11 @@
-// 帳單與保險：接下來要付的、每張帳單、保單、每年的稅。按「繳了」就換到下一期，順便記一筆
+// 固定收支：接下來要付的、訂閱、房租薪水、帳單、保單、每年的稅都在這頁。帳單按「繳了」就換到下一期，順便記一筆
 import { useEffect, useMemo, useState } from 'react';
 import { remember, useLedger } from '../store.jsx';
 import { Empty, Field, Group, Icon, Item, Page, Section, Seg, Sheet, Tile, Toggle, back, go, useAction, useBal, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { BILL_KINDS, BILL_PRESETS, EVERY, POLICY_TYPES, TAX_PRESETS, billState, cardOwed, covered, currentBill, defaultRemind, everyLabel, expiringPolicies, findCat, leftLabel, nextOn, readBills, recordedFor, shortDate, skipDue, taxDue, trend, upcoming, yearly } from '../lib/bills.js';
+import { SubSection, SubSheet } from './Subscriptions.jsx';
+import { RecurringSection, RecurringSheet } from './Manage.jsx';
 import { subscriptionStatus } from '../lib/subscriptions.js';
 import { addDays, dayLabel, localDate, todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
@@ -193,20 +195,35 @@ function BillSheet({ original, draft, onClose }) {
 }
 const ICONS = ['receipt', 'bolt', 'drop', 'gas', 'wifi', 'phone', 'home', 'book', 'car', 'shield', 'medical', 'percent', 'plane', 'heart', 'bank', 'layers'];
 
-/** 選要加哪一種帳單 */
+/** 選要加什麼：每次一樣的（房租、薪水、訂閱）走固定收支，每次不同的走帳單 */
 function AddSheet({ onPick, onClose }) {
   const { data } = useLedger();
-  const has = new Set(readBills(data.settings).filter((b) => !b.ended).map((b) => b.name));
-  const tile = (key, icon, name, draft) => (
-    <button key={key} type="button" className="bill-pick" onClick={() => onPick(draft)}><Tile name={icon} size={44} /><span>{name}</span></button>
+  const [other, setOther] = useState(false);
+  const has = new Set([...readBills(data.settings).filter((b) => !b.ended), ...data.recurring_rules].map((b) => b.name));
+  const tile = (key, icon, name, kind, draft) => (
+    <button key={key} type="button" className="bill-pick" onClick={() => onPick(kind, draft)}><Tile name={icon} size={44} /><span>{name}</span></button>
   );
+  const income = (re) => [...data.tree.byId.values()].find((n) => n.kind === 'income' && !n.archived && re.test(n.name))?.id ?? null;
+  if (other) {
+    return (
+      <Sheet title="每次金額一樣嗎？" onClose={onClose}>
+        <div className="list">
+          <Item left={<Tile name="repeat" />} title="一樣" sub="時間到提醒你，按確認就記好" onClick={() => onPick('rule', {})} />
+          <Item left={<Tile name="receipt" />} title="每次不同" sub="快到期提醒你，繳的時候再填金額" onClick={() => onPick('bill', { kind: 'other' })} />
+        </div>
+      </Sheet>
+    );
+  }
   return (
-    <Sheet title="新增帳單" onClose={onClose}>
+    <Sheet title="要加什麼" onClose={onClose}>
       <div className="bill-picks">
-        {tile('card', 'card', '信用卡', { kind: 'card', name: '', due: todayStr() })}
-        {BILL_PRESETS.filter((p) => !has.has(p.name)).map((p) => tile(p.name, p.icon, p.name, { kind: p.kind, name: p.name, icon: p.icon, every: p.every, category_id: findCat(data.tree, p.cat) }))}
-        {tile('ins', 'shield', '保險', { kind: 'insurance', every: 12 })}
-        {tile('other', 'receipt', '其他', { kind: 'other' })}
+        {!has.has('房租') && tile('rent', 'home', '房租', 'rule', { name: '房租', category_id: findCat(data.tree, /房租|租費|租金/) })}
+        {!has.has('薪水') && tile('pay', 'briefcase', '薪水', 'rule', { name: '薪水', type: 'income', category_id: income(/薪水|薪資/) })}
+        {tile('sub', 'calendar', '訂閱', 'sub', {})}
+        {tile('card', 'card', '信用卡', 'bill', { kind: 'card', name: '', due: todayStr() })}
+        {BILL_PRESETS.filter((p) => !has.has(p.name)).map((p) => tile(p.name, p.icon, p.name, 'bill', { kind: p.kind, name: p.name, icon: p.icon, every: p.every, category_id: findCat(data.tree, p.cat) }))}
+        {tile('ins', 'shield', '保險', 'bill', { kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) })}
+        <button type="button" className="bill-pick" onClick={() => setOther(true)}><Tile name="more" size={44} /><span>其他</span></button>
       </div>
     </Sheet>
   );
@@ -259,7 +276,7 @@ function DetailSheet({ bill, onPay, onEdit, onClose }) {
 }
 
 // ---------------------------------------------------------------- 頁面
-const TABS = [{ value: 'soon', label: '接下來' }, { value: 'bill', label: '帳單' }, { value: 'ins', label: '保險' }, { value: 'tax', label: '稅金' }];
+const TABS = [{ value: 'soon', label: '接下來' }, { value: 'bill', label: '訂閱帳單' }, { value: 'ins', label: '保險' }, { value: 'tax', label: '稅金' }];
 export default function Bills({ arg }) {
   const { data, actions } = useLedger();
   const bal = useBal();
@@ -297,7 +314,7 @@ export default function Bills({ arg }) {
     return (
       <div key={r.key} className="item">
         <Tile name={r.icon} />
-        <button type="button" className="main plain" onClick={() => (r.bill ? open(r.bill) : r.href ? go(r.href) : null)}>
+        <button type="button" className="main plain" onClick={() => (r.bill ? open(r.bill) : setTab('bill'))}>
           <div className="title">{r.name}</div>
           <div className={`sub ${left < 0 ? 'expense' : ''}`}>{leftLabel(left)} · {shortDate(r.date, today)}{r.kind === 'rule' ? ' · 固定收支' : r.kind === 'sub' ? ' · 訂閱' : ''}</div>
         </button>
@@ -318,8 +335,8 @@ export default function Bills({ arg }) {
   const endedList = (list) => list.length > 0 && <Section title="已結束"><div className="list">{list.map(row)}</div></Section>;
 
   return (
-    <Page title="帳單與保險" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => (tab === 'ins' ? add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) }) : tab === 'tax' ? add({ kind: 'tax', every: 12, icon: 'percent' }) : setSheet({ kind: 'add' }))}><Icon name="plus" /></button>}>
-      <Seg label="帳單與保險" value={tab} onChange={setTab} options={TABS} />
+    <Page title="固定收支" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => (tab === 'ins' ? add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) }) : tab === 'tax' ? add({ kind: 'tax', every: 12, icon: 'percent' }) : setSheet({ kind: 'add' }))}><Icon name="plus" /></button>}>
+      <Seg label="固定收支" value={tab} onChange={setTab} options={TABS} />
 
       {tab === 'soon' && (next.length ? (
         <>
@@ -331,14 +348,16 @@ export default function Bills({ arg }) {
           </div>
           {groups.map(([t, list]) => list.length > 0 && <Section key={t} title={t}><div className="list">{list.map(soonRow)}</div></Section>)}
         </>
-      ) : <Empty pose="a_stretch_1" title="30 天內沒有要付的" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增帳單</button>}>卡費、水電、手機費加進來，快到期會提醒你</Empty>)}
+      ) : <Empty pose="a_stretch_1" title="30 天內沒有要付的" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增</button>}>卡費、水電、手機費加進來，快到期會提醒你</Empty>)}
 
-      {tab === 'bill' && (others.length || endedOf((b) => b.kind !== 'insurance' && b.kind !== 'tax').length ? (
+      {tab === 'bill' && (others.length || data.recurring_rules.length || data.subscriptions.length || endedOf((b) => b.kind !== 'insurance' && b.kind !== 'tax').length ? (
         <>
-          <div className="list">{others.map(row)}</div>
+          {others.length > 0 && <Section title="繳的時候再填金額"><div className="list">{others.map(row)}</div></Section>}
+          <SubSection />
+          <RecurringSection />
           {endedList(endedOf((b) => b.kind !== 'insurance' && b.kind !== 'tax'))}
         </>
-      ) : <Empty pose="a_carry_1" title="還沒有帳單" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增帳單</button>}>繳完按「繳了」，會順便記好帳、換到下一期</Empty>)}
+      ) : <Empty pose="a_carry_1" title="還沒有固定要付的" action={<button type="button" className="btn primary" onClick={() => setSheet({ kind: 'add' })}>新增</button>}>房租、訂閱、卡費、水電加進來，時間到會提醒你</Empty>)}
 
       {tab === 'ins' && (ins.length || endedOf((b) => b.kind === 'insurance').length ? (
         <>
@@ -369,7 +388,9 @@ export default function Bills({ arg }) {
         </>
       )}
 
-      {sheet?.kind === 'add' && <AddSheet onClose={() => setSheet(null)} onPick={(draft) => add(draft)} />}
+      {sheet?.kind === 'add' && <AddSheet onClose={() => setSheet(null)} onPick={(kind, draft) => (kind === 'bill' ? add(draft) : setSheet({ kind, draft }))} />}
+      {sheet?.kind === 'rule' && <RecurringSheet draft={sheet.draft} onClose={() => { setSheet(null); setTab('bill'); }} />}
+      {sheet?.kind === 'sub' && <SubSheet onClose={() => { setSheet(null); setTab('bill'); }} />}
       {sheet?.kind === 'edit' && <BillSheet original={sheet.bill && readBills(data.settings).find((b) => b.id === sheet.bill.id)} draft={sheet.draft} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'detail' && <DetailSheet bill={sheet.bill} onPay={() => pay(sheet.bill)} onEdit={() => setSheet({ kind: 'edit', bill: sheet.bill })} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'pay' && <PaySheet bill={sheet.bill} onClose={() => setSheet(null)} />}

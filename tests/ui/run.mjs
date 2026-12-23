@@ -1,0 +1,109 @@
+// 自動把整個 app 點過一遍：bun run build 之後執行 node tests/ui/run.mjs
+// 有一項不對就回傳失敗，部署流程會停住，不會把壞掉的版本放上線
+import { begin, demo, demoDb, launch, login, ok, phone, results, serve, until } from './kit.mjs';
+import { FakeSupabase } from './fake-supabase.mjs';
+import { makeDb } from './data.mjs';
+
+const ROUTES = ['home', 'accounts', 'transactions', 'reports', 'more', 'budget', 'goals', 'stocks', 'bills', 'bills/bill', 'bills/ins', 'bills/tax', 'taxyear', 'people', 'trips/T1', 'auto', 'files', 'templates', 'categories', 'inbox', 'cards', 'import', 'export', 'worth', 'year', 'hamster', 'settings', 'privacy',
+  'friends', 'groups', 'trips', 'recurring', 'subscriptions']; // 最後一排是舊網址，要能轉到新的頁
+const D = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv', { timeZone: 'Asia/Taipei' });
+const SETTINGS = {
+  budget: { total: 15000, exceptionYear: 30000, categories: {} },
+  trips: [{ id: 'T1', name: '九州五天四夜自由行', from: D(-3), to: D(2), budget: 20000, add: [], skip: [] }],
+  bills: [{ id: 'b1', kind: 'utility', icon: 'bolt', name: '電費', every: 2, due: D(1), day: 1, remind: 7, paid: [], amount: 860 }, { id: 'b2', kind: 'insurance', ptype: 'medical', who: '本人', icon: null, name: '醫療險', every: 12, due: D(20), day: 1, until: D(25), remind: 7, paid: [], amount: 18650 }],
+};
+const app = await serve(['dist']); const trial = await serve(['dist-demo', 'public']);
+const browser = await launch();
+/** 按中間的＋，輸入金額、選分類、儲存 */
+async function record(g, amount, parent, leaf) {
+  await g.locator('.tab-add').click(); await g.locator('.keypad').waitFor();
+  for (const k of amount) await g.locator(`.keypad [data-k="${k}"]`).click();
+  await g.locator('.keypad .ok').click(); await g.locator('.catcard').click();
+  await g.locator('.cp', { hasText: parent }).first().click(); await g.locator('.cp', { hasText: leaf }).first().click();
+  await g.locator('.catcard', { hasText: leaf }).waitFor(); await g.getByRole('button', { name: '儲存' }).first().click();
+}
+const only = process.argv[2];
+const suites = {
+  /** 每一頁、每種外觀都打得開，不會壞掉、不會左右捲 */
+  async pages() {
+    for (const [name, o, extra] of [['經典', {}, {}], ['深色 320px', { dark: true, width: 320 }, {}], ['少女風', {}, { theme: 'pink' }]]) {
+      begin(`每一頁（${name}）`);
+      const g = await phone(browser, { base: trial.url, ...o }); await demo(g, { ...SETTINGS, ...extra });
+      for (const r of ROUTES) {
+        await g.go(r); await g.waitForTimeout(r === 'hamster' ? 900 : 120);
+        const x = await g.evaluate(() => ({ t: document.getElementById('root').innerText, w: document.documentElement.scrollWidth - innerWidth }));
+        ok(x.t.trim().length > 20 && !/出錯|這一頁沒載到/.test(x.t), `${r} 打得開`); ok(x.w <= 1, `${r} 沒有超出畫面（${x.w}px）`);
+        const e = g.errors.splice(0); ok(!e.length, `${r} 沒有錯誤 ${e[0] ?? ''}`);
+      }
+      await g.context().close();
+    }
+  },
+  /** 平常會做的事：記、改、刪、繳帳單、股利入帳 */
+  async daily() {
+    begin('平常會做的事');
+    const g = await phone(browser, { base: trial.url }); await demo(g, SETTINGS);
+    const n = async () => (await demoDb(g)).transactions.length; const n0 = await n();
+    await record(g, '137', '飲食', '午餐');
+    ok(await until(async () => (await n()) === n0 + 1), '記一筆存得進去');
+    const t = (await demoDb(g)).transactions.at(-1); ok(t.amount === 137 && (await demoDb(g)).categories.find((c) => c.id === t.category_id)?.name === '午餐', '金額和分類對');
+    await g.go('transactions'); await g.locator('.item', { hasText: '137' }).first().click(); await g.waitForTimeout(400);
+    await g.getByRole('button', { name: /刪除/ }).first().click(); await g.locator('.dialog').getByRole('button', { name: /刪除/ }).click();
+    ok(await until(async () => (await n()) === n0), '刪得掉');
+    await g.go('home'); await g.locator('.duebills').getByRole('button', { name: '電費繳了' }).click(); await g.locator('.sheet').waitFor(); await g.waitForTimeout(500);
+    if (await g.getByText('記一筆新的').count()) await g.getByText('記一筆新的').click();
+    if (await g.locator('.sheet select').first().inputValue() === '') await g.locator('.sheet select').first().selectOption({ index: 1 });
+    await g.locator('.sheet').getByRole('button', { name: '繳了' }).last().click();
+    ok(await until(async () => (await demoDb(g)).profiles[0].settings.bills[0].paid.length === 1), '繳帳單會換到下一期'); ok((await n()) === n0 + 1, '順便記了一筆');
+    const dv = (await demoDb(g)).dividends.length; await g.locator('.item', { hasText: '股利' }).getByRole('button', { name: '入帳了' }).first().click();
+    ok(await until(async () => (await demoDb(g)).dividends.length === dv + 1), '股利入帳');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 正式版：登入、別台改的同步到、離線記帳再上傳 */
+  async online() {
+    begin('登入、同步、離線');
+    const fake = new FakeSupabase(makeDb()); const db = fake.db; const g = await phone(browser, { base: app.url, fake }); await login(g);
+    ok((await g.innerText('body')).includes('待確認'), '登入後看得到首頁');
+    db.transactions.push({ ...db.transactions[0], id: '99999999-9999-4999-8999-999999999999', amount: 654321, occurred_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    await g.goto(`${g.home}/index.html`); ok(await until(async () => (await g.innerText('body')).includes('654,321')), '別台記的會同步過來');
+    fake.down = true; await g.goto(`${g.home}/index.html`); ok(await until(async () => (await g.innerText('body')).includes('離線中'), 9000), '沒網路也打得開');
+    const n = db.transactions.length;
+    await record(g, '77', '飲食', '午餐'); await g.waitForTimeout(800); ok(db.transactions.length === n, '離線時先存在手機');
+    fake.down = false; await g.evaluate(() => dispatchEvent(new Event('online')));
+    ok(await until(() => db.transactions.length === n + 1 && db.transactions.at(-1).amount === 77, 9000), '有網路後自動上傳，只有一筆');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 旅行分帳：兩個人一起記，帳戶和應收款對得上 */
+  async split() {
+    begin('旅行分帳（兩個人）');
+    const fake = new FakeSupabase(makeDb({ txns: 0 })); const db = fake.db; const id = (n) => db.accounts.find((a) => a.name === n).id;
+    const eff = (n) => Math.round(db.transactions.reduce((x, t) => x - (t.account_id === id(n) ? Number(t.amount) : 0) + (t.to_account_id === id(n) ? Number(t.to_amount) : 0), 0) * 100) / 100;
+    const g = await phone(browser, { base: app.url, fake }); await login(g);
+    const sheet = g.locator('.sheet'); const save = async () => { await sheet.getByRole('button', { name: '儲存', exact: true }).first().click(); await g.waitForTimeout(900); };
+    const wake = async (x) => { await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await x.waitForTimeout(900); };
+    await g.go('people'); await g.getByRole('button', { name: '開始' }).click(); await g.locator('.sheet .item', { hasText: '旅行' }).click(); await g.getByLabel('名稱', { exact: true }).fill('福岡'); await g.getByLabel('你的名字').fill('小綠'); await save();
+    ok(await until(() => db.profiles[0].settings.trips?.[0]?.book), '開旅行順便開分帳本'); const token = db.profiles[0].settings.trips[0].book;
+    const f = await phone(browser, { base: app.url, fake }); await f.goto(`${app.url}/index.html#split/${token}`); await f.getByPlaceholder('你的名字').fill('小明'); await f.getByRole('button', { name: '加入' }).click(); await f.waitForTimeout(700);
+    const friend = async (title, amt) => { await f.getByRole('button', { name: '＋ 記一筆' }).click(); await f.getByLabel('買了什麼').fill(title); await f.getByPlaceholder('金額').fill(String(amt)); await f.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await f.waitForTimeout(700); };
+    await friend('晚餐', 1200); await wake(g); ok(await until(() => eff('應收款') === -600), `朋友付的，我的部分自動記好（${eff('應收款')}）`);
+    await g.locator('.btn.primary', { hasText: '記一筆' }).click(); await g.getByPlaceholder('金額').fill('3000'); await g.getByLabel('買了什麼').fill('飯店'); await sheet.locator('.more-acc select').selectOption(id('現金')); await save();
+    ok(await until(() => eff('應收款') === 900 && eff('現金') === -3000), `我付的，幫別人墊的進應收款（${eff('應收款')}）`); ok((await g.innerText('body')).includes('小明 要給你'), '寫出誰要給誰');
+    await f.locator('.item', { hasText: '晚餐' }).click(); await f.getByPlaceholder('金額').fill('2000'); await f.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await f.waitForTimeout(700); await wake(g);
+    ok(await until(() => eff('應收款') === 500), `朋友改金額會跟著改（${eff('應收款')}）`);
+    await g.getByRole('button', { name: '收到了' }).first().click(); await g.waitForTimeout(300); await sheet.getByRole('button', { name: '收到了' }).click(); ok(await until(() => eff('應收款') === 0), '結清後應收款歸零');
+    const n = db.transactions.length; await g.reload(); await g.waitForTimeout(2500); ok(db.transactions.length === n, '重新打開不會多記');
+    ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
+  },
+};
+for (const [k, fn] of Object.entries(suites)) {
+  if (only && only !== k) continue;
+  // 一組失敗就重跑一次；兩次都失敗才算真的壞（避免機器太慢造成的誤判）
+  for (let round = 1; round <= 2; round++) {
+    const before = results.fail.length;
+    try { await fn(); } catch (e) { ok(false, `中斷：${e.message.split('\n').slice(0, 3).join(' ')}`); }
+    if (results.fail.length === before) break;
+    if (round === 1) { results.fail.length = before; console.log('  再試一次'); }
+  }
+}
+await browser.close(); app.close(); trial.close();
+console.log(`\n${results.pass} 項通過，${results.fail.length} 項失敗`); for (const f of results.fail) console.log(`✗ ${f}`);
+process.exit(results.fail.length ? 1 : 0);

@@ -25,6 +25,8 @@ jobs:
       - run: bun run build
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      - name: 用瀏覽器把整個 app 點過一遍（假資料；失敗就不會上線）
+        run: node tests/ui/run.mjs
       - name: 有設定 repo Variables 的話，用它覆蓋 public/config.js（只放 publishable key）
         if: ${{ vars.SUPABASE_URL != '' }}
         env:

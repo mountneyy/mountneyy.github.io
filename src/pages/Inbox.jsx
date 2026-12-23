@@ -25,7 +25,7 @@ export default function Inbox() {
   useEffect(() => { if (api) api.list().then(setTokens).catch(() => setTokens([])); }, [api]);
 
   if (user.demo || !api) {
-    return <Page title="iPhone 捷徑" onBack={() => back('more')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
+    return <Page title="iPhone 捷徑" onBack={() => back('auto')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
   }
 
   async function create(label) {
@@ -46,7 +46,7 @@ export default function Inbox() {
   const body = JSON.stringify({ token: fresh?.token ?? '記帳碼', item: { amount: '金額', category: '分類', note: '備註' } });
 
   return (
-    <Page title="iPhone 捷徑" onBack={() => back('more')}>
+    <Page title="iPhone 捷徑" onBack={() => back('auto')}>
       {fresh && (
         <div className="card form token-card">
           <b>你的記帳碼</b>

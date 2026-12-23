@@ -8,6 +8,7 @@ import { useSplitLedger } from '../ui/useSplitLedger.jsx';
 import { bookSettles, inBook, payerText } from '../lib/splitbook.js';
 import { inTrip, readTrips, tripDays, tripLinks, tripState, tripSummary } from '../lib/trips.js';
 import { addDays, dayLabel, localDate, sortByTime, todayStr } from '../lib/dates.js';
+import { shortDate } from '../lib/bills.js';
 import { fmt } from '../lib/money.js';
 import { twdOf, uid } from '../lib/ledger.js';
 
@@ -40,7 +41,7 @@ async function pickBook({ value, me, name, backend, settings }) {
   return { book: r.token, patch: { splitBooks: [...(settings.splitBooks ?? []), { token: r.token, me: r.me, name, rec: [], auto: true }], splitName: me.trim() } };
 }
 
-function TripSheet({ original, onClose }) {
+export function TripSheet({ original, onClose }) {
   const { data, actions, backend, user } = useLedger();
   const { confirm } = useUI();
   const [run, busy] = useAction();
@@ -68,7 +69,7 @@ function TripSheet({ original, onClose }) {
   }
   async function remove() {
     if (!(await confirm(`刪除「${original.name}」？記好的帳${original.book ? '和朋友那邊的' : ''}不會被刪。`, { ok: '刪除', danger: true }))) return;
-    if (await run(() => actions.updateSettings({ trips: list.filter((t) => t.id !== original.id) }), '已刪除')) { onClose(); back('trips'); }
+    if (await run(() => actions.updateSettings({ trips: list.filter((t) => t.id !== original.id) }), '已刪除')) { onClose(); back('people'); }
   }
   return (
     <Sheet title={original ? '修改旅行' : '新增旅行'} onClose={onClose} onSave={save} saving={busy}>
@@ -219,7 +220,7 @@ function Detail({ trip, b = null, ledger = null }) {
     ['gear', '修改旅行', '名稱、日期、預算', () => setSheet('edit')],
   ];
   return (
-    <Page title={trip.name} onBack={() => back('trips')} right={<button className="iconbtn" aria-label="更多" onClick={() => setSheet('menu')}><Icon name="more" /></button>}>
+    <Page title={trip.name} onBack={() => back('people')} right={<button className="iconbtn" aria-label="更多" onClick={() => setSheet('menu')}><Icon name="more" /></button>}>
       <div className="card bill-hero">
         <span className="small muted">{range(trip)} · {stateText(trip, today)}</span>
         <b className="num">{fmt(s.total)}</b>
@@ -263,22 +264,19 @@ function Detail({ trip, b = null, ledger = null }) {
   );
 }
 
+/** 旅行清單的列（「跟別人的錢」頁用） */
+export function useTripRows() {
+  const { data } = useLedger();
+  const today = todayStr();
+  return useMemo(() => [...readTrips(data.settings)].sort((a, b) => (a.from < b.from ? 1 : -1)).map((t) => {
+    const s = tripSummary(t, data.transactions, data.tree, today, { links: tripLinks(data.settings, t) });
+    return { id: t.id, name: t.name, sub: `${stateText(t, today)} · ${shortDate(t.from, today)}–${shortDate(t.to, today)}`, total: s.total };
+  }), [data.settings, data.transactions, data.tree, today]);
+}
+
 export default function Trips({ id }) {
   const { data, backend, user } = useLedger();
-  const [add, setAdd] = useState(false);
-  const today = todayStr();
-  const trips = readTrips(data.settings);
-  const rows = useMemo(() => [...trips].sort((a, b) => (a.from < b.from ? 1 : -1)).map((t) => ({ t, s: tripSummary(t, data.transactions, data.tree, today, { links: tripLinks(data.settings, t) }) })), [trips, data.transactions, data.tree, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const one = id && trips.find((t) => t.id === id);
-  if (one) return one.book && backend.split && !user.demo ? <SharedDetail trip={one} key={one.book} /> : <Detail trip={one} />;
-  return (
-    <Page title="旅行" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增旅行" onClick={() => setAdd(true)}><Icon name="plus" /></button>}>
-      {rows.length ? (
-        <div className="list">
-          {rows.map(({ t, s }) => <Item key={t.id} left={<Tile name="plane" />} title={t.name} sub={`${range(t)} · ${stateText(t, today)}`} value={<span className="num">{fmt(s.total)}</span>} valueSub={s.perDay != null ? `一天 ${fmt(s.perDay)}` : undefined} onClick={() => go('trips', t.id)} />)}
-        </div>
-      ) : <Empty pose="a_walk_1" title="去哪裡玩？" action={<button type="button" className="btn primary" onClick={() => setAdd(true)}>新增旅行</button>}>設好日期，那幾天花的錢會自動算在一起。以前去過的也可以補</Empty>}
-      {add && <TripSheet onClose={() => setAdd(false)} />}
-    </Page>
-  );
+  const one = readTrips(data.settings).find((t) => t.id === id);
+  if (!one) return <Page title="旅行" onBack={() => back('people')}><Empty title="找不到這趟旅行" /></Page>;
+  return one.book && backend.split && !user.demo ? <SharedDetail trip={one} key={one.book} /> : <Detail trip={one} />;
 }

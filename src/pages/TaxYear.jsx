@@ -54,7 +54,7 @@ export default function TaxYear() {
       sub={note ?? (r.rows[k].manual ? '自己填的' : r.rows[k].count ? `${r.rows[k].count} 筆` : '沒有紀錄')} value={<span className="num">{fmt(S(k))}</span>} />
   );
   return (
-    <Page title="報稅整理" onBack={() => back('more')}>
+    <Page title="報稅整理" onBack={() => back('bills')}>
       <Seg label="年度" value={year} onChange={setYear} options={[now - 1, now].map((y) => ({ value: y, label: `${y} 年` }))} />
       <div className="card bill-hero"><span className="small muted">{year} 年的收入，{year + 1} 年 5 月報</span><b className="words">{head[0]}</b><span className="small muted">{head[1]}</span></div>
 

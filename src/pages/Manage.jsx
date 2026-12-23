@@ -5,49 +5,58 @@ import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { exceptionSource, parentOptions, validateCategory } from '../lib/categories.js';
 import { describe, nextDate, splitMine, UNIT_LABEL } from '../lib/recurring.js';
-import { currentBill, dueBills, readBills } from '../lib/bills.js';
-import { readTrips } from '../lib/trips.js';
+import { currentBill, dueBills, readBills, shortDate } from '../lib/bills.js';
 import { TXN_LABEL } from '../lib/ledger.js';
-import { dayLabel, todayStr } from '../lib/dates.js';
+import { todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 
-/** 「更多」的項目：[頁面, 圖示, 名稱, 小字] */
+/** 「更多」的項目：[頁面, 圖示, 名稱, 小字]。性質一樣的放同一頁，入口越少越好找 */
 export function useMoreLinks() {
   const { data, user } = useLedger();
   const today = todayStr();
   const bills = readBills(data.settings).filter((b) => !b.ended);
   const due = dueBills(bills.map((b) => currentBill(b, { accById: data.accById, txns: data.transactions }, today)), today).length;
+  const fo = data.friendsOwe; const owe = fo ? Math.round(data.balances.get(fo.id) ?? 0) : 0;
   return [
     ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠'],
     ['transactions', 'doc', '明細', ''],
-    ['friends', 'people', '應收款', data.friendsOwe && data.balances.get(data.friendsOwe.id) > 0 ? `未收 ${Math.round(data.balances.get(data.friendsOwe.id)).toLocaleString()}` : ''],
-    ['groups', 'people', '分帳本', (data.settings.splitBooks ?? []).length ? `${data.settings.splitBooks.length} 本` : '旅行、室友'],
-    ['goals', 'star', '存錢目標', (data.settings.goals ?? []).length ? `${data.settings.goals.length} 個目標` : ''],
-    ['bills', 'receipt', '帳單與保險', due ? `${due} 筆快到期` : bills.length ? `${bills.length} 筆` : '卡費、水電、稅金'],
-    ['trips', 'plane', '旅行', readTrips(data.settings).length ? `${readTrips(data.settings).length} 趟` : '一趟花了多少'],
-    ['taxyear', 'percent', '報稅整理', ''],
-    ['year', 'calendar', '年度回顧', ''],
-    ['budget', 'wallet', '預算', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '未設定'],
+    ['bills', 'receipt', '固定收支', due ? `${due} 筆快到期` : '帳單、訂閱、保險、稅金'],
+    ['people', 'people', '跟別人的錢', owe > 0 ? `還沒收 ${owe.toLocaleString()}` : '旅行、分帳、誰欠誰'],
+    ['budget', 'wallet', '預算和目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月花多少、存錢'],
     ['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`],
-    ['templates', 'bolt', '範本', `${data.templates.length} 個`],
-    ['recurring', 'repeat', '固定收支', `${data.recurring_rules.filter((r) => r.active).length} 個進行中`],
-    ['subscriptions', 'calendar', '訂閱', data.subscriptions.length ? `${data.subscriptions.length} 個` : ''],
+    ['year', 'calendar', '年度回顧', '一年花了多少'],
+    ['auto', 'bolt', '快速記帳', '刷卡自動記、捷徑、範本'],
     ['categories', 'tag', '分類', ''],
-    ['inbox', 'phone', 'iPhone 捷徑', 'Siri 記一筆'],
-    ['cards', 'card', '刷卡自動記帳', '銀行推播自動記'],
-    ['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'],
-    ['export', 'download', '匯出 CSV', ''],
+    ['files', 'upload', '匯入和匯出', 'CWMoney、Money+、CSV'],
     ['settings', 'gear', '設定', user.demo ? '試用模式' : user.email],
   ];
 }
 
+/** 只有幾個連結的小頁 */
+function Hub({ title, links }) {
+  return (
+    <Page title={title} onBack={() => back('more')}>
+      <div className="list">{links.map(([href, icon, name, sub]) => <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={name} sub={sub} chevron />)}</div>
+    </Page>
+  );
+}
+export function AutoHub() {
+  const { data } = useLedger();
+  return <Hub title="快速記帳" links={[
+    ['cards', 'card', '刷卡自動記帳', '刷卡通知一來就自動記'],
+    ['inbox', 'phone', 'iPhone 捷徑', '用 Siri 記一筆'],
+    ['templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常買的存起來，一鍵記好'],
+  ]} />;
+}
+export const FilesHub = () => <Hub title="匯入和匯出" links={[['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '用 Excel 打開']]} />;
+
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
-  const groups = [['', ['hamster']], ['帳目', ['transactions', 'budget', 'goals', 'trips', 'year', 'stocks']], ['要繳的錢', ['bills', 'subscriptions', 'taxyear']], ['跟別人的錢', ['friends', 'groups']], ['自動和快速記', ['inbox', 'cards', 'recurring', 'templates']], ['資料', ['categories', 'import', 'export', 'settings']]];
+  const groups = [['', ['hamster']], ['', ['transactions', 'bills', 'people', 'budget', 'stocks', 'year']], ['', ['auto', 'categories', 'files', 'settings']]];
   return (
     <Page title="更多">
       {groups.map(([label, keys]) => (
-        <Section key={label || 'top'} title={label || undefined}>
+        <Section key={keys[0]} title={label || undefined}>
           <div className="list">
             {keys.map((k) => links.get(k)).filter(Boolean).map(([href, icon, title, sub]) => (
               <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={title} sub={sub || undefined} chevron />
@@ -114,7 +123,7 @@ export function Templates() {
   const list = [...data.templates].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'zh-Hant'));
   const ids = list.map((t) => t.id);
   return (
-    <Page title="範本" onBack={() => back('more')} right={<>
+    <Page title="範本" onBack={() => back('auto')} right={<>
       {list.length > 1 && <button className="link" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '排序'}</button>}
       {!sorting && <button className="iconbtn" aria-label="新增範本" onClick={() => setEdit({})}><Icon name="plus" /></button>}
     </>}>
@@ -148,13 +157,13 @@ const normSplit = (s) => (s ? (s.mode === 'equal'
   ? { mode: 'equal', people: Math.max(2, Math.round(Number(s.people) || 2)), who: (s.who ?? '').trim() }
   : { mode: 'fixed', mine: Number(s.mine) || 0, who: (s.who ?? '').trim() }) : null);
 
-function RecurringSheet({ original, onClose }) {
+export function RecurringSheet({ original, draft, onClose }) {
   const { data, actions } = useLedger();
   const { confirm } = useUI();
   const [run, busy] = useAction();
   const linkedSub = original ? data.subscriptions.some((s) => s.recurring_id === original.id) : false;
   const [f, setF] = useState(() => original ? { ...original, amount: String(Number(original.amount)), end_date: original.end_date ?? '', subscription: linkedSub }
-    : { name: '', type: 'expense', account_id: null, to_account_id: null, category_id: null, amount: '', note: '', interval_unit: 'month', interval_count: 1, start_date: todayStr(), end_date: '', active: true });
+    : { name: '', type: 'expense', account_id: null, to_account_id: null, category_id: null, amount: '', note: '', interval_unit: 'month', interval_count: 1, start_date: todayStr(), end_date: '', active: true, ...draft });
   const [err, setErr] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
   const setSplitField = (k, v) => setF((x) => ({ ...x, split: { ...x.split, [k]: v } }));
@@ -186,7 +195,7 @@ function RecurringSheet({ original, onClose }) {
             : <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind={f.type} value={f.category_id} onChange={set('category_id')} /></div></div>}
           <div className="frow"><label htmlFor="rnote">備註</label><div className="ctrl"><input id="rnote" value={f.note} onChange={set('note')} placeholder="選填" /></div></div>
           {f.type === 'expense' && (
-            <div className="frow"><span className="lbl">訂閱</span><span className="grow small muted">出現在訂閱頁</span>
+            <div className="frow"><span className="lbl">訂閱</span><span className="grow small muted">列在訂閱那一段</span>
               <Toggle label="訂閱" checked={!!f.subscription} onChange={(v) => setF((x) => ({ ...x, subscription: v }))} /></div>
           )}
           {f.type === 'expense' && (
@@ -228,24 +237,28 @@ function RecurringSheet({ original, onClose }) {
   );
 }
 
-export function Recurring() {
+/** 每次金額一樣的（房租、薪水）：固定收支頁的一段；勾了「訂閱」的列在訂閱那段 */
+export function RecurringSection() {
   const { data } = useLedger();
   const [edit, setEdit] = useState(null);
+  const subs = new Set(data.subscriptions.map((s) => s.recurring_id).filter(Boolean));
+  const rows = data.recurring_rules.filter((r) => !subs.has(r.id));
+  if (!rows.length) return null;
   return (
-    <Page title="固定收支" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增固定收支" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
+    <Section title="時間到自動提醒你記">
       <div className="list">
-        {data.recurring_rules.length ? data.recurring_rules.map((r) => {
+        {rows.map((r) => {
           const acc = data.accById.get(r.account_id);
           const nd = nextDate(r);
           return (
-            <Item key={r.id} onClick={() => setEdit(r)} title={<>{r.name}{!r.active && <span className="badge"> 暫停</span>}</>}
-              sub={`${data.subscriptions.some((s) => s.recurring_id === r.id) ? '訂閱 · ' : ''}${describe(r)}${r.split ? ` · 分帳${r.split.mode === 'equal' ? ` ${r.split.people} 人` : ''}` : ''} · ${nd ? `下次 ${dayLabel(nd)}` : '已結束'} · ${acc?.name ?? ''}`}
+            <Item key={r.id} left={<Tile name={r.category_id ? categoryIcon(data.tree, r.category_id) : 'repeat'} />} onClick={() => setEdit(r)} title={<>{r.name}{!r.active && <span className="badge"> 暫停</span>}</>}
+              sub={`${nd ? `下次 ${shortDate(nd, todayStr())}` : '已結束'} · ${describe(r)}${r.split ? ` · 分帳${r.split.mode === 'equal' ? ` ${r.split.people} 人` : ''}` : ''}`}
               value={<Money value={r.amount} currency={acc?.currency} tone={r.type === 'expense' ? 'expense' : r.type === 'income' ? 'income' : ''} />} />
           );
-        }) : <Empty pose="hamster_t_look" title="還沒有固定收支">房租、薪水這種每月都有的，時間到自動記</Empty>}
+        })}
       </div>
-      {edit && <RecurringSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
-    </Page>
+      {edit && <RecurringSheet original={edit} onClose={() => setEdit(null)} />}
+    </Section>
   );
 }
 

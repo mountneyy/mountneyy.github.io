@@ -90,7 +90,7 @@ export default function CardCapture() {
   useEffect(() => { if (api) api.list().then((l) => setCount(l.length)).catch(() => setCount(0)); }, [api]);
 
   if (user.demo || !api) {
-    return <Page title="刷卡自動記帳" onBack={() => back('more')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
+    return <Page title="刷卡自動記帳" onBack={() => back('auto')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
   }
   const copy = async (text, what = '已複製') => {
     try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('複製失敗，請長按選取'); }
@@ -106,7 +106,7 @@ export default function CardCapture() {
   const Copy = ({ text, label }) => <button type="button" className="btn small" onClick={() => copy(text, `已複製${label}`)}>複製{label}</button>;
 
   return (
-    <Page title="刷卡自動記帳" onBack={() => back('more')}>
+    <Page title="刷卡自動記帳" onBack={() => back('auto')}>
       <div className="card small">刷卡後銀行跳通知，Mountney 首頁「待確認」就會多一筆，按確認就記好。</div>
       <Seg label="手機" value={os} onChange={setOs} options={[{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }]} />
 

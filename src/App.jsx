@@ -13,7 +13,7 @@ import Accounts, { AccountDetail } from './pages/Accounts.jsx';
 import Transactions from './pages/Transactions.jsx';
 import Reports, { ReportCategory, ReportTxns } from './pages/Reports.jsx';
 import Stocks, { StockDetail, TradeSheet } from './pages/Stocks.jsx';
-import { Categories, More, Recurring, Templates } from './pages/Manage.jsx';
+import { AutoHub, Categories, FilesHub, More, Templates } from './pages/Manage.jsx';
 import Hamster, { HamsterAuto } from './pages/Hamster.jsx';
 import Goals from './pages/Goals.jsx';
 import { createLocalBackend } from './data/local.js';
@@ -23,15 +23,13 @@ import { hasSupabase, SUPABASE } from './config.js';
 import { appearanceOf, statusBarColor } from './lib/themes.js';
 import { PageFrame, lazyPage, warmPages } from './ui/lazy.jsx';
 
-const Subscriptions = lazyPage(() => import('./pages/Subscriptions.jsx'));
 const Inbox = lazyPage(() => import('./pages/Inbox.jsx'));
-const Friends = lazyPage(() => import('./pages/Friends.jsx'));
 const Year = lazyPage(() => import('./pages/Year.jsx'));
 const Bills = lazyPage(() => import('./pages/Bills.jsx'));
 const TaxYear = lazyPage(() => import('./pages/TaxYear.jsx'));
 const Trips = lazyPage(() => import('./pages/Trips.jsx'));
 const Worth = lazyPage(() => import('./pages/Worth.jsx'));
-const Groups = lazyPage(() => import('./pages/Groups.jsx'));
+const People = lazyPage(() => import('./pages/Groups.jsx'));
 const GroupDetail = lazyPage(() => import('./pages/Groups.jsx'), 'GroupDetail');
 const SplitRoute = lazyPage(() => import('./pages/Groups.jsx'), 'SplitRoute');
 const GuestSplit = lazyPage(() => import('./pages/SplitBook.jsx'), 'GuestSplit');
@@ -92,7 +90,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', people: 'more', auto: 'more', files: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -137,14 +135,15 @@ function Shell({ openEntry }) {
     case 'stocks': page = <Stocks />; break;
     case 'stock': page = <StockDetail id={route.arg} key={route.arg} />; break;
     case 'templates': page = <Templates />; break;
-    case 'recurring': page = <Recurring />; break;
-    case 'subscriptions': page = <Subscriptions />; break;
+    // 舊網址：固定收支、訂閱都併到同一頁
+    case 'recurring': case 'subscriptions': page = <Bills arg="bill" />; break;
+    case 'auto': page = <AutoHub />; break;
+    case 'files': page = <FilesHub />; break;
     case 'categories': page = <Categories />; break;
     case 'import': page = <Import />; break;
     case 'inbox': page = <Inbox />; break;
     case 'cards': page = <CardCapture />; break;
-    case 'friends': page = <Friends />; break;
-    case 'groups': page = <Groups />; break;
+    case 'people': case 'friends': case 'groups': page = <People />; break;
     case 'group': page = <GroupDetail id={route.arg} key={route.arg} />; break;
     case 'split': page = <SplitRoute token={route.arg} key={route.arg} />; break;
     case 'hamster': page = <Hamster />; break;
@@ -152,7 +151,7 @@ function Shell({ openEntry }) {
     case 'goals': page = <Goals />; break;
     case 'bills': page = <Bills arg={route.arg} />; break;
     case 'taxyear': page = <TaxYear />; break;
-    case 'trips': page = <Trips id={route.arg} key={route.arg ?? 'list'} />; break;
+    case 'trips': page = route.arg ? <Trips id={route.arg} key={route.arg} /> : <People />; break;
     case 'year': page = <Year />; break;
     case 'export': page = <Export />; break;
     case 'settings': page = <Settings />; break;

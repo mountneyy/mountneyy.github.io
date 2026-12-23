@@ -1,7 +1,7 @@
 // 預算：一般支出每月一個額度、例外一年一個額度；主分類可以另外設
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Icon, Page, Section, Tile, categoryIcon, go, useAction } from '../ui/kit.jsx';
+import { Icon, Item, Page, Section, Tile, categoryIcon, go, useAction } from '../ui/kit.jsx';
 import { fmt } from '../lib/money.js';
 import { monthLabel, monthRange, thisMonth, todayStr } from '../lib/dates.js';
 import { PeriodNav } from '../ui/PeriodPicker.jsx';
@@ -135,6 +135,7 @@ export default function Budget() {
         </div>
         <p className="small muted" style={{ margin: '6px 4px 0' }}>{data.useExc ? '不含例外，包含子分類。' : '包含子分類。'}</p>
       </Section>
+      <Section title="存錢"><div className="list"><Item left={<Tile name="star" />} title="存錢目標" sub={(data.settings.goals ?? []).length ? `${data.settings.goals.length} 個` : '想買什麼，看還差多少'} onClick={() => go('goals')} /></div></Section>
     </Page>
   );
 }

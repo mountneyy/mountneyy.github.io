@@ -1,25 +1,24 @@
 // 應收款：「應收款」帳戶按人分，誰還欠多少、哪幾筆；收回時一鍵記還款
 import { useMemo, useState } from 'react';
 import { remember, useLedger } from '../store.jsx';
-import { Empty, Icon, Page, Tile, back, useUI } from '../ui/kit.jsx';
+import { Icon, Section, Tile, go, useUI } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { fmt } from '../lib/money.js';
 import { friendBalances } from '../lib/friends.js';
+import { readTrips } from '../lib/trips.js';
 
-export default function Friends() {
+/** 誰欠我、我欠誰（「跟別人的錢」頁的一段）。旅行和分帳本的在那邊結，點了直接過去 */
+export function FriendCards() {
   const { data } = useLedger();
   const { openEntry } = useUI();
   const [open, setOpen] = useState(null);
   const [showDone, setShowDone] = useState(false);
   const fo = data.friendsOwe;
   const people = useMemo(() => (fo ? friendBalances(data.transactions, fo.id) : []), [data.transactions, fo]);
-  if (!fo) return <Page title="應收款" onBack={() => back('more')}><Empty>找不到「應收款」帳戶</Empty></Page>;
+  if (!fo) return null;
 
   const owing = people.filter((p) => Math.abs(p.balance) >= 0.005);
   const done = people.filter((p) => Math.abs(p.balance) < 0.005);
-  const total = owing.reduce((x, p) => x + Math.max(0, p.balance), 0);
-  const owe = owing.reduce((x, p) => x + Math.max(0, -p.balance), 0);
-
   function collect(p) {
     const to = [remember.get('lastAccount'), data.settings.defaultAccountId].find((id) => id && id !== fo.id && data.accById.get(id) && !data.accById.get(id).hidden);
     openEntry({
@@ -40,8 +39,20 @@ export default function Friends() {
     });
   }
 
+  const bookOf = (p) => !p.noName && (data.settings.splitBooks ?? []).find((b) => b.name === p.name);
   const card = (p) => {
     const k = p.key ?? p.name;
+    const book = bookOf(p);
+    if (book) {
+      const trip = readTrips(data.settings).find((t) => t.book === book.token);
+      return (
+        <div key={k} className="list"><button type="button" className="item" onClick={() => (trip ? go('trips', trip.id) : go('split', book.token))}>
+          <Tile name={trip ? 'plane' : 'people'} round size={40} />
+          <div className="main"><div className="title">{p.name}</div><div className="sub">{p.balance > 0 ? '還沒收' : '還沒給'}，點進去看是誰</div></div>
+          <b className={`num ${p.balance < 0 ? 'expense' : 'income'}`}>{fmt(Math.abs(p.balance))}</b><Icon name="chev" className="chev" />
+        </button></div>
+      );
+    }
     return (
     <div key={k} className="card friend">
       <button type="button" className="friend-head" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
@@ -60,25 +71,17 @@ export default function Friends() {
     );
   };
 
+  if (!people.length) return null;
   return (
-    <Page title="應收款" onBack={() => back('more')}>
-      <div className="card hero">
-        <div>
-          <div className="label">應收總額</div>
-          <div className="big num income">{fmt(total)}</div>
-          <div className="small muted">{owing.filter((p) => !p.noName).length} 個人{owing.some((p) => p.noName) ? ` · ${owing.filter((p) => p.noName).length} 筆沒寫名字` : ''}{owe > 0.005 ? ` · 你欠別人 ${fmt(owe)}` : ''}</div>
-        </div>
+    <Section title="還沒還的">
+      <div className="stack">
+        {owing.length ? owing.map(card) : <div className="card small muted center">大家都還清了</div>}
+        {people.some((p) => p.noName && Math.abs(p.balance) >= 0.005) && (
+          <p className="small muted" style={{ padding: '0 4px', margin: 0 }}>沒寫名字的每筆分開列。要歸到某個人：展開點那筆，在「誰」填上名字。</p>
+        )}
+        {done.length > 0 && <button className="link small" style={{ justifySelf: 'start' }} onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已還清的（{done.length}）</button>}
+        {showDone && done.map(card)}
       </div>
-      {owing.length ? owing.map(card) : <Empty pose="hamster_front" title="大家都還清了" />}
-      {people.some((p) => p.noName && Math.abs(p.balance) >= 0.005) && (
-        <p className="small muted" style={{ padding: '0 4px' }}>沒寫名字的每筆分開列。要歸到某個人：展開點那筆，在「誰」填上名字。</p>
-      )}
-      {done.length > 0 && (
-        <>
-          <button className="link small" onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已還清的（{done.length}）</button>
-          {showDone && done.map(card)}
-        </>
-      )}
-    </Page>
+    </Section>
   );
 }

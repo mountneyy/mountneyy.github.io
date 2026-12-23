@@ -1,13 +1,16 @@
 // 分帳群組：旅行、室友一起花的錢，誰付了、怎麼分、最後誰給誰多少
 import { useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Page, Section, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Icon, Item, Page, Section, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { ME, groupNets, settleSuggestions } from '../lib/groups.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
 import { CURRENCIES, SplitBookView, createBook } from './SplitBook.jsx';
 import { isToken } from '../lib/splitbook.js';
+import { TripSheet, useTripRows } from './Trips.jsx';
+import { FriendCards } from './Friends.jsx';
+import { readTrips } from '../lib/trips.js';
 import { useSplitLedger } from '../ui/useSplitLedger.jsx';
 import { todayStr } from '../lib/dates.js';
 
@@ -20,56 +23,50 @@ function myLine(v) {
   return { text: '已結清', cls: 'muted' };
 }
 
-export default function Groups() {
+/** 跟別人的錢：旅行、一起記的分帳本、誰還沒還，都在這一頁 */
+export default function People() {
   const { data, backend, user } = useLedger();
-  const [edit, setEdit] = useState(null);
   const [sheet, setSheet] = useState(null);
   const groups = groupsOf(data);
-  const books = data.settings.splitBooks ?? [];
+  const trips = useTripRows();
+  const tripBooks = new Set(readTrips(data.settings).map((t) => t.book).filter(Boolean));
+  const books = (data.settings.splitBooks ?? []).filter((b) => !tripBooks.has(b.token));
   const shared = !!backend.split && !user.demo;
+  const fo = data.friendsOwe; const bal = fo ? data.balances.get(fo.id) ?? 0 : 0;
+  const empty = !trips.length && !books.length && !groups.length && !data.transactions.some((t) => t.account_id === fo?.id || t.to_account_id === fo?.id);
+  const close = () => setSheet(null);
   return (
-    <Page title="分帳本" onBack={() => back('more')} right={shared ? <button className="iconbtn" aria-label="新增分帳本" onClick={() => setSheet('new')}><Icon name="plus" /></button> : null}>
-      {shared ? (
+    <Page title="跟別人的錢" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => setSheet('add')}><Icon name="plus" /></button>}>
+      {empty ? (
+        <Empty pose="a_walk_1" title="一起花的錢記這裡" action={<button type="button" className="btn primary" onClick={() => setSheet('add')}>開始</button>}>出去玩、和室友分攤，或是幫人先付的，最後會算好誰要給誰</Empty>
+      ) : (
         <>
-          {books.length ? (
-            <div className="list">
-              {books.map((b) => (
-                <button key={b.token} type="button" className="item" onClick={() => go('split', b.token)}>
-                  <Tile name="people" round size={38} />
-                  <div className="main"><div className="title">{b.name || '分帳本'}</div><div className="sub">共用 · 有連結的人都能記</div></div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Empty>
-              出去玩、和室友分攤時建一本分帳本，把邀請連結傳給大家，誰付了什麼各自記，最後算出誰該給誰多少。朋友不用註冊也能記。
-            </Empty>
+          {fo && Math.abs(bal) >= 0.005 && <div className="card bill-hero"><span className="small muted">{bal > 0 ? '別人還沒給你' : '你還沒給別人'}</span><b className={`num ${bal > 0 ? 'income' : 'expense'}`}>{fmt(Math.abs(bal))}</b></div>}
+          {trips.length > 0 && <Section title="旅行"><div className="list">{trips.map((t) => <Item key={t.id} left={<Tile name="plane" />} title={t.name} sub={t.sub} value={<span className="num">{fmt(t.total)}</span>} onClick={() => go('trips', t.id)} />)}</div></Section>}
+          {(books.length > 0 || groups.length > 0) && (
+            <Section title="平常一起分的">
+              <div className="list">
+                {books.map((b) => <Item key={b.token} left={<Tile name="people" />} title={b.name || '分帳本'} sub="有連結的人都能記" onClick={() => go('split', b.token)} />)}
+                {groups.map((g) => { const l = myLine(groupNets(g)[ME] ?? 0); return <Item key={g.id} left={<Tile name="people" />} title={g.name} sub={`${g.members.length} 人 · 只有你看得到`} value={<span className={`small ${l.cls}`}>{l.text}</span>} onClick={() => go('group', g.id)} />; })}
+              </div>
+            </Section>
           )}
-          <div className="grid2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button className="btn primary" onClick={() => setSheet('new')}>建立分帳本</button>
-            <button className="btn" onClick={() => setSheet('join')}>用連結加入</button>
-          </div>
+          <FriendCards />
         </>
-      ) : <Empty>試用模式不能用共用分帳本，登入後再來。</Empty>}
-      {groups.length > 0 && (
-        <Section title="舊的群組（只有你看得到）">
-          <div className="list">
-            {groups.map((g) => {
-              const l = myLine(groupNets(g)[ME] ?? 0);
-              return (
-                <button key={g.id} type="button" className="item" onClick={() => go('group', g.id)}>
-                  <Tile name="people" round size={38} />
-                  <div className="main"><div className="title">{g.name}</div><div className="sub">{g.members.length} 人 · {g.expenses.length} 筆花費</div></div>
-                  <div className={`value small ${l.cls}`}>{l.text}</div>
-                </button>
-              );
-            })}
-          </div>
-        </Section>
       )}
-      {edit && <GroupSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
-      {sheet === 'new' && <NewBookSheet onClose={() => setSheet(null)} />}
-      {sheet === 'join' && <JoinSheet onClose={() => setSheet(null)} />}
+      {sheet === 'add' && (
+        <Sheet title="要記什麼" onClose={close}>
+          <div className="list">
+            <Item left={<Tile name="plane" />} title="旅行" sub="看整趟花多少，也能一起分" onClick={() => setSheet('trip')} />
+            {shared && <Item left={<Tile name="people" />} title="平常一起分的" sub="室友水電、常一起吃飯" onClick={() => setSheet('new')} />}
+            {shared && <Item left={<Tile name="download" />} title="朋友傳連結給我" sub="加入他們的分帳" onClick={() => setSheet('join')} />}
+          </div>
+          <p className="small muted" style={{ margin: '10px 4px 0' }}>偶爾幫人付一次，記一筆時打開「分帳」就好。</p>
+        </Sheet>
+      )}
+      {sheet === 'trip' && <TripSheet onClose={close} />}
+      {sheet === 'new' && <NewBookSheet onClose={close} />}
+      {sheet === 'join' && <JoinSheet onClose={close} />}
     </Page>
   );
 }
@@ -122,13 +119,13 @@ export function SplitRoute({ token }) {
   const { backend, actions, user } = useLedger();
   const ledger = useSplitLedger(token);
   const { entry } = ledger;
-  if (!backend.split || user.demo) return <Page title="分帳本" onBack={() => back('groups')}><Empty>試用模式不能用，登入後再來。</Empty></Page>;
-  if (!isToken(token)) return <Page title="分帳本" onBack={() => back('groups')}><Empty>連結不對</Empty></Page>;
+  if (!backend.split || user.demo) return <Page title="分帳本" onBack={() => back('people')}><Empty>試用模式不能用，登入後再來。</Empty></Page>;
+  if (!isToken(token)) return <Page title="分帳本" onBack={() => back('people')}><Empty>連結不對</Empty></Page>;
   return (
     <SplitBookView
       api={backend.split} token={token} me={entry?.me ?? null}
       setMe={(id) => actions.patchBook(token, { me: id })}
-      onBack={() => back('groups')}
+      onBack={() => back('people')}
       onLoaded={(book) => { if (!entry || entry.name !== book.name) actions.patchBook(token, { name: book.name }).catch(() => {}); }}
       ledger={ledger}
     />
@@ -144,7 +141,7 @@ function GroupSheet({ original, onClose }) {
   const save = () => run(async () => { await actions.saveGroup({ name, members: [ME, ...members] }, original); onClose(); });
   const del = async () => {
     if (!(await confirm(`刪除「${original.name}」？群組裡的花費和跟你有關的帳都會一起刪掉。`, { ok: '刪除', danger: true }))) return;
-    if (await run(() => actions.deleteGroup(original))) { onClose(); back('groups'); }
+    if (await run(() => actions.deleteGroup(original))) { onClose(); back('people'); }
   };
   return (
     <Sheet title={original ? '編輯群組' : '新增群組'} onClose={onClose} onSave={save} saving={busy}>
@@ -173,7 +170,7 @@ export function GroupDetail({ id }) {
   const [run] = useAction();
   const [sheet, setSheet] = useState(null);
   const g = groupsOf(data).find((x) => x.id === id);
-  if (!g) return <Page title="分帳群組" onBack={() => back('groups')}><Empty>找不到這個群組</Empty></Page>;
+  if (!g) return <Page title="分帳群組" onBack={() => back('people')}><Empty>找不到這個群組</Empty></Page>;
   const nets = groupNets(g);
   const sugg = settleSuggestions(nets);
   const total = g.expenses.reduce((a, e) => a + Number(e.amount), 0);
@@ -182,7 +179,7 @@ export function GroupDetail({ id }) {
   const expenses = [...g.expenses].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <Page title={g.name} onBack={() => back('groups')} right={<button className="link" onClick={() => setSheet({ type: 'group' })}>編輯</button>}>
+    <Page title={g.name} onBack={() => back('people')} right={<button className="link" onClick={() => setSheet({ type: 'group' })}>編輯</button>}>
       <div className="card hero">
         <div>
           <div className="label">你的狀況</div>

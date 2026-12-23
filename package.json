@@ -8,11 +8,15 @@
     "build": "bun scripts/build.mjs",
     "dev": "bun scripts/dev.mjs",
     "test": "bun test tests/",
+    "test:ui": "node tests/ui/run.mjs",
     "test:db": "bash supabase/tests/run.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
   }
 }

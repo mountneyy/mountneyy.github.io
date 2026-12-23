@@ -151,7 +151,7 @@ export function Export() {
     try { await navigator.clipboard.writeText(text.replace(/^﻿/, '')); toast('已複製'); } catch { toast('複製失敗，請手動選取'); }
   }
   return (
-    <Page title="匯出 CSV" onBack={() => back('more')}>
+    <Page title="匯出 CSV" onBack={() => back('files')}>
       <Section title="選範圍匯出">
         <div className="card form">
           <div className="grid2">

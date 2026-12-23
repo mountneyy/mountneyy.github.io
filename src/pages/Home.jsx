@@ -281,7 +281,7 @@ export function HomeNotices() {
       <TripNow />
       <DueBills />
       {expiringSoon(data.subscriptions, today).map((s) => (
-        <button key={s.id} type="button" className="notice warn row-flex" style={{ width: '100%', textAlign: 'left', font: 'inherit', border: 0, cursor: 'pointer' }} onClick={() => go('subscriptions')}>
+        <button key={s.id} type="button" className="notice warn row-flex" style={{ width: '100%', textAlign: 'left', font: 'inherit', border: 0, cursor: 'pointer' }} onClick={() => go('bills', 'bill')}>
           <span className="grow">{s.name} {s.end_date === today ? '今天' : dayLabel(s.end_date)}到期，要續訂嗎？</span><Icon name="chev" className="chev" />
         </button>
       ))}

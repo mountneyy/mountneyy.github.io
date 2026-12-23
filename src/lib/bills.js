@@ -164,7 +164,7 @@ export function nextOn(day, today) {
 
 /**
  * 接下來要付的：帳單＋固定支出（含每月訂閱）＋一次付的訂閱到期，照日期排。
- * 回傳 [{ key, date, name, icon, amount（台幣，不知道是 null）, kind, bill?, href }]
+ * 回傳 [{ key, date, name, icon, amount（台幣，不知道是 null）, kind, bill? }]
  */
 export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rateOf = () => 1, linked = new Set() }, today, days = 30) {
   const end = addDays(today, days);
@@ -190,12 +190,12 @@ export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rat
       const d = occurrenceDate(r, k);
       if (d > end || (r.end_date && d > r.end_date)) break;
       if (d < today) continue;
-      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule', href: linked.has(r.id) ? 'subscriptions' : 'recurring' });
+      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule' });
     }
   }
   for (const s of subs) {
     if (s.billing !== 'prepaid' || !s.end_date || s.end_date < today || s.end_date > end) continue;
-    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub', href: 'subscriptions' });
+    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub' });
   }
   return out.sort((a, b) => cmp(a.date, b.date) || cmp(a.name, b.name));
 }
