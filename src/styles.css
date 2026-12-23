@@ -421,8 +421,8 @@ details.card summary { cursor: pointer; color: var(--ink-2); }
 /* 存錢目標 */
 button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: left; color: inherit; font: inherit; }
 .bar.done > span { background: var(--income); }
-.goal-wrap { display: grid; gap: 6px; }
-.goal-wrap > .btn { justify-self: end; margin-top: -4px; }
+.goal-wrap { position: relative; }
+.goal-wrap > .btn { position: absolute; right: 14px; bottom: 12px; }
 
 /* 年度回顧 */
 .review-tiles .card { display: grid; gap: 2px; align-content: start; }
@@ -1204,3 +1204,4 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 :root:has(.sheet, .dialog, .guide-mask) .guide-tip { display: none; }
 .guide-money small { font-size: 12px; }
 .adv-filter .grid2 { grid-template-columns: 1fr; }
+.goal-wrap:has(> .btn) .goal { padding-bottom: 24px; }

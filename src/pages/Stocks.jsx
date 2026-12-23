@@ -406,7 +406,7 @@ export default function Stocks() {
 
       {alloc.length > 0 && (
         <Section title="資產配置">
-          <div className="card"><Donut rows={alloc} centerLabel="總市值" /></div>
+          <div className="card"><Donut rows={alloc} kind="asset" centerLabel="總市值" /></div>
         </Section>
       )}
 
@@ -465,8 +465,8 @@ export function StockDetail({ id }) {
         </div>
         <div className="stats">
           <div><span className="label">股數</span><b className="num">{fmtShares(pos.shares)}</b></div>
-          <div><span className="label">均價（FIFO）</span><b className="num">{fmt(pos.avgCost, cur)}</b></div>
-          <div><span className="label">現價</span><b className="num">{row ? fmt(row.price, cur) : '—'}</b></div>
+          <div><span className="label">均價</span><b className="num">{fmt(pos.avgCost, cur, { exact: true })}</b></div>
+          <div><span className="label">現價</span><b className="num">{row ? fmt(row.price, cur, { exact: true }) : '—'}</b></div>
           <div><span className="label">成本</span><b className="num">{fmt(pos.cost, cur)}</b></div>
           <div><span className="label">未實現</span><b className={`num ${pnlCls(row?.unrealized ?? 0)}`}>{fmt(row?.unrealized ?? 0, cur, { sign: true })}</b></div>
         </div>
@@ -481,7 +481,7 @@ export function StockDetail({ id }) {
         <div className="list">
           {trades.map((t) => {
             return (
-              <Item key={t.id} onClick={() => openTrade({ original: t })} title={`${SIDE[t.side]} ${fmtShares(t.shares)} 股 @ ${fmt(t.price, cur)}`}
+              <Item key={t.id} onClick={() => openTrade({ original: t })} title={`${SIDE[t.side]} ${fmtShares(t.shares)} 股 @ ${fmt(t.price, cur, { exact: true })}`}
                 sub={`${dayLabel(t.trade_date)}${t.settle_date ? ` · 交割 ${t.settle_date.slice(5)}` : ''}${Number(t.fee) ? ` · 手續費 ${fmt(t.fee, cur)}` : ''}${Number(t.tax) ? ` · 稅 ${fmt(t.tax, cur)}` : ''}`}
                 value={<span className="num">{fmt(t.side === 'opening' ? Number(t.shares) * Number(t.price) : tradeNetAmount(t), cur)}</span>}
                 valueSub={<span className="small muted">{t.side === 'buy' ? '付出' : t.side === 'sell' ? '拿回' : '成本'}</span>} />

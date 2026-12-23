@@ -1,4 +1,5 @@
-import { tms } from '../lib/dates.js';
+import { tms, todayStr } from '../lib/dates.js';
+import { cardOwed, currentBill, readBills } from '../lib/bills.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
@@ -206,6 +207,14 @@ export function AccountDetail({ id }) {
   const isBrk = a.type === 'brokerage';
   const bal = data.balances.get(id);
   const hasFuture = data.transactions.some((t) => (t.account_id === id || t.to_account_id === id) && tms(t.occurred_at) > Date.now());
+  // 繳卡費：帶好金額（有設帳單就用這期的）和上次用來繳的帳戶
+  const payCard = a.type === 'credit_card' && bal < 0 ? () => {
+    const today = todayStr(); const raw = readBills(data.settings).find((b) => b.kind === 'card' && b.card_id === id && !b.ended);
+    const due = raw && currentBill(raw, { accById: data.accById, txns: data.transactions }, today);
+    const owed = due ? cardOwed({ card: a, txns: data.transactions, due: due.due, close: due.close, today }).amount : 0;
+    const from = data.transactions.find((t) => t.type === 'transfer' && t.to_account_id === id)?.account_id ?? data.accounts.find((x) => x.type === 'bank' && !x.hidden && x.currency === a.currency)?.id;
+    openEntry({ initial: { type: 'transfer', account_id: from, to_account_id: id, amount: owed || -bal, note: '繳卡費' } });
+  } : null;
   if (isBrk) {
     return (
       <Page title={a.name} onBack={() => back('stocks')} right={<button className="link" onClick={() => setEdit(true)}>編輯</button>}>
@@ -225,7 +234,12 @@ export function AccountDetail({ id }) {
         </div>
         {a.type === 'friends_owe'
           ? <a className="btn primary" href="#people"><Icon name="people" className="chev" />按對象查看</a>
-          : <button className="btn primary" onClick={() => openEntry({ initial: { account_id: id, type: 'expense' } })}><Icon name="plus" className="chev" />記一筆</button>}
+          : (
+            <div className="row-flex" style={{ gap: 8 }}>
+              <button className="btn primary grow" onClick={() => openEntry({ initial: { account_id: id, type: 'expense' } })}><Icon name="plus" className="chev" />記一筆</button>
+              {payCard && <button className="btn grow" onClick={payCard}>繳卡費</button>}
+            </div>
+          )}
       </div>
       {hasFuture && <Seg value={kind} onChange={setKind} options={[{ value: 'all', label: '全部' }, { value: 'past', label: '已發生' }, { value: 'future', label: '未到（交割）' }]} />}
       <TxnList txns={txns} accountId={id} dayTotals={false} />
