@@ -28,8 +28,8 @@ export function ok(cond, msg) {
 }
 
 /** 開一個手機大小的頁面；網頁自己的錯誤都算測試失敗 */
-export async function phone(browser, { base, fake = null, width = 390, dark = false } = {}) {
-  const c = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', timezoneId: 'Asia/Taipei', locale: 'zh-TW' });
+export async function phone(browser, { base, fake = null, width = 390, dark = false, ua, context = {} } = {}) {
+  const c = await browser.newContext({ ...context, ...(ua ? { userAgent: ua } : {}), viewport: { width, height: 844 }, serviceWorkers: 'block', colorScheme: dark ? 'dark' : 'light', timezoneId: 'Asia/Taipei', locale: 'zh-TW' });
   const g = await c.newPage(); g.setDefaultTimeout(12000);
   g.errors = [];
   g.on('pageerror', (e) => g.errors.push(e.message));
@@ -41,6 +41,7 @@ export async function phone(browser, { base, fake = null, width = 390, dark = fa
 }
 export async function login(g) {
   await g.goto(`${g.home}/index.html`);
+  await g.getByRole('button', { name: '登入', exact: true }).click();
   await g.locator('input[type=email]').fill('stranger@example.com');
   await g.locator('input[type=password]').first().fill('password123');
   await g.locator('form button', { hasText: '登入' }).last().click();
@@ -48,7 +49,7 @@ export async function login(g) {
 }
 export async function demo(g, settings = {}) {
   await g.goto(`${g.home}/index.html`);
-  await g.getByText('先試用').click(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('more');
+  await g.getByText('看範例').click(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('more');
   await g.evaluate((s) => { const d = JSON.parse(localStorage['ledger.demo.v1']); const p = d.tables.profiles[0]; p.settings = { ...p.settings, onboardingDone: true, tipsOff: true, ...s }; localStorage['ledger.demo.v1'] = JSON.stringify(d); }, settings);
   await g.reload(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('home');
 }

@@ -17,5 +17,7 @@ export const hasSupabase = !APP.demoOnly && !!(SUPABASE.url && SUPABASE.key);
 
 /** 隱私權政策與使用條款：改了內容就換日期，首頁會提醒舊使用者看一次 */
 export const POLICY_DATE = '2026-12-24';
+/** 匿名統計、意見回饋、邀請連結的伺服器端（migration 20261224100000_trial.sql）套用了才打開。沒打開時，不註冊的人不會傳任何東西出去 */
+export const TRIAL_SERVER = false;
 /** 公開的聯絡信箱（顯示在隱私權政策）；空的就改成 GitHub 留言 */
 export const CONTACT_EMAIL = '';

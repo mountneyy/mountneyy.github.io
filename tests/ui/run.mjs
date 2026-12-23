@@ -71,6 +71,57 @@ const suites = {
     await g.go('stocks'); await g.getByRole('button', { name: '新增證券戶' }).click(); await g.waitForTimeout(400); await g.locator('.sheet').getByRole('button', { name: '儲存' }).click({ timeout: 4000 }); ok(await until(() => db.accounts.some((a) => a.type === 'brokerage')), '證券戶加得進去（提示沒有擋住）');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 從脆點進來的陌生人：不註冊、記第一筆、養倉鼠、搬到主畫面、備份還原、存不下要講 */
+  async stranger() {
+    begin('陌生人（不註冊）');
+    const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+    const fake = new FakeSupabase({ profiles: [], accounts: [], categories: [], transactions: [], stock_prices: [], fx_rates: [], dividend_events: [] });
+    const ctx = { permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true };
+    const book = (p) => p.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open('mountney-device', 1); q.onerror = no; q.onsuccess = () => { const s = q.result.transaction('kv').objectStore('kv'); const out = {}; const c = s.openCursor(); c.onsuccess = () => { const r = c.result; if (!r) { q.result.close(); ok(out); return; } out[String(r.key).replace('t:', '')] = r.value; r.continue(); }; }; }));
+    const g = await phone(browser, { base: app.url, fake, ua: `${IOS} Barcelona 402.0`, context: ctx });
+    await g.goto(`${app.url}/index.html`); await g.getByRole('button', { name: '記第一筆' }).waitFor();
+    ok(!/Email|密碼|Face ID/.test(await g.innerText('body')), '第一眼不是登入頁'); ok(await g.getByRole('button', { name: '記第一筆' }).evaluate((e) => e.getBoundingClientRect().bottom < innerHeight), '不用捲就看得到按鈕');
+    await g.getByRole('button', { name: '記第一筆' }).click(); await g.locator('.keypad').waitFor(); for (const k of '85') await g.locator(`.keypad [data-k="${k}"]`).click();
+    await g.locator('.keypad .ok').click(); await g.locator('.catcard').click(); await g.locator('.cp', { hasText: '飲食' }).first().click(); await g.locator('.cp', { hasText: '午餐' }).first().click(); await g.locator('.catcard', { hasText: '午餐' }).waitFor(); await g.getByRole('button', { name: '儲存' }).first().click();
+    ok(await until(async () => (await g.innerText('body')).includes('牠叫什麼')), '記好第一筆就去看倉鼠'); await g.getByPlaceholder('牠的名字').fill('湯圓'); await g.getByRole('button', { name: '就叫這個' }).click(); await g.waitForTimeout(1200);
+    let d = await book(g); ok(d.transactions.length === 1 && d.transactions[0].amount === 85, '帳真的存在手機裡'); ok(!d.profiles[0].settings.budget?.total && d.accounts.length === 2, '沒有範例的假資料');
+    ok(fake.db.transactions.length === 0 && fake.db.accounts.length === 0, '沒有任何帳目傳到伺服器');
+    await g.reload(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.go('home'); ok((await g.innerText('body')).includes('$85'), '重新打開還在');
+    await g.getByText('放到主畫面').click(); await g.waitForTimeout(400); const how = await g.innerText('.sheet'); ok(/Safari/.test(how) && /脆右上角/.test(how), '在脆裡面，教他用 Safari 打開'); ok((await g.locator('.sheet a').getAttribute('href')).startsWith('x-safari-https://'), '有直接打開的連結');
+    await g.getByRole('button', { name: '複製我的資料' }).click(); await g.getByText('✓ 複製好了').waitFor(); const clip = await g.evaluate(() => navigator.clipboard.readText()); ok(clip.includes('MOUNTNEY1.'), '整本帳複製得出來');
+    await g.keyboard.press('Escape'); await g.waitForTimeout(500); ok((await g.innerText('body')).includes('之後從主畫面打開'), '複製過就提醒之後用主畫面的');
+    // Safari 打開 → 教加入主畫面
+    const s = await phone(browser, { base: app.url, fake, ua: IOS, context: ctx }); await s.goto(`${app.url}/index.html#install`); ok(await until(async () => /加入主畫面[\s\S]*貼上資料/.test(await s.innerText('body'))), 'Safari 打開就是加入主畫面的步驟'); await s.context().close();
+    // 主畫面的 App：貼上
+    const h = await phone(browser, { base: app.url, fake, ua: IOS, context: ctx }); await h.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true }); }); await h.goto(`${app.url}/index.html`);
+    await h.evaluate((t) => navigator.clipboard.writeText(t), '別的東西'); await h.getByRole('button', { name: '貼上資料' }).click(); await h.locator('.sheet').getByRole('button', { name: '貼上資料' }).click(); ok(await until(async () => (await h.innerText('.sheet')).includes('沒有可以貼上的資料')), '貼錯東西會講');
+    await h.evaluate((t) => navigator.clipboard.writeText(t), clip); await h.locator('.sheet').getByRole('button', { name: '貼上資料' }).click(); await h.getByRole('button', { name: '搬過來' }).click(); await h.locator('nav[aria-label=主選單]').waitFor(); await h.waitForTimeout(900);
+    d = await book(h); ok(d.transactions.length === 1 && d.profiles[0].settings.hamster?.name === '湯圓' && (await h.innerText('body')).includes('$85'), '帳和倉鼠都搬過來了'); ok(!/放到主畫面|之後從主畫面/.test(await h.innerText('body')), '已經在主畫面就不再提醒');
+    // 再記幾筆 → 問現在有多少錢，算出來剛好
+    for (const a of ['40', '15']) { await record(h, a, '飲食', '午餐'); await h.waitForTimeout(700); }
+    await h.getByText('填現在有多少錢').click(); await h.getByLabel('現金金額').fill('1000'); await h.getByLabel('銀行金額').fill('20000'); await h.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await h.waitForTimeout(700);
+    ok((await h.innerText('body')).includes('21,000'), '填多少，剩多少就是多少（不會再扣一次）');
+    // 每一頁都打得開；要登入的功能不會出現
+    for (const r of ROUTES) { await h.go(r); await h.waitForTimeout(r === 'hamster' ? 700 : 100); const t = await h.innerText('#root'); ok(t.trim().length > 12 && !/出錯|出了點問題|沒載到/.test(t), `${r} 打得開`); }
+    await h.go('more'); ok(!/刷卡自動|捷徑|股票/.test(await h.innerText('.content')), '不能用的功能沒有放出來');
+    // 外幣：沒有匯率也記得下去
+    await h.go('settings'); const [dl] = await Promise.all([h.waitForEvent('download'), (async () => { await h.getByText('備份成檔案').click(); await h.locator('.sheet').getByRole('button', { name: /下載備份檔|存到檔案/ }).click(); })()]); const file = await dl.path(); ok(/^Mountney-.*\.json\.gz$/.test(dl.suggestedFilename()), '備份檔存得下來'); await h.waitForTimeout(500);
+    ok((await book(h)).profiles[0].settings.lastBackup?.n === 3, '記住什麼時候備份的');
+    await record(h, '999', '飲食', '午餐'); await h.waitForTimeout(600); await h.go('settings'); await h.getByText('還原或貼上資料').click(); await h.locator('.sheet input[type=file]').setInputFiles({ name: 'a.json.gz', mimeType: 'application/gzip', buffer: await (await import('node:fs/promises')).readFile(file) });
+    ok(await until(async () => /找到 3 筆[\s\S]*換掉現在的 4 筆/.test(await h.innerText('.sheet'))), '還原前講清楚會換掉什麼'); await h.getByRole('button', { name: '換成這份' }).click(); ok(await until(async () => (await book(h)).transactions.length === 3), '還原得回來'); await h.waitForTimeout(500);
+    // 手機滿了：不能假裝存好
+    await h.evaluate(() => { IDBObjectStore.prototype.put = function put() { throw new DOMException('full', 'QuotaExceededError'); }; }); await record(h, '7', '飲食', '午餐'); await h.waitForTimeout(900);
+    ok(/空間|沒有存/.test(await h.innerText('body')), '存不進去會講'); ok((await book(h)).transactions.length === 3, '沒存進去的不會出現在帳本');
+    // 兩個視窗：後存的不會蓋掉前面的
+    await h.reload(); await h.locator('nav[aria-label=主選單]').waitFor(); const h2 = await h.context().newPage(); await h2.goto(`${app.url}/index.html`); await h2.locator('nav[aria-label=主選單]').waitFor(); await h2.waitForTimeout(700); await record(h2, '31', '飲食', '午餐'); await h2.waitForTimeout(700);
+    await h.go('home'); await record(h, '32', '飲食', '午餐'); await h.waitForTimeout(800); ok((await book(h)).transactions.filter((t) => t.amount === 31).length === 1, '另一個視窗記的沒有被蓋掉'); await h2.close();
+    // 清空、回到第一頁
+    await h.reload(); await h.locator('nav[aria-label=主選單]').waitFor(); await h.go('settings'); await h.getByText('回到第一頁').click(); await h.getByRole('button', { name: '繼續記帳' }).click(); await h.locator('nav[aria-label=主選單]').waitFor(); ok(true, '離開再回來，帳還在');
+    await h.go('settings'); await h.getByPlaceholder('輸入「刪除」確認').fill('刪除'); await h.getByRole('button', { name: '清空資料' }).click(); await h.locator('.dialog').getByRole('button', { name: '永久刪除' }).click(); await h.getByRole('button', { name: '記第一筆' }).waitFor(); ok(!(await book(h)).transactions, '清空就真的沒了');
+    // 邀請連結才看得到註冊
+    await h.getByRole('button', { name: '登入', exact: true }).click(); ok(!/註冊/.test(await h.innerText('body')), '一般人沒有註冊'); await h.goto('about:blank'); await h.goto(`${app.url}/index.html#join/abcdef123456`); ok(await until(async () => (await h.innerText('body')).includes('再輸入一次密碼')), '有邀請連結才能註冊');
+    const errs = [...g.errors, ...h.errors].filter((e) => !/quota|full/i.test(e)); ok(!errs.length, `沒有錯誤 ${errs[0] ?? ''}`); await g.context().close(); await h.context().close();
+  },
   /** 餘額校正、明細篩選、待確認一次記好 */
   async fixes() {
     begin('校正餘額、篩選、一次確認');

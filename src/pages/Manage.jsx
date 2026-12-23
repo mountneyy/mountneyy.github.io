@@ -23,12 +23,12 @@ export function useMoreLinks() {
     ['bills', 'receipt', '固定收支', due ? `${due} 筆快到期` : '帳單、訂閱、保險、稅金'],
     ['people', 'people', '跟別人的錢', owe > 0 ? `還沒收 ${owe.toLocaleString()}` : '旅行、分帳、誰欠誰'],
     ['budget', 'wallet', '預算和目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月花多少、存錢'],
-    ['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`],
+    ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`]]),
     ['year', 'calendar', '年度回顧', '一年花了多少'],
-    ['auto', 'bolt', '快速記帳', '刷卡自動記、捷徑、範本'],
+    user.device ? ['templates', 'bolt', '範本', '常買的存起來，一鍵記好'] : ['auto', 'bolt', '快速記帳', '刷卡自動記、捷徑、範本'],
     ['categories', 'tag', '分類', ''],
     ['files', 'upload', '匯入和匯出', 'CWMoney、Money+、CSV'],
-    ['settings', 'gear', '設定', user.demo ? '試用模式' : user.email],
+    ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '備份、外觀' : user.email],
   ];
 }
 
@@ -52,7 +52,7 @@ export const FilesHub = () => <Hub title="匯入和匯出" links={[['import', 'u
 
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
-  const groups = [['', ['hamster']], ['', ['transactions', 'bills', 'people', 'budget', 'stocks', 'year']], ['', ['auto', 'categories', 'files', 'settings']]];
+  const groups = [['', ['hamster']], ['', ['transactions', 'bills', 'people', 'budget', 'stocks', 'year']], ['', ['auto', 'templates', 'categories', 'files', 'settings']]];
   return (
     <Page title="更多">
       {groups.map(([label, keys]) => (

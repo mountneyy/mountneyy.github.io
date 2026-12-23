@@ -1,6 +1,6 @@
-// 登入／註冊：Email＋密碼、Passkey（Face ID）、或先試用
+// 登入：Email＋密碼、Passkey（Face ID）。註冊要有邀請連結（網址 #join/邀請碼）
 import { useState } from 'react';
-import { Field, Icon, Seg } from '../ui/kit.jsx';
+import { Field, Icon } from '../ui/kit.jsx';
 import { friendlyError } from '../data/errors.js';
 import { APP } from '../config.js';
 import { Privacy } from './Settings.jsx';
@@ -30,8 +30,8 @@ export function NewPassword({ backend, onDone }) {
   );
 }
 
-export default function Auth({ supa, onDemo, hasDemoData }) {
-  const [mode, setMode] = useState('login');
+export default function Auth({ supa, join, onBack }) {
+  const [mode, setMode] = useState(join ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
@@ -55,7 +55,7 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
     if (pw.length < 6) { setMsg({ err: true, text: '密碼至少要 6 個字元' }); return; }
     if (mode === 'signup') {
       act(async () => {
-        const r = await supa.signUp(email, pw);
+        const r = await supa.signUp(email, pw, join);
         if (!r.session) setMsg({ text: '已寄出驗證信。點信裡的連結完成驗證後，回到這裡登入。' });
       });
     } else act(() => supa.signIn(email, pw));
@@ -68,7 +68,7 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
       <div className="brand">
         <img className="brand-logo" src="icons/icon-192.png?v=3" alt="" width="64" height="64" />
         <h1>{APP.name}</h1>
-        <p>收支、帳戶、股票，一次看清楚。</p>
+        <p>{mode === 'signup' ? '你收到了邀請，註冊後換手機也看得到。' : mode === 'reset' ? '重設密碼' : '登入你的帳號'}</p>
       </div>
 
       {supa ? (
@@ -81,7 +81,6 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
               <div className="divider">或用 Email</div>
             </>
           )}
-          {mode !== 'reset' && <Seg value={mode} onChange={(m) => { setMode(m); setMsg(null); }} options={[{ value: 'login', label: '登入' }, { value: 'signup', label: '註冊' }]} />}
           <form className="form" onSubmit={submit}>
             <Field label="Email"><input className="input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
             {mode !== 'reset' && (
@@ -102,13 +101,15 @@ export default function Auth({ supa, onDemo, hasDemoData }) {
             {mode === 'reset' && <button type="button" className="link" onClick={() => setMode('login')}>回到登入</button>}
             {mode === 'signup' && <p className="small muted" style={{ margin: 0 }}>按下註冊代表你同意<button type="button" className="link small" style={{ padding: '0 2px', minHeight: 0 }} onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>。未滿 18 歲請先讓家長看過。</p>}
           </form>
-          <div className="divider">還不想註冊</div>
+          {join && <button type="button" className="link" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setMsg(null); }}>{mode === 'signup' ? '已經有帳號，直接登入' : '用邀請註冊'}</button>}
         </>
       ) : (
-        <div className="notice">尚未連線伺服器，僅能使用試用模式。</div>
+        <div className="notice">現在沒有網路，連上之後再登入。</div>
       )}
-      <button className="btn block" onClick={onDemo}>{hasDemoData ? '繼續試用' : '先試用（附範例資料）'}</button>
-      <button className="link" onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>
+      <nav className="land-links" aria-label="其他">
+        <button type="button" className="link" onClick={onBack}>不登入，直接記帳</button>
+        <button type="button" className="link" onClick={() => setPrivacy(true)}>隱私權</button>
+      </nav>
     </div>
   );
 }

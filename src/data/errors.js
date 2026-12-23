@@ -19,6 +19,7 @@ export function friendlyError(e) {
   }
   if (/Invalid login credentials/i.test(msg)) return 'Email 或密碼不對';
   if (/Email not confirmed|email_not_confirmed/i.test(msg)) return '還沒完成 Email 驗證，請先點信裡的連結';
+  if (/signup_closed|Database error saving new user|Signups not allowed/i.test(msg)) return '這個邀請連結不能用了，請朋友再傳一次新的';
   if (/User already registered/i.test(msg)) return '這個 Email 已經註冊過了，請直接登入';
   if (/Password should be at least/i.test(msg)) return '密碼至少要 6 個字元';
   if (/rate limit/i.test(msg)) return '操作太頻繁，請稍等一下再試';

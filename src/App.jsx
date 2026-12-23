@@ -1,4 +1,4 @@
-// App 外框：決定用哪個後端（Supabase 或試用模式）、登入狀態、頁面切換、底部分頁列
+// App 外框：決定用哪個後端（登入的 Supabase、自己手機裡的帳本、範例）、登入狀態、頁面切換、底部分頁列
 import Budget from './pages/Budget.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { LedgerProvider, useLedger } from './store.jsx';
@@ -7,7 +7,12 @@ import { Cute, Icon, PinkProvider, UIProvider, addOverride, go, useRoute } from 
 import { PinkAccounts, PinkHome, PinkMore } from './pages/Pink.jsx';
 import EntrySheet from './ui/EntrySheet.jsx';
 import RefundSheet from './ui/RefundSheet.jsx';
-import Auth, { NewPassword } from './pages/Auth.jsx';
+import { NewPassword } from './pages/Auth.jsx';
+import Landing from './pages/Landing.jsx';
+import { DeviceGuide } from './ui/Local.jsx';
+import { createDeviceStore } from './data/devicestore.js';
+import { seedBlank } from './data/blank.js';
+import { remote } from './data/remote.js';
 import Home from './pages/Home.jsx';
 import Accounts, { AccountDetail } from './pages/Accounts.jsx';
 import Transactions from './pages/Transactions.jsx';
@@ -19,7 +24,7 @@ import Goals from './pages/Goals.jsx';
 import { createLocalBackend } from './data/local.js';
 import { E2EEGate } from './ui/E2EEGate.jsx';
 import { Onboarding, RouteTip } from './ui/Guide.jsx';
-import { hasSupabase, SUPABASE } from './config.js';
+import { hasSupabase, SUPABASE, TRIAL_SERVER } from './config.js';
 import { appearanceOf, statusBarColor } from './lib/themes.js';
 import { PageFrame, lazyPage, warmPages } from './ui/lazy.jsx';
 
@@ -224,7 +229,7 @@ function ThemeBridge({ children }) {
   return <PinkProvider value={appearanceOf(data?.settings).girly}>{children}</PinkProvider>;
 }
 
-function SignedIn({ backend, user }) {
+function SignedIn({ backend, user, first }) {
   const [entry, setEntry] = useState(null);
   const [trade, setTrade] = useState(null);
   // key：連續開兩次記一筆（例如「再記一筆」）時重新建立表單，才會帶入新的資料
@@ -234,6 +239,7 @@ function SignedIn({ backend, user }) {
       <ThemeBridge>
         <UIProvider extra={extra}>
           <Shell openEntry={extra.openEntry} />
+          <DeviceGuide start={first && !!user.device} />
           {entry && (entry.refundFor || entry.original?.refund_of
             ? <RefundSheet key={entry.key} originalId={entry.refundFor?.id} refundId={entry.original?.refund_of ? entry.original.id : null} onClose={() => setEntry(null)} />
             : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onSaved={entry.onSaved} onClose={() => setEntry(null)} />)}
@@ -245,7 +251,11 @@ function SignedIn({ backend, user }) {
 }
 
 export default function App() {
-  const local = useMemo(() => createLocalBackend(), []);
+  const local = useMemo(() => createLocalBackend(), []); // 範例
+  const device = useMemo(() => createLocalBackend({ device: createDeviceStore(), fx: () => remote.trial?.fx() }), []); // 自己的帳本，存在這支手機
+  const [first, setFirst] = useState(false);
+  const [linked] = useState(() => location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/)?.[1] ?? null);
+  const [join] = useState(() => location.hash.match(/^#\/?join\/([A-Za-z0-9_-]{6,64})/)?.[1] ?? null);
   const [supa, setSupa] = useState(null);
   // 秒開：上次登入過、這台也存了資料，就先用存的資料把畫面打開，連線、驗證都在背景做
   const [state, setState] = useState(() => {
@@ -260,11 +270,18 @@ export default function App() {
     let off = () => {};
     let offLocal = () => {};
     (async () => {
-      // 1. 試用模式
-      offLocal = local.onAuth((u) => setState((s) => (u ? { ...s, ready: true, backend: local, user: u } : s.backend === local ? { ...s, backend: null, user: null } : s)));
+      // 1. 不用登入的：範例、自己手機裡的帳本
+      const offs = [local, device].map((b) => b.onAuth((u) => setState((s) => (u ? { ...s, ready: true, backend: b, user: u } : s.backend === b ? { ...s, backend: null, user: null } : s))));
+      offLocal = () => offs.forEach((f) => f());
       if (store.get(MODE_KEY) === 'demo') {
         const u = await local.getUser();
         if (u) { setState({ ready: true, backend: local, user: u }); }
+      }
+      const mine = () => store.get(MODE_KEY) === 'device';
+      if (store.get(MODE_KEY) !== 'supabase') { // 登入過的人不用等這個
+        await device.ready.catch(() => {});
+        const u = store.get(MODE_KEY) !== 'demo' && await device.getUser();
+        if (u) { store.set(MODE_KEY, 'device'); setState({ ready: true, backend: device, user: u }); }
       }
       // 2. Supabase
       if (!hasSupabase) { setState((s) => ({ ...s, ready: true })); return; }
@@ -274,14 +291,15 @@ export default function App() {
         sb = await createSupabaseBackend(SUPABASE);
       } catch {
         const last = store.get(LAST_USER);
-        if (last && store.get(MODE_KEY) !== 'demo') setState({ ready: true, backend: offlineBackend(JSON.parse(last)), user: JSON.parse(last) });
+        if (last && store.get(MODE_KEY) !== 'demo' && !mine()) setState({ ready: true, backend: offlineBackend(JSON.parse(last)), user: JSON.parse(last) });
         else setState((s) => ({ ...s, ready: true }));
         return;
       }
       setSupa(sb);
+      if (TRIAL_SERVER) remote.trial = sb.trial;
       off = sb.onAuth((u, event) => {
         if (event === 'PASSWORD_RECOVERY') { setState((s) => ({ ...s, recovery: true })); return; }
-        if (u) {
+        if (u && !(mine() && event === 'INITIAL_SESSION')) {
           store.set(MODE_KEY, 'supabase'); store.set(LAST_USER, JSON.stringify(u));
           setState((s) => (s.user?.id === u.id && s.backend === sb ? s : { ...s, ready: true, backend: sb, user: u }));
         } else if (event === 'SIGNED_OUT') {
@@ -290,7 +308,7 @@ export default function App() {
           setState((s) => (s.backend === sb ? { ...s, backend: null, user: null } : s));
         }
       });
-      if (store.get(MODE_KEY) !== 'demo') {
+      if (store.get(MODE_KEY) !== 'demo' && !mine()) {
         const u = await sb.getUser();
         if (u) { store.set(LAST_USER, JSON.stringify(u)); setState({ ready: true, backend: sb, user: u }); return; }
       }
@@ -298,22 +316,32 @@ export default function App() {
       setState((s) => (s.backend === PENDING_BACKEND ? { ...s, ready: true, backend: null, user: null } : { ...s, ready: true }));
     })();
     return () => { off(); offLocal(); };
-  }, [local]);
+  }, [local, device]);
 
   if (!state.ready) return <div className="auth"><p className="center muted">載入中…</p></div>;
   if (state.recovery && supa) return <NewPassword backend={supa} onDone={() => setState((s) => ({ ...s, recovery: false }))} />;
-  if (!state.backend || !state.user) {
-    // 沒登入、拿分帳本連結進來：直接當訪客用
-    const sp = location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/);
-    if (sp && supa?.split) return <PageFrame><GuestSplit api={supa.split} token={sp[1]} /></PageFrame>;
+  // 沒登入、拿分帳本連結進來：直接當訪客用
+  const signedIn = state.backend && state.user;
+  if (linked && supa?.split && (!signedIn || state.user.device)) return <PageFrame><GuestSplit api={supa.split} token={linked} /></PageFrame>;
+  if (!signedIn) {
     return (
-      <Auth supa={supa} hasDemoData={local.hasData()} onDemo={async () => {
-        store.set(MODE_KEY, 'demo');
-        const { seedDemo } = await import('./data/sample.js');
-        const u = await local.startDemo(seedDemo);
-        setState({ ready: true, backend: local, user: u });
-      }} />
+      <Landing supa={supa} device={device} join={join} start={store.get(MODE_KEY) === 'supabase' && supa ? 'auth' : 'hi'}
+        onStart={async () => {
+          const fresh = !device.hasData();
+          if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+          setFirst(fresh);
+          const u = await device.startDemo(seedBlank);
+          store.set(MODE_KEY, 'device');
+          navigator.storage?.persist?.().catch(() => {});
+          setState({ ready: true, backend: device, user: u });
+        }}
+        onDemo={async () => {
+          const { seedDemo } = await import('./data/sample.js');
+          const u = await local.startDemo(seedDemo);
+          store.set(MODE_KEY, 'demo');
+          setState({ ready: true, backend: local, user: u });
+        }} />
     );
   }
-  return <E2EEGate backend={state.backend} user={state.user}>{(b) => <SignedIn backend={b} user={state.user} />}</E2EEGate>;
+  return <E2EEGate backend={state.backend} user={state.user}>{(b) => <SignedIn backend={b} user={state.user} first={first} />}</E2EEGate>;
 }

@@ -8,8 +8,9 @@ import { Sheet } from '../ui/kit.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
 import { monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
-import { APP, CONTACT_EMAIL, POLICY_DATE } from '../config.js';
+import { APP, CONTACT_EMAIL, POLICY_DATE, TRIAL_SERVER } from '../config.js';
 import { useBackupHealth } from '../ui/useBackup.js';
+import { DeviceDataList, FeedbackSheet } from '../ui/Local.jsx';
 import { makeMyBackup, openBackupFile } from '../lib/backupFile.js';
 import { updatedLabel } from '../lib/dates.js';
 
@@ -78,6 +79,31 @@ function BackupSection() {
       {busy && <p className="small muted center">{busy}</p>}
       {err && <div className="notice warn" role="alert">{err}</div>}
       {secret && <SecretSheet onClose={() => setSecret(false)} />}
+    </Section>
+  );
+}
+
+/** 管理者：把註冊用的邀請連結傳給朋友（公開貼文請放網站首頁，不要放這個） */
+function InviteSection() {
+  const { backend } = useLedger();
+  const { confirm, toast } = useUI();
+  const [code, setCode] = useState(null);
+  useEffect(() => { backend.invite?.code().then(setCode).catch(() => {}); }, [backend]);
+  if (!code) return null;
+  const share = async () => {
+    const url = `${location.origin}${location.pathname}#join/${code}`;
+    try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('複製了'); } } catch { /* 取消 */ }
+  };
+  const renew = async () => {
+    if (!(await confirm('換一條新的邀請連結？之前傳出去的就不能註冊了，已經註冊的人不影響。', { ok: '換新的' }))) return;
+    try { setCode(await backend.invite.renew()); toast('換好了'); } catch (e) { toast(friendlyError(e)); }
+  };
+  return (
+    <Section title="邀請朋友">
+      <div className="list">
+        <Item left={<Tile name="people" />} title="傳邀請連結" sub="有連結的人才能註冊帳號" onClick={share} chevron />
+        <Item left={<Tile name="repeat" />} title="換一條新的連結" onClick={renew} chevron />
+      </div>
     </Section>
   );
 }
@@ -249,6 +275,7 @@ export function Settings() {
   const { confirm, toast } = useUI();
   const [run, busy] = useAction();
   const [del, setDel] = useState('');
+  const [feedback, setFeedback] = useState(false);
   const s = data.settings;
   const upd = (patch) => run(() => actions.updateSettings(patch));
   const look = appearanceOf(s);
@@ -256,18 +283,23 @@ export function Settings() {
 
   async function deleteAccount() {
     if (del !== '刪除') { toast('請輸入「刪除」兩個字確認'); return; }
-    if (!(await confirm(user.demo ? '清空這台裝置上的試用資料？' : '永久刪除帳號和所有資料？這個動作不能復原。', { ok: '永久刪除', danger: true }))) return;
+    if (!(await confirm(user.device ? '清空這支手機裡的帳？沒有備份就救不回來。' : user.demo ? '清空範例資料？' : '永久刪除帳號和所有資料？這個動作不能復原。', { ok: '永久刪除', danger: true }))) return;
     try { await backend.deleteAccount(); } catch (e) { toast(friendlyError(e)); }
   }
   return (
     <Page title="設定" onBack={() => back('more')}>
-      <Section title="帳號">
-        <div className="list">
-          <Item left={<Tile name="user" />} title={user.demo ? '試用模式' : user.email} sub={user.demo ? '資料只存在這台裝置的瀏覽器' : 'Email 登入'} />
-        </div>
-      </Section>
-      {!user.demo && <BackupSection />}
-      {!user.demo && (
+      {user.device ? (
+        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="只存在這支手機" sub="沒有上傳到任何地方" /></DeviceDataList></Section>
+      ) : (
+        <Section title="帳號">
+          <div className="list">
+            <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '裡面的錢和記錄都是編的' : 'Email 登入'} />
+          </div>
+        </Section>
+      )}
+      {!user.demo && !user.device && <BackupSection />}
+      {TRIAL_SERVER && !user.demo && !user.device && <InviteSection />}
+      {!user.demo && !user.device && (
         <Section title="Passkey（Face ID 登入）">
           <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>
         </Section>
@@ -351,15 +383,22 @@ export function Settings() {
       </Section>}
       <Section title="其他">
         <div className="list">
+          {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" />
-          <Item onClick={() => backend.signOut()} title={user.demo ? '離開試用（資料保留在這台裝置）' : '登出'} />
+          <Item onClick={() => backend.signOut()} title={user.demo ? '離開範例' : user.device ? '回到第一頁' : '登出'} sub={user.device ? '帳還會留在這支手機' : undefined} />
         </div>
+        {TRIAL_SERVER && user.device && (
+          <div className="card form" style={{ marginTop: 10 }}>
+            <Switch label="傳送匿名使用次數" hint="只有今天有沒有打開、有沒有記帳、總共幾筆" checked={!s.statsOff} onChange={(v) => upd({ statsOff: !v })} />
+          </div>
+        )}
+        {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
       </Section>
-      <Section title={user.demo ? '清空試用資料' : '刪除帳號'}>
+      <Section title={user.device ? '清空資料' : user.demo ? '清空範例' : '刪除帳號'}>
         <div className="card form">
-          <p className="small" style={{ margin: 0 }}>{user.demo ? '刪除此裝置上的試用資料。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
+          <p className="small" style={{ margin: 0 }}>{user.device ? '刪除這支手機裡所有的帳，沒有備份就救不回來。' : user.demo ? '刪除範例，下次會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
           <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
-          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.demo ? '清空試用資料' : '永久刪除帳號'}</button>
+          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清空資料' : user.demo ? '清空範例' : '永久刪除帳號'}</button>
         </div>
       </Section>
       <p className="small muted center">{APP.name} · 版本 {APP.version}</p>
@@ -373,7 +412,19 @@ export function Privacy({ standalone, onClose }) {
     <div className="card prose">
       <p style={{ marginTop: 0 }}>最後更新：{POLICY_DATE.replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日')}</p>
       <p>Mountney 由個人開發並免費提供。我們不出售資料、不投放廣告，也不把你的帳本交給別人做分析或行銷。</p>
+      <h3>兩種使用方式</h3>
+      <ul>
+        <li>不註冊：帳本只存在你的手機。我們沒有副本，也無法幫你救回。</li>
+        <li>受邀註冊：帳本存在我們的資料庫，換手機也看得到。</li>
+      </ul>
       <h3>我們蒐集的資料</h3>
+      {TRIAL_SERVER ? (
+        <>
+          <p>不註冊時，每天最多傳送兩次匿名使用次數：一組隨機編號、當天有沒有打開和記帳、總筆數、手機系統、是否放到主畫面、是否想要正式 App。不含任何帳目，可以在「設定」關閉。</p>
+          <p>你送出意見回饋時，會收到你寫的內容、版本和手機系統。</p>
+        </>
+      ) : <p>不註冊時，我們不會收到你的任何資料。</p>}
+      <p>註冊時另外包含：</p>
       <ul>
         <li>帳號資料：Email、經雜湊處理的密碼、Passkey 公鑰。</li>
         <li>你輸入的記帳資料：帳戶、分類、交易、固定收支、股票與設定。</li>
@@ -381,7 +432,7 @@ export function Privacy({ standalone, onClose }) {
       </ul>
       <p>我們不會要求你的銀行帳號密碼，也不會讀取 Face ID 資料。</p>
       <h3>資料的使用</h3>
-      <p>僅用於提供與維護記帳服務，包括登入、同步、備份與更新股價匯率。使用期間為你註冊起到刪除帳號為止。我們不追蹤使用行為。</p>
+      <p>僅用於提供與維護記帳服務，包括登入、同步、備份、更新股價匯率{TRIAL_SERVER ? '，以及了解有多少人持續使用。' : '。'}帳號資料使用到你刪除帳號為止。{TRIAL_SERVER ? '匿名使用次數在測試結束後刪除。' : ''}我們不使用廣告或第三方分析工具。</p>
       <h3>資料存放與第三方服務</h3>
       <ul>
         <li>資料庫與登入由 Supabase 提供，主機位於日本東京。</li>
@@ -392,7 +443,7 @@ export function Privacy({ standalone, onClose }) {
       <h3>資料的保護</h3>
       <ul>
         <li>資料以加密方式傳輸。金額、備註、名稱等記帳內容另外加密儲存；日期、收支類型等欄位為運作所需，不另加密。</li>
-        <li>每個帳號只能存取自己的資料。</li>
+        <li>每個帳號只能存取自己的資料。以上是註冊後的做法；不註冊時，帳本由你手機的螢幕鎖保護。</li>
         <li>管理者僅在維護服務、協助你處理問題，或依法律要求時，才會存取必要的資料。</li>
         <li>共用分帳本以連結分享，拿到連結的人都能查看和修改，請只傳給一起分帳的人。</li>
       </ul>
@@ -401,14 +452,15 @@ export function Privacy({ standalone, onClose }) {
       <ul>
         <li>查看、補充或更正：直接在 app 裡修改。</li>
         <li>取得副本：在「設定」下載資料，或在「匯入和匯出」匯出 CSV。</li>
-        <li>停止使用並刪除：在「設定」刪除帳號。</li>
+        <li>停止使用並刪除：在「設定」刪除帳號，不註冊的話是「清空資料」。</li>
       </ul>
       <p>在 app 裡無法處理的，可以聯絡我們，不收費用。</p>
       <h3>不提供資料的影響</h3>
-      <p>註冊需要 Email 和密碼，不提供就無法使用同步與備份。不想註冊也可以用試用模式，資料只存在你的裝置。自動記帳等功能可以不開，不影響其他功能。</p>
+      <p>註冊需要 Email 和密碼，不提供就無法使用同步與自動備份，但仍可以不註冊直接使用。自動記帳等功能可以不開，不影響其他功能。</p>
       <h3>保存與刪除</h3>
       <ul>
-        <li>資料會定期備份，備份保留 30 天。</li>
+        <li>不註冊的帳本不會自動備份。移除 App、清除瀏覽器資料或換手機前，請先在「設定」備份。</li>
+        <li>註冊的資料會定期備份，備份保留 30 天。</li>
         <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的共用分帳本會保留給其他成員。</li>
       </ul>
       <h3>未成年人</h3>
@@ -416,7 +468,7 @@ export function Privacy({ standalone, onClose }) {
       <h3>使用條款</h3>
       <ul>
         <li>股價、匯率、股利與報稅試算僅供參考，可能延遲或有誤，請以券商、銀行與國稅局的資料為準。本服務不提供投資或稅務建議。</li>
-        <li>我們會盡力維持服務正常，但不保證不中斷或完全沒有錯誤。重要的資料請自行下載備份。</li>
+        <li>目前是測試版。我們會盡力維持服務正常，但不保證不中斷或完全沒有錯誤。重要的資料請自行下載備份。</li>
         <li>請保管好自己的密碼與裝置，不要嘗試存取他人的資料或干擾服務。</li>
       </ul>
       <h3>內容更新</h3>

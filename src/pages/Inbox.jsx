@@ -25,7 +25,7 @@ export default function Inbox() {
   useEffect(() => { if (api) api.list().then(setTokens).catch(() => setTokens([])); }, [api]);
 
   if (user.demo || !api) {
-    return <Page title="iPhone 捷徑" onBack={() => back('auto')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
+    return <Page title="iPhone 捷徑" onBack={() => back('auto')}><div className="card">這個功能要登入才能用。</div></Page>;
   }
 
   async function create(label) {

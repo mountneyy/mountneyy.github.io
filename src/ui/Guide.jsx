@@ -31,8 +31,32 @@ const START = [ // 新帳號：錢現在放在哪裡。填了金額的才建帳�
 ];
 const amountOf = (v) => { const n = Number(String(v ?? '').replace(/[,\s$]/g, '')); return v && Number.isFinite(n) ? Math.abs(n) : null; };
 
+export function MoneyFields({ value, onChange }) {
+  return (
+    <div className="guide-money">
+      {START.map((s) => (
+        <label key={s.key}>
+          <Tile name={s.icon} size={34} />
+          <span className="grow">{s.name}{s.hint && <small className="muted">{s.hint}</small>}</span>
+          <input className="input num" inputMode="numeric" placeholder="0" aria-label={`${s.name}金額`} value={value[s.key] ?? ''} onChange={(e) => onChange({ ...value, [s.key]: e.target.value })} />
+        </label>
+      ))}
+    </div>
+  );
+}
+/** 填的是「現在」有多少：已經記過的帳要扣回去，餘額才會剛好等於填的數字 */
+export async function saveMoney(money, data, actions) {
+  for (const s of START) {
+    const n = amountOf(money[s.key]); if (n == null) continue;
+    const now = s.type === 'credit_card' ? -n : n;
+    const have = data.accounts.find((a) => a.type === s.type && a.name === s.name);
+    if (have) await actions.updateRow('accounts', have.id, { opening_balance: Math.round((now - ((data.balances.get(have.id) ?? 0) - Number(have.opening_balance || 0))) * 100) / 100 });
+    else await actions.saveAccount({ name: s.name, type: s.type, currency: 'TWD', opening_balance: now, hidden: false });
+  }
+}
+
 export function Onboarding() {
-  const { data, actions } = useLedger();
+  const { data, user, actions } = useLedger();
   const { openEntry } = useUI();
   const [i, setI] = useState(0);
   const [closing, setClosing] = useState(false);
@@ -44,16 +68,7 @@ export function Onboarding() {
   const step = steps[i];
   const done = () => { setClosing(true); actions.updateSettings({ onboardingDone: true }).catch(() => {}); };
   const next = () => (i === steps.length - 1 ? done() : setI(i + 1));
-  const saveMoney = () => run(async () => {
-    for (const s of START) {
-      const n = amountOf(money[s.key]); if (n == null) continue;
-      const opening = s.type === 'credit_card' ? -n : n;
-      const have = data.accounts.find((a) => a.type === s.type && a.name === s.name);
-      if (have) await actions.updateRow('accounts', have.id, { opening_balance: opening });
-      else await actions.saveAccount({ name: s.name, type: s.type, currency: 'TWD', opening_balance: opening, hidden: false });
-    }
-    next();
-  });
+  const saveStep = () => run(async () => { await saveMoney(money, data, actions); next(); });
   return (
     <div className="guide-mask" role="dialog" aria-modal="true" aria-label="新手引導">
       <div className="guide-card">
@@ -61,23 +76,15 @@ export function Onboarding() {
         {steps.length > 1 && <div className="guide-dots" aria-hidden="true">{steps.map((k) => <i key={k} className={k === step ? 'on' : ''} />)}</div>}
         {step === 'hello' && (
           <>
-            <h2>歡迎使用 Mountney</h2>
-            <p>花了多少、還剩多少，打開就看得到。{fresh ? '先花半分鐘把帳戶設好。' : '你的紀錄都在，可以直接用。'}</p>
+            <h2>{user.demo ? '這是範例' : '歡迎使用 Mountney'}</h2>
+            <p>{user.demo ? '裡面的錢和記錄都是編的，隨便點、隨便改都沒關係。' : `花了多少、還剩多少，打開就看得到。${fresh ? '先花半分鐘把帳戶設好。' : '你的紀錄都在，可以直接用。'}`}</p>
           </>
         )}
         {step === 'money' && (
           <>
             <h2>你現在有多少錢？</h2>
             <p>填大概就好，之後都能改。沒有的留空。</p>
-            <div className="guide-money">
-              {START.map((s) => (
-                <label key={s.key}>
-                  <Tile name={s.icon} size={34} />
-                  <span className="grow">{s.name}{s.hint && <small className="muted">{s.hint}</small>}</span>
-                  <input className="input num" inputMode="numeric" placeholder="0" aria-label={`${s.name}金額`} value={money[s.key] ?? ''} onChange={(e) => setMoney({ ...money, [s.key]: e.target.value })} />
-                </label>
-              ))}
-            </div>
+            <MoneyFields value={money} onChange={setMoney} />
           </>
         )}
         {step === 'first' && (
@@ -88,7 +95,7 @@ export function Onboarding() {
         )}
         <div className="row-flex" style={{ gap: 8 }}>
           {step === 'first' && <button type="button" className="btn grow" onClick={done}>先逛逛</button>}
-          <button type="button" className="btn primary grow" disabled={busy} onClick={() => { if (step === 'money') saveMoney(); else if (step === 'first') { done(); openEntry({}); } else next(); }}>
+          <button type="button" className="btn primary grow" disabled={busy} onClick={() => { if (step === 'money') saveStep(); else if (step === 'first') { done(); openEntry({}); } else next(); }}>
             {step === 'first' ? '記一筆' : i === steps.length - 1 ? '開始使用' : '下一步'}
           </button>
         </div>

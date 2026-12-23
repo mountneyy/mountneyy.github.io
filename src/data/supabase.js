@@ -79,13 +79,25 @@ export async function createSupabaseBackend({ url, key, createClient: injected }
       const { data } = sb.auth.onAuthStateChange((event, session) => cb(toUser(session?.user), event));
       return () => data.subscription.unsubscribe();
     },
-    async signUp(email, password) {
-      return unwrap(await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect() } }));
+    async signUp(email, password, invite = '') {
+      return unwrap(await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect(), data: invite ? { invite } : {} } }));
     },
     async signIn(email, password) { return unwrap(await sb.auth.signInWithPassword({ email, password })); },
     async resetPassword(email) { return unwrap(await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() })); },
     async updatePassword(password) { return unwrap(await sb.auth.updateUser({ password })); },
     async signOut() { await sb.auth.signOut(); },
+    /** 邀請朋友註冊的連結（只有管理者拿得到，其他人回 null）、邀請碼還能不能用 */
+    invite: {
+      code: async () => unwrap(await sb.rpc('signup_code')),
+      renew: async () => unwrap(await sb.rpc('signup_code_renew')),
+      ok: async (code) => unwrap(await sb.rpc('signup_ok', { p_code: code })),
+    },
+    /** 不登入也能用的：匿名統計、意見回饋、最新匯率 */
+    trial: {
+      ping: async (body) => unwrap(await sb.rpc('trial_ping', body)),
+      feedback: async (text, info) => unwrap(await sb.rpc('send_feedback', { p_text: text, p_info: info })),
+      fx: async () => unwrap(await sb.rpc('fx_latest')),
+    },
     /** 倉鼠補償／禮物（只有道具名稱，由管理者放進去；領完刪掉） */
     hamsterGifts: {
       async list() { return unwrap(await sb.from('hamster_gifts').select('id, gift')); },

@@ -57,7 +57,7 @@ export default function People() {
       {sheet === 'add' && (
         <Sheet title="要記什麼" onClose={close}>
           <div className="list">
-            <Item left={<Tile name="plane" />} title="旅行" sub="看整趟花多少，也能一起分" onClick={() => setSheet('trip')} />
+            <Item left={<Tile name="plane" />} title="旅行" sub={shared ? '看整趟花多少，也能一起分' : '看整趟花了多少'} onClick={() => setSheet('trip')} />
             {shared && <Item left={<Tile name="people" />} title="平常一起分的" sub="室友水電、常一起吃飯" onClick={() => setSheet('new')} />}
             {shared && <Item left={<Tile name="download" />} title="朋友傳連結給我" sub="加入他們的分帳" onClick={() => setSheet('join')} />}
           </div>
@@ -119,7 +119,7 @@ export function SplitRoute({ token }) {
   const { backend, actions, user } = useLedger();
   const ledger = useSplitLedger(token);
   const { entry } = ledger;
-  if (!backend.split || user.demo) return <Page title="分帳本" onBack={() => back('people')}><Empty>試用模式不能用，登入後再來。</Empty></Page>;
+  if (!backend.split || user.demo) return <Page title="分帳本" onBack={() => back('people')}><Empty>跟別人一起記要登入才能用。</Empty></Page>;
   if (!isToken(token)) return <Page title="分帳本" onBack={() => back('people')}><Empty>連結不對</Empty></Page>;
   return (
     <SplitBookView

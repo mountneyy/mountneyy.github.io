@@ -1,4 +1,5 @@
 // 粉紅主題的首頁（記帳本）、錢包、更多。功能跟原本的頁面一樣，只換版面。
+import { DeviceCards } from '../ui/Local.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
 import { Cute, Icon, Item, MoveButtons, Money, go, useAction, useBal, useHideBalance, accountIcon } from '../ui/kit.jsx';
@@ -124,7 +125,7 @@ export function PinkHome() {
             <button type="button" aria-label="日曆" aria-pressed={mode === 'cal'} onClick={() => setMode('cal')}><Cute name="calendar" />{mode === 'cal' && '日曆'}</button>
           </div>
         </div>
-        <h1>{APP.name}{user.demo && <small>（試用）</small>}</h1>
+        <h1>{APP.name}{user.demo && <small>（範例）</small>}</h1>
       </header>
 
       <main className="pk-body">
@@ -162,6 +163,7 @@ export function PinkHome() {
           </>}
         </section>
 
+        <DeviceCards />
         <HomeNotices />
         <div ref={pendingRef} style={{ scrollMarginTop: 12 }}><PendingList /></div>
         {homeShowWorth && <WorthCard eye={false} />}

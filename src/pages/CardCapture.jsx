@@ -90,7 +90,7 @@ export default function CardCapture() {
   useEffect(() => { if (api) api.list().then((l) => setCount(l.length)).catch(() => setCount(0)); }, [api]);
 
   if (user.demo || !api) {
-    return <Page title="刷卡自動記帳" onBack={() => back('auto')}><div className="card">試用模式不能用，登入後再設定。</div></Page>;
+    return <Page title="刷卡自動記帳" onBack={() => back('auto')}><div className="card">這個功能要登入才能用。</div></Page>;
   }
   const copy = async (text, what = '已複製') => {
     try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('複製失敗，請長按選取'); }

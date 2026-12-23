@@ -12,6 +12,7 @@ import {
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
   setFur, LEVEL_TEXT, bringBack, MYTH_PITY, placePrize, toggleLamp, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
+import { HAM_NAMES, hamImg } from '../ui/hamImg.js';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
 /** 新圖到了就把檔名加進來（抽獎的稀有款要有圖才會出現在獎池） */
@@ -100,8 +101,7 @@ const messSpot = (s, i, ar) => { // ar：房間寬高比（滿版時隨螢幕）
 };
 
 // 網址帶這張圖的內容指紋（打包時算），圖沒換就一直用快取
-const HAM_V = typeof __HAM_V__ !== 'undefined' ? __HAM_V__ : {};
-const rawImg = (n) => (HAM_V[n] ? `./hamster/${n}.webp?v=${HAM_V[n]}` : `./hamster/${n}.webp`);
+const rawImg = hamImg;
 // 毛色：倉鼠的圖換成那個毛色的檔案（整組下載好才一次換上）
 let activeFur = null;
 const img = (n) => furUrl(n, rawImg(n), activeFur);
@@ -109,7 +109,7 @@ const imgFur = (n, fur) => furFile(n, fur);
 const useFur = (fur) => {
   activeFur = fur ?? null;
   useSyncExternalStore(subscribeFur, furTick, furTick);
-  useEffect(() => { warmFur(fur, Object.keys(HAM_V)); }, [fur]);
+  useEffect(() => { warmFur(fur, HAM_NAMES); }, [fur]);
 };
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -1964,7 +1964,7 @@ async function warmRoom(s) {
   if (s.placed.wheel) ov(slotImg('wheel', s.placed.wheel), 'wheel');
   if (s.placed.tunnel) { ov(slotImg('tunnel', s.placed.tunnel), 'hide'); ov(slotImg('tunnel', s.placed.tunnel), 'peek'); }
   if (s.decos.sandbath?.placed) ov(s.skins?.sandbath ? `sandbath_${s.skins.sandbath}` : 'floor_sandbath', 'sandbath');
-  const list = [...names].filter((n) => HAM_V[n]);
+  const list = [...names].filter((n) => HAM_NAMES.includes(n));
   for (let i = 0; i < list.length; i += 6) { // 一次 6 張，不跟記帳搶網路
     await Promise.all(list.slice(i, i + 6).map((n) => fetch(img(n)).catch(() => {})));
   }

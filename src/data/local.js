@@ -1,5 +1,7 @@
-// 試用模式的後端：資料存在這台裝置的瀏覽器（localStorage），不用註冊。
-// 會模擬資料庫的規則（不能刪有交易的帳戶、同一筆不能確認兩次…），讓試用時的行為跟正式版一樣。
+// 不用註冊的後端，資料只在這台手機。有兩種用法：
+//   - 範例模式：看假資料用的，存在 localStorage
+//   - 自己的帳本（device: true）：存在 IndexedDB，見 devicestore.js
+// 會照資料庫的規則檢查（不能刪有交易的帳戶、同一筆不能確認兩次…），行為跟登入版一樣。
 
 import { TABLES, planDelete, applyDelete } from './relations.js';
 import { buildTree, validateCategory } from '../lib/categories.js';
@@ -31,21 +33,43 @@ const fail = (msg) => { throw new Error(msg); };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const emptyTables = () => Object.fromEntries(TABLES.map((t) => [t, []]));
 
-export function createLocalBackend() {
+const sameRows = (a, b) => a === b || (a.length === b.length && a.every((r, i) => r === b[i]));
+
+/** device：createDeviceStore() 的結果；不給就是範例模式。fx：抓最新匯率的函式（沒有網路就用上次的） */
+export function createLocalBackend({ device = null, fx = null } = {}) {
   let db = null;
-  try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; }
+  if (!device) { try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; } }
+  const ready = device ? device.load().then((x) => { db = x; }) : Promise.resolve();
+  ready.catch(() => {});
   const listeners = new Set();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 存不了就只留在記憶體 */ } };
+  const save = async (changed) => {
+    if (device) { await device.save(db, changed); return; }
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 範例資料，存不了就只留在記憶體 */ }
+  };
+  // 一次改動要嘛全部存進去，要嘛完全沒改；排隊做，不會互相蓋掉
+  let queue = Promise.resolve();
+  const change = (fn) => {
+    const run = async () => {
+      const before = Object.fromEntries(TABLES.map((t) => [t, (db.tables[t] ??= []).slice()]));
+      try {
+        const out = fn();
+        await save(TABLES.filter((t) => !sameRows(before[t], db.tables[t])));
+        return out;
+      } catch (e) { db.tables = before; throw e; }
+    };
+    const p = queue.then(run, run);
+    queue = p.catch(() => {});
+    return p;
+  };
   const emit = () => listeners.forEach((cb) => cb(db?.signedIn ? db.user : null));
   const T = (t) => db.tables[t];
 
   function checkPending(row) {
     if (!row.pending_item_id) return;
-    const p = T('pending_items').find((x) => x.id === row.pending_item_id);
-    if (!p) fail('找不到待確認項目');
-    if (p.status !== 'pending') fail('這筆待確認項目已經處理過了');
-    p.status = 'confirmed';
-    p.resolved_at = new Date().toISOString();
+    const i = T('pending_items').findIndex((x) => x.id === row.pending_item_id);
+    if (i < 0) fail('找不到待確認項目');
+    if (T('pending_items')[i].status !== 'pending') fail('這筆待確認項目已經處理過了');
+    T('pending_items')[i] = { ...T('pending_items')[i], status: 'confirmed', resolved_at: new Date().toISOString() };
   }
 
   function validate(table, row, isUpdate) {
@@ -99,25 +123,53 @@ export function createLocalBackend() {
     async trackSymbols() {},
   } : undefined;
 
+  function updateOne(table, id, patch) {
+    const list = T(table);
+    const key = table === 'profiles' ? 'user_id' : 'id';
+    const i = list.findIndex((r) => r[key] === id);
+    if (i < 0) fail('找不到這筆資料');
+    const row = { ...list[i], ...clone(patch) };
+    if (table === 'pending_items' && patch.status && list[i].status !== 'pending' && patch.status !== list[i].status) {
+      fail('這筆待確認項目已經處理過了');
+    }
+    if (table === 'pending_items' && row.status !== 'pending' && !row.resolved_at) row.resolved_at = new Date().toISOString();
+    validate(table, row, true);
+    if (table === 'transactions') row.updated_at = new Date().toISOString();
+    list[i] = row;
+    return clone(row);
+  }
+  function removeRows(table, ids) {
+    const plan = planDelete(db.tables, table, ids);
+    if (plan.blocked) fail(plan.blocked);
+    db.tables = applyDelete(db.tables, plan);
+    return plan;
+  }
+
   return {
     kind: 'local',
+    device: !!device,
+    ready,
     e2ee,
     hasData: () => !!db?.tables,
+    count: () => db?.tables?.transactions?.length ?? 0,
+    changedElsewhere: () => (device && db ? device.changedElsewhere() : Promise.resolve(false)),
     async getUser() { return db?.signedIn ? db.user : null; },
     onAuth(cb) { listeners.add(cb); return () => listeners.delete(cb); },
 
     /** 開始（或繼續）試用；seed(tables) 可以放範例資料 */
-    async startDemo(seed) {
+    async startDemo(seed, { quiet = false } = {}) {
       if (!db?.tables) {
-        db = { user: { id: uid(), email: null, demo: true }, tables: emptyTables(), shared: { fx_rates: [], stock_prices: [] } };
-        if (seed) seed(db);
-      }
-      db.signedIn = true;
-      save(); emit();
+        const fresh = { user: device ? { id: uid(), email: null, device: true } : { id: uid(), email: null, demo: true }, tables: emptyTables(), shared: { fx_rates: [], stock_prices: [] } };
+        if (seed) seed(fresh);
+        fresh.signedIn = true;
+        db = fresh;
+        try { await save(); } catch (e) { db = null; throw e; }
+      } else if (!db.signedIn) { db.signedIn = true; await save([]); }
+      if (!quiet) emit();
       return db.user;
     },
-    async resetDemo() { db = null; try { localStorage.removeItem(KEY); } catch { /* ignore */ } emit(); },
-    async signOut() { if (db) db.signedIn = false; save(); emit(); },
+    async resetDemo() { if (device) await device.clear(); else { try { localStorage.removeItem(KEY); } catch { /* ignore */ } } db = null; emit(); },
+    async signOut() { if (db) { db.signedIn = false; await save([]); } emit(); },
     async deleteAccount() { return this.resetDemo(); },
     passkey: { supported: false },
 
@@ -125,9 +177,27 @@ export function createLocalBackend() {
       if (!db?.tables) fail('還沒開始試用');
       return clone(db.tables);
     },
-    async loadShared() { return clone(db?.shared ?? { fx_rates: [], stock_prices: [] }); },
+    async loadShared() {
+      const have = db?.shared ?? { fx_rates: [], stock_prices: [] };
+      if (fx && db && Date.now() - (have.fxAt ?? 0) > 12 * 3600e3) {
+        try {
+          const rows = await fx();
+          if (rows?.length) { db.shared = { ...have, fx_rates: rows, fxAt: Date.now() }; await save([]).catch(() => {}); }
+        } catch { /* 沒網路：用上次的 */ }
+      }
+      const { fxAt, ...out } = db?.shared ?? have; // eslint-disable-line no-unused-vars
+      return clone({ stock_prices: [], ...out });
+    },
+
+    /** 換成備份檔（或另一支手機貼過來）的內容 */
+    async restoreBackup(data, fromUser) {
+      const tables = cleanBackup(data, fromUser, db.user.id);
+      if (device) { const { copiedAt, ...st } = tables.profiles[0].settings; tables.profiles[0].settings = { ...st, trialId: st.trialId ?? crypto.randomUUID(), onboardingDone: true }; } // eslint-disable-line no-unused-vars
+      return change(() => { db.tables = { ...emptyTables(), ...tables }; return { transactions: tables.transactions.length }; });
+    },
 
     async insert(table, rows, { ignoreDuplicates = false, onConflict } = {}) {
+      return change(() => {
       const now = new Date().toISOString();
       const out = [];
       for (const r of rows) {
@@ -153,44 +223,40 @@ export function createLocalBackend() {
         T(table).push(row); // 先放進去，同一批後面的子分類才找得到上層
         out.push(clone(row));
       }
-      save();
       return out;
+      });
     },
 
-    async updateMany(table, ids, patch) {
-      const out = [];
-      for (const id of ids) out.push(await this.update(table, id, patch));
-      return out;
-    },
-
-    async update(table, id, patch) {
-      const list = T(table);
-      const key = table === 'profiles' ? 'user_id' : 'id';
-      const i = list.findIndex((r) => r[key] === id);
-      if (i < 0) fail('找不到這筆資料');
-      const row = { ...list[i], ...clone(patch) };
-      if (table === 'pending_items' && patch.status && list[i].status !== 'pending' && patch.status !== list[i].status) {
-        fail('這筆待確認項目已經處理過了');
-      }
-      if (table === 'pending_items' && row.status !== 'pending' && !row.resolved_at) row.resolved_at = new Date().toISOString();
-      validate(table, row, true);
-      if (table === 'transactions') row.updated_at = new Date().toISOString();
-      list[i] = row;
-      save();
-      return clone(row);
-    },
-
+    async updateMany(table, ids, patch) { return change(() => ids.map((id) => updateOne(table, id, patch))); },
+    async update(table, id, patch) { return change(() => updateOne(table, id, patch)); },
     async removeImported(source = 'cw_import') {
-      const ids = T('transactions').filter((t) => t.source === source).map((t) => t.id);
-      return this.remove('transactions', ids);
+      return change(() => removeRows('transactions', T('transactions').filter((t) => t.source === source).map((t) => t.id)));
     },
-
-    async remove(table, ids) {
-      const plan = planDelete(db.tables, table, ids);
-      if (plan.blocked) fail(plan.blocked);
-      db.tables = applyDelete(db.tables, plan);
-      save();
-      return plan;
-    },
+    async remove(table, ids) { return change(() => removeRows(table, ids)); },
   };
+}
+
+const TYPES = new Set(['expense', 'income', 'transfer']);
+/** 備份檔是使用者給的檔案，內容不能直接信：只留認得的表、檢查格式、都改成現在這個人的 */
+export function cleanBackup(data, fromUser, userId) {
+  const bad = () => fail('這份備份的內容不完整，沒有還原');
+  const src = data?.tables;
+  if (!src || typeof src !== 'object') bad();
+  const out = {};
+  for (const t of TABLES) {
+    const rows = src[t] ?? [];
+    if (!Array.isArray(rows) || rows.length > 100000) bad();
+    out[t] = rows.filter((r) => r && typeof r === 'object' && !Array.isArray(r) && (fromUser == null || r.user_id == null || r.user_id === fromUser))
+      .map(({ enc, ...r }) => ({ ...r, user_id: userId })); // eslint-disable-line no-unused-vars
+  }
+  const ids = (t) => new Set(out[t].map((r) => r.id));
+  const acc = ids('accounts'); const cat = ids('categories');
+  if (!acc.size || !cat.size) bad();
+  for (const t of TABLES) if (t !== 'profiles' && t !== 'manual_prices' && out[t].some((r) => typeof r.id !== 'string')) bad();
+  for (const t of out.transactions) {
+    if (!TYPES.has(t.type) || !Number.isFinite(Number(t.amount)) || Number.isNaN(Date.parse(t.occurred_at)) || !acc.has(t.account_id) || (t.category_id && !cat.has(t.category_id))) bad();
+  }
+  const p = out.profiles[0];
+  out.profiles = [{ created_at: new Date().toISOString(), ...p, user_id: userId, settings: p?.settings && typeof p.settings === 'object' ? p.settings : {} }];
+  return out;
 }

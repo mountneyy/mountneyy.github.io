@@ -5,7 +5,7 @@
 網址：https://mountneyy.github.io
 
 - **前端**：React 19，用 Bun 打包，GitHub Pages 部署
-- **資料庫與登入**：Supabase（Postgres＋Auth），Email 註冊，可以綁定 Passkey（Face ID）
+- **資料庫與登入**：不註冊直接用（資料只在手機）；受邀的人可以註冊 Supabase 帳號（Postgres＋Auth），可以綁定 Passkey（Face ID）
 - **股價、匯率**：Supabase Edge Function `market-data`，由 pg_cron 排程呼叫（台股、美股盤中每 10 分鐘）
 - **備份**：每天資料庫快照，再推一份到私人 GitHub repo
 
@@ -28,7 +28,7 @@
 - **券商成交自動入帳**：另一個查帳機器人解析對帳單後送進 `inbox_add_trades`
 - **離線記帳**：沒網路先存在手機，恢復連線自動上傳
 - **匯入**：CWMoney CSV、券商成交 CSV、秒記帳
-- **其他**：匯出 CSV、隱藏帳戶、深色模式、試用模式（不用註冊，資料存在瀏覽器）
+- **其他**：匯出 CSV、隱藏帳戶、深色模式、不用註冊的版本（帳本存在自己手機的 IndexedDB，可以備份成檔案、複製貼上搬到別的裝置）、範例
 
 ### 比 CW 好的地方
 

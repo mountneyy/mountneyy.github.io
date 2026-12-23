@@ -1,4 +1,5 @@
 // 首頁：本月收支與結餘、淨資產（含股票市值）、待確認清單、範本、最近明細
+import { DeviceCards } from '../ui/Local.jsx';
 import { BudgetCard } from './Budget.jsx';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
@@ -365,7 +366,7 @@ export default function Home() {
   const add = () => openEntry(day === today ? {} : { initial: { type: 'expense', occurred_at: new Date(`${day}T12:00:00`).toISOString() } });
 
   return (
-    <Page title={<>{y} 年 {m} 月{user.demo && <span className="small muted">（試用）</span>}</>} right={<>
+    <Page title={<>{y} 年 {m} 月{user.demo && <span className="small muted">（範例）</span>}</>} right={<>
       <HomeHamster />
       <label className="iconbtn" aria-label="選日期" style={{ position: 'relative', overflow: 'hidden' }}>
         <Icon name="calendar" />
@@ -373,6 +374,7 @@ export default function Home() {
       </label>
       <button className="iconbtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
     </>}>
+      <DeviceCards />
       <HomeNotices />
       <PendingList />
       <HamsterInvite />

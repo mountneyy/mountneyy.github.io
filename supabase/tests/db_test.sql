@@ -33,6 +33,8 @@ begin
 end $$;
 grant execute on all functions in schema t to anon, authenticated;
 
+-- 測試帳號直接塞；註冊的檢查在最後面另外測
+alter table auth.users disable trigger mountney_check_signup;
 insert into auth.users values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'a@test'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'b@test');
@@ -643,6 +645,58 @@ select t.ok(backup.run_forget() = 1, '刪帳號：排程會處理');
 select t.ok(not exists (select 1 from backup.snapshots where data::text like '%bbbbbbbb-0000-0000-0000-000000000002%'), '刪帳號：快照裡完全找不到這個人');
 select t.ok((select bool_and(checksum = md5(data::text)) from backup.snapshots where checksum <> ''), '清過的快照校驗碼有更新');
 select t.ok((select count(*) from backup.snapshots s, jsonb_array_elements(s.data->'tables'->'transactions') e) = (select n from t_other), '刪帳號：別人的備份沒被動到');
+
+-- ================= 公開試用 =================
+-- 註冊：沒有邀請碼進不來；邀請碼不會留在帳號裡；滿了、關了都進不來
+alter table auth.users enable trigger mountney_check_signup;
+create temp table t_code as select code from private.signup; grant select on t_code to anon, authenticated;
+select t.throws($$insert into auth.users (id, email) values ('dddddddd-0000-0000-0000-000000000011', 'x@test')$$, 'signup_closed', '註冊：沒有邀請碼不行');
+select t.throws($$insert into auth.users (id, email, raw_user_meta_data) values ('dddddddd-0000-0000-0000-000000000011', 'x@test', '{"invite":"wrong"}')$$, 'signup_closed', '註冊：亂猜邀請碼不行');
+select t.throws($$insert into auth.users (id, email, raw_user_meta_data) values ('dddddddd-0000-0000-0000-000000000011', 'x@test', null)$$, 'signup_closed', '註冊：沒有附資料也不行');
+insert into auth.users (id, email, raw_user_meta_data) select 'dddddddd-0000-0000-0000-000000000012', 'y@test', jsonb_build_object('invite', code, 'x', 1) from t_code;
+select t.ok((select raw_user_meta_data from auth.users where email = 'y@test') = '{"x":1}', '註冊：有邀請碼可以，用完不留著');
+select t.as_user(null);
+select t.ok((select public.signup_ok(code) from t_code) and not public.signup_ok('wrong') and not coalesce(public.signup_ok(null), false), '邀請碼：先查能不能用');
+select t.throws($$select public.signup_code()$$, 'permission denied', '邀請碼：沒登入拿不到');
+select t.throws($$select * from private.trial$$, 'permission denied', '統計：讀不到');
+select t.throws($$select * from private.feedback$$, 'permission denied', '意見：讀不到');
+select public.trial_ping('11111111-0000-4000-8000-000000000001', false, 0, false, 'ios');
+select public.trial_ping('11111111-0000-4000-8000-000000000001', true, 3, true, '<script>', true);
+select public.trial_ping('11111111-0000-4000-8000-000000000002', true, -5, null, 'android');
+select public.trial_ping(null, true, 1, true, 'ios');
+select public.send_feedback('  倉鼠很可愛  ', 'v1 ios');
+select t.throws($$select public.send_feedback(repeat('a', 2001))$$, '太短或太長', '意見：太長不收');
+select t.throws($$select public.send_feedback(' ')$$, '太短或太長', '意見：空的不收');
+select t.ok((select count(*) from public.fx_latest()) <= 40 and has_function_privilege('anon', 'public.fx_latest()', 'execute') and not has_table_privilege('anon', 'public.fx_rates', 'select'), '匯率：沒登入只拿得到最新的');
+select t.as_user('dddddddd-0000-0000-0000-000000000012');
+select t.ok(public.signup_code() is null, '邀請碼：一般使用者拿不到');
+select t.throws($$select public.signup_code_renew()$$, '沒有權限', '邀請碼：一般使用者不能換');
+select set_config('role', 'postgres', false);
+select t.ok((select count(*) = 2 from private.trial) and (select rec_days = 1 and open_days = 1 and app and want and n = 3 and os = 'ios' from private.trial where id = '11111111-0000-4000-8000-000000000001')
+  and (select n = 0 and os = 'android' from private.trial where id = '11111111-0000-4000-8000-000000000002'), '統計：一支手機一列，怪的值會修正');
+update private.trial set first_day = first_day - 22, rec_days = 1 where id = '11111111-0000-4000-8000-000000000001';
+select t.as_user(null);
+select public.trial_ping('11111111-0000-4000-8000-000000000001', true, 9, false, 'ios');
+select set_config('role', 'postgres', false);
+select t.ok((select sum(week4) = 1 and sum(people) = 2 and sum(want_app) = 0 from private.trial_weeks), '統計：第 4 週還在記的算得出來');
+update private.trial set first_day = first_day - 100 where id = '11111111-0000-4000-8000-000000000001';
+select t.as_user(null);
+select public.trial_ping('11111111-0000-4000-8000-000000000001', true, 9, false, 'ios');
+select set_config('role', 'postgres', false);
+select t.ok((select last_day - first_day > 100 from private.trial where id = '11111111-0000-4000-8000-000000000001'), '統計：超過 62 天不會出錯');
+insert into private.trial (id, first_day, last_day) select gen_random_uuid(), current_date, current_date from generate_series(1, 4998);
+select t.as_user(null);
+select public.trial_ping('11111111-0000-4000-8000-000000000003', true, 1, true, 'ios');
+select set_config('role', 'postgres', false);
+select t.ok((select count(*) = 5000 from private.trial), '統計：塞滿就不再收新的');
+insert into private.feedback (body) select 'spam' from generate_series(1, 200);
+select t.throws($$select public.send_feedback('再一個')$$, '太多意見', '意見：一天有上限');
+update private.signup set max_users = (select count(*) from auth.users);
+select t.throws($$insert into auth.users (id, email, raw_user_meta_data) select 'dddddddd-0000-0000-0000-000000000013', 'z@test', jsonb_build_object('invite', code) from t_code$$, 'signup_closed', '註冊：滿了進不來');
+update private.signup set max_users = 30, open = false;
+select t.throws($$insert into auth.users (id, email, raw_user_meta_data) select 'dddddddd-0000-0000-0000-000000000013', 'z@test', jsonb_build_object('invite', code) from t_code$$, 'signup_closed', '註冊：關掉進不來');
+update auth.users set email = 'y2@test' where email = 'y@test';
+select t.ok((select count(*) = 1 from auth.users where email = 'y2@test'), '註冊：關掉不影響已經有帳號的人');
 
 do $$ begin
   if coalesce(current_setting('t.fail', true), '') <> '' then
