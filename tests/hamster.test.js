@@ -426,10 +426,10 @@ test('神話毛色：1%、抽到直接換上、200 抽保底、全拿到就不�
   expect(c.fur).toBe('peach'); expect(c.furs).toEqual({ peach: true }); expect(c.furPicks).toBe(0);
   expect(() => chooseFur(c, 'matcha')).toThrow(); expect(() => chooseFur({ ...c, furPicks: 1 }, 'peach')).toThrow('已經有');
   // 剩一種又還有一次沒選：不再出
-  const scenes = { train: true, festival: true }; const themed = Object.fromEntries(Ham.themedLeft(s, ['galaxy']).map((k) => [k, true]));
-  expect(drawPool({ ...s, scenes, themed, furPicks: 1, furs: Object.fromEntries(Object.keys(FURS).slice(1).map((k) => [k, true])) }, new Set()).some((p) => p.tier === 'myth')).toBe(false);
+  const scenes = { train: true, festival: true }; const themed = Object.fromEntries(Ham.themedLeft(s, ['galaxy']).map((k) => [k, true])); const decos = Object.fromEntries(Object.keys(Ham.BIG).map((k) => [`big_${k}`, { placed: false }]));
+  expect(drawPool({ ...s, scenes, themed, decos, furPicks: 1, furs: Object.fromEntries(Object.keys(FURS).slice(1).map((k) => [k, true])) }, new Set()).some((p) => p.tier === 'myth')).toBe(false);
   expect(r.s.stats.sinceMyth).toBe(0);
-  const all = { ...s, scenes, themed, furs: Object.fromEntries(Object.keys(FURS).map((k) => [k, true])) };
+  const all = { ...s, scenes, themed, decos, furs: Object.fromEntries(Object.keys(FURS).map((k) => [k, true])) };
   expect(drawPool(all, new Set()).some((p) => p.tier === 'myth')).toBe(false);
   expect(() => setFur(s, 'caramel')).toThrow();
   expect(setFur(all, null).fur).toBe(null);
@@ -610,7 +610,7 @@ test('神話也可以選場景：選了就到那裡，不能重複選', () => {
   const s = { ...Ham.ensure(Ham.initHamster(0)), furPicks: 2 };
   expect(() => Ham.setScene(s, 'train')).toThrow('神話'); expect(() => Ham.chooseScene(s, 'ocean')).toThrow();
   const a = Ham.chooseScene(s, 'train'); expect(a.scene).toBe('train'); expect(a.furPicks).toBe(1); expect(Ham.sceneOpen(a, 'train')).toBe(true);
-  expect(() => Ham.chooseScene(a, 'train')).toThrow('已經有'); expect(Ham.mythLeft(a).length).toBe(11);
+  expect(() => Ham.chooseScene(a, 'train')).toThrow('已經有'); expect(Ham.mythLeft(a).length).toBe(20);
   expect(() => Ham.chooseScene({ ...s, furPicks: 0 }, 'train')).toThrow('自選');
 });
 test('傳說套和場景的圖都在', async () => {
@@ -632,4 +632,24 @@ test('月光星河是神話套：不會從傳說出，自選一次拿兩件，�
   // 之前從傳說抽到過一件：那一對還是可以選，補上另一件
   const old = { ...Ham.ensure(Ham.initHamster(0)), furPicks: 1, themed: { house_galaxy: true } };
   expect(Object.keys(Ham.choosePair(old, pairs[0]).themed)).toEqual(['house_galaxy', 'lamp_galaxy']);
+});
+test('大型家具：達成就送一次、神話自選、中間只留一個、拖走的不動', async () => {
+  const s = Ham.ensure(Ham.initHamster(0));
+  expect(Ham.grantBig(s, { days: 5 }).got).toEqual([]);
+  const g = Ham.grantBig(s, { days: 120, entries: 1000, goals: 1, together: 30 });
+  expect(g.got.sort()).toEqual(['desk', 'fountain', 'hundred', 'piggy']); expect(g.s.decos.big_piggy.placed).toBe(false); expect(g.s.fresh).toContain('big_piggy');
+  expect(Ham.grantBig(g.s, { days: 120, entries: 1000, goals: 1 }).got).toEqual([]);
+  const shell = { ...s, themed: Object.fromEntries(Ham.themedLeft(s, ['shell']).map((k) => [k, true])) };
+  expect(Ham.grantBig(shell, {}).got).toEqual(['pearl']);
+  // 每一套都有一件，沒有重複
+  const sets = Object.values(Ham.BIG).map((b) => b.set).filter(Boolean); expect(sets.sort()).toEqual(['gem', ...Ham.LEGEND_SETS, ...Ham.MYTH_SETS].sort());
+  // 中間只留一個
+  let x = Ham.toggleBig(g.s, 'piggy'); x = Ham.toggleBig(x, 'desk'); expect(x.decos.big_piggy.placed).toBe(false); expect(x.decos.big_desk.placed).toBe(true);
+  x = Ham.toggleBig({ ...x, pos: { big_desk: { x: 20, y: 80 } } }, 'piggy'); expect(x.decos.big_desk.placed).toBe(true); expect(x.decos.big_piggy.placed).toBe(true);
+  expect(() => Ham.toggleBig(s, 'piano')).toThrow('還沒有');
+  const c = Ham.chooseBig({ ...s, furPicks: 1 }, 'piano'); expect(c.decos.big_piano.placed).toBe(false); expect(c.furPicks).toBe(0);
+  expect(() => Ham.chooseBig({ ...c, furPicks: 1 }, 'piano')).toThrow('已經有'); expect(() => Ham.chooseBig({ ...s, furPicks: 1 }, 'piggy')).toThrow();
+  const { RIDE, rideImgs } = await import('../src/ui/Ride.jsx');
+  expect(Object.keys(RIDE).sort()).toEqual(Object.keys(Ham.BIG).sort());
+  for (const k of Object.keys(RIDE)) for (const n of [`big_${k}`, ...rideImgs(k)]) expect(await Bun.file(new URL(`../public/hamster/${n}.webp`, import.meta.url)).exists()).toBe(true);
 });

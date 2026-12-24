@@ -1240,3 +1240,21 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .devcard-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .devcard .title, .devcard .sub { display: block; }
 @media (prefers-reduced-motion: reduce) { .land-room .me, .land-room .heart { animation: none !important; } }
+
+/* 大型家具：倉鼠在上面玩 */
+.ham-ride { aspect-ratio: 1; }
+.ham-ride .l { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ham-ride .me { position: absolute; }
+.ham-ride .spin { animation: ride-spin 16s linear infinite; } .ham-ride .unspin { animation: ride-spin 16s linear infinite reverse; }
+.ham-ride .bob { animation: ride-bob 1.5s ease-in-out infinite alternate; } .ham-ride .bob.b { animation-direction: alternate-reverse; }
+.ham-ride .sway { animation: ride-sway 1.7s ease-in-out infinite alternate; }
+.ham-ride .shake { animation: ride-shake .32s linear infinite; }
+.ham-ride .fx { position: absolute; width: 11%; opacity: 0; animation: ride-rise 2.7s ease-out infinite; }
+@keyframes ride-spin { to { transform: rotate(360deg); } }
+@keyframes ride-bob { from { transform: translateY(1.8%); } to { transform: translateY(-2.6%); } }
+@keyframes ride-sway { from { transform: rotate(-4.5deg); } to { transform: rotate(4.5deg); } }
+@keyframes ride-shake { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.8%); } }
+@keyframes ride-rise { 0% { transform: translate(-50%, 0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-50%, -260%) scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ham-ride *, .ham-ride .fx { animation: none; } }
+.ham-lockbig img { filter: brightness(0); opacity: .16; } .ham-lockbig { opacity: 1; }
+.ham-furpick section { width: 100%; } .ham-furpick section .ham-h4 { margin: 6px 0; }

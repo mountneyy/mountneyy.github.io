@@ -127,6 +127,45 @@ export const DECOS = {
   shelf: { name: '層架', price: 140, stars: 10, img: 'wall_shelf', wall: true },
   curtain: { name: '窗簾', price: 150, stars: 8, img: 'wall_curtain', wall: true },
 };
+/**
+ * 大型家具：倉鼠會自己上去玩。存在 s.decos['big_<key>']。
+ * myth＝神話自選、set＝收齊那套就送、days／entries／goals／together＝記帳天數、記帳筆數、完成的存錢目標、在一起的天數
+ */
+export const BIG = {
+  flowerwheel: { name: '花朵摩天輪', myth: true }, carousel: { name: '旋轉木馬', myth: true }, train: { name: '小小火車', myth: true },
+  piano: { name: '迷你鋼琴', myth: true }, berry_bath: { name: '草莓泡泡浴', myth: true }, telescope: { name: '星空望遠鏡', myth: true },
+  aquarium: { name: '透明水族箱', myth: true }, rainbow_swing: { name: '彩虹鞦韆', myth: true }, candy: { name: '棉花糖機', myth: true },
+  starwheel: { name: '星空摩天輪', set: 'galaxy' }, castle: { name: '天空城堡', set: 'gem' }, spring: { name: '草莓溫泉', set: 'cake' }, pearl: { name: '珍珠貝殼床', set: 'shell' },
+  treehouse: { name: '花朵樹屋', set: 'sakura' }, acorn: { name: '橡果樹屋', set: 'forest' }, moon_swing: { name: '月亮鞦韆', set: 'cloud' },
+  piggy: { name: '黃金存錢筒', days: 30 }, hundred: { name: '百日小屋', days: 100 }, anniversary: { name: '週年城堡', days: 365 },
+  desk: { name: '記帳書桌', entries: 1000 }, fountain: { name: '水晶許願池', goals: 1 }, treasure: { name: '寶藏島', goals: 3 },
+  globe: { name: '星空水晶球', together: 200 }, amber: { name: '琥珀樹屋', together: 1000 },
+};
+export const isBig = (k) => k.startsWith('big_') && !!BIG[k.slice(4)];
+/** 怎麼拿到（給還沒有的人看） */
+export const bigHow = (k) => { const b = BIG[k]; return b.myth ? '神話自選' : b.set ? `收齊${setName(b.set)}` : b.days ? `記帳 ${b.days} 天` : b.entries ? `記 ${b.entries} 筆帳` : b.goals ? `完成 ${b.goals} 個存錢目標` : `一起 ${b.together} 天`; };
+/** 達成了就送（拿過的不會收回）。回傳 { s, got: [key] } */
+export function grantBig(s0, { days = 0, entries = 0, goals = 0, together = 0 } = {}) {
+  const s = ensure(s0); const now = { days, entries, goals, together };
+  const got = Object.keys(BIG).filter((k) => !s.decos[`big_${k}`] && !BIG[k].myth && (BIG[k].set ? setDone(s, BIG[k].set) : ['days', 'entries', 'goals', 'together'].some((f) => BIG[k][f] && now[f] >= BIG[k][f])));
+  if (!got.length) return { s: s0, got };
+  return { s: { ...s, decos: { ...s.decos, ...Object.fromEntries(got.map((k) => [`big_${k}`, { placed: false }])) }, fresh: [...new Set([...s.fresh, ...got.map((k) => `big_${k}`)])] }, got };
+}
+/** 擺出來或收起來。房間中間只有一個大位置：擺新的，還在那個位置的舊的先收起來；拖到別的地方的不動 */
+export function toggleBig(s0, key) {
+  const s = ensure(s0); const id = `big_${key}`;
+  if (!s.decos[id]) throw new Error('還沒有這個');
+  const on = !s.decos[id].placed; const decos = { ...s.decos, [id]: { placed: on } };
+  if (on && !s.pos[id]) for (const k of Object.keys(decos)) if (k !== id && isBig(k) && decos[k].placed && !s.pos[k]) decos[k] = { placed: false };
+  return { ...s, decos };
+}
+/** 用掉一次神話自選拿大型家具，先收進布置 */
+export function chooseBig(s0, key) {
+  const s = ensure(s0); const id = `big_${key}`;
+  if (s.furPicks < 1) throw new Error('沒有自選次數');
+  if (!BIG[key]?.myth || s.decos[id]) throw new Error('這個已經有了');
+  return { ...s, furPicks: s.furPicks - 1, decos: { ...s.decos, [id]: { placed: false } }, fresh: [...new Set([...s.fresh, id])] };
+}
 /** 節日限定：只有那段時間的限定商店買得到，買了就永遠是你的 */
 export const FESTIVALS = [
   { id: 'xmas', name: '聖誕節', from: '12-01', to: '12-31', items: { xmas_tree: { name: '聖誕樹', price: 180 }, xmas_wreath: { name: '花圈', price: 120, wall: true }, xmas_stocking: { name: '聖誕襪', price: 100, wall: true } } },
@@ -166,7 +205,7 @@ export const SCENES = {
 export const MYTH_SCENES = Object.keys(SCENES).filter((k) => SCENES[k].myth);
 /** 這個場景能不能用 */
 export const sceneOpen = (s, k) => { const c = SCENES[k]; return c.set ? setDone(s, c.set) : c.myth ? !!s.scenes?.[k] : s.stars >= c.stars; };
-export const decoInfo = (k) => DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
+export const decoInfo = (k) => (isBig(k) ? BIG[k.slice(4)] : null) ?? DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
 /** 瓜子罐：瓜子越多罐子越滿 */
 export const jarImg = (seeds) => (seeds >= 500 ? 'jar_3' : seeds >= 150 ? 'jar_2' : 'jar_1');
 /** 食物：價格、加多少飽足度、加星星 */
@@ -223,6 +262,8 @@ export const fullNow = (s, now = Date.now()) => {
   return Math.max(0, Math.min(100, s.full - (now - s.fullAt - slow * SLOW_RATE) / (decayH(s) * HOUR)));
 };
 
+/** 自己記的帳總共幾筆（自動產生、匯入的不算） */
+export const ownEntries = (transactions) => transactions.reduce((n, t) => n + (t.created_at && !AUTO_SOURCES.has(t.source) ? 1 : 0), 0);
 /** 有自己記帳的日子（照新增的時間算，補記以前的帳也算今天；自動產生、匯入的不算） */
 export function recordDays(transactions) {
   const days = new Set();
@@ -586,6 +627,8 @@ export const BADGE_SERIES = [
     goals: [[1, S(0, 0, 5), 'rare1'], [3, S(150, 2), 'rare3'], [Object.keys(RARES).length, S(300, 5, 10), 'rareAll'], [20, S(400, 5, 10), 'rare20'], [Object.keys(RARES).length + LEGEND_SETS.length * Object.keys(THEME_PRICE).length, S(800, 10, 20), 'rare53']] },
   { key: 'sets', group: 'collect', name: '一套一套收', icon: 'house_galaxy', unit: '套', text: '收齊的傳說、神話套裝', val: (s) => [GEM, ...LEGEND_SETS, ...MYTH_SETS].filter((th) => setDone(s, th)).length,
     goals: [[1, S(200, 3, 5), 'set1'], [3, S(400, 5, 10), 'set3'], [LEGEND_SETS.length + MYTH_SETS.length + 1, S(800, 10, 20), 'setAll']] },
+  { key: 'big', group: 'collect', name: '遊樂園園長', icon: 'big_flowerwheel', unit: '件', text: '大型家具', val: (s) => Object.keys(BIG).filter((k) => s.decos[`big_${k}`]).length,
+    goals: [[1, S(100, 1), 'big1'], [5, S(200, 3, 5), 'big5'], [12, S(400, 5, 10), 'big12'], [Object.keys(BIG).length, S(800, 10, 20), 'bigAll']] },
   { key: 'fur', group: 'collect', name: '百變倉鼠', icon: 'icon_star', unit: '種', text: '神話毛色', val: (s) => count(s.furs),
     goals: [[1, S(100, 2), 'fur1'], [3, S(200, 3), 'fur3'], [Object.keys(FURS).length, S(500, 5, 20), 'furAll']] },
   { key: 'fest', group: 'collect', name: '節日限定', icon: 'gift_closed', unit: '件', text: '節日裝飾', val: (s) => Object.keys(FESTIVAL_ITEMS).filter((k) => s.decos[k]).length,
@@ -642,7 +685,7 @@ export const PITY = 30;
 export const LEGEND_RATE = 3.5;     // 傳說（璀璨珍藏 5 件＋五套 40 件）3.5%
 export const SET_FOCUS = 0.5;       // 傳說裡有一半機率出「收最多件、還沒收齊」的那套：全部平均的話第一套要 760 抽左右，這樣約 250 抽
 export const MYTH_PITY = 200;      // 連 200 抽沒出神話，第 200 抽必出（還有沒拿到的才算）
-export const MYTH_RATE = 1;        // 神話（自選：毛色、神話場景、月光星河兩件）1%
+export const MYTH_RATE = 1;        // 神話（自選：月光星河兩件、大型家具、會動的場景、毛色）1%
 /** 獎品品質：名稱和顏色 */
 export const TIERS = {
   myth: { name: '神話', color: '#e5383b' },
@@ -668,8 +711,13 @@ export function choosePair(s0, key) {
   const add = pair.keys.filter((k) => !s.themed[k]);
   return { ...s, furPicks: s.furPicks - 1, themed: { ...s.themed, ...Object.fromEntries(add.map((k) => [k, true])) }, fresh: [...new Set([...s.fresh, ...add])] };
 }
-/** 神話還沒拿到的：月光星河、神話場景、毛色 */
-export const mythLeft = (s) => [...Object.keys(MYTH_PAIRS).filter((k) => MYTH_PAIRS[k].keys.some((x) => !s.themed?.[x])).map((key) => ({ kind: 'pair', key })), ...furLeft(s).map((key) => ({ kind: 'fur', key })), ...MYTH_SCENES.filter((k) => !s.scenes?.[k]).map((key) => ({ kind: 'scene', key }))];
+/** 神話還沒拿到的：月光星河、毛色、神話場景、大型家具 */
+export const mythLeft = (s) => [
+  ...Object.keys(MYTH_PAIRS).filter((k) => MYTH_PAIRS[k].keys.some((x) => !s.themed?.[x])).map((key) => ({ kind: 'pair', key })),
+  ...Object.keys(BIG).filter((k) => BIG[k].myth && !s.decos?.[`big_${k}`]).map((key) => ({ kind: 'big', key })),
+  ...MYTH_SCENES.filter((k) => !s.scenes?.[k]).map((key) => ({ kind: 'scene', key })),
+  ...furLeft(s).map((key) => ({ kind: 'fur', key })),
+];
 /** 用掉一次自選：拿到那個場景並直接過去 */
 export function chooseScene(s0, key) {
   const s = ensure(s0);
