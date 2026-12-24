@@ -1120,6 +1120,14 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-room.moving .ham-fx { display: none; }
 @media (prefers-reduced-motion: reduce) { .ham-fx > div, .ham-fx > div svg { animation-play-state: paused; } .ham-fx > svg { animation: none; opacity: .8; } }
 .ham-set .top span small { display: block; font-size: 11.5px; color: #b57a17; }
+/* 泡泡從下往上，其他特效從上往下 */
+.ham-fx.shell > div { animation-name: ham-rise; }
+@keyframes ham-rise { 0% { transform: translateY(96%); opacity: 0; } 10%, 80% { opacity: .95; } 100% { transform: translateY(0); opacity: 0; } }
+.ham-furpick .sc { display: block; width: 48px; height: 48px; border-radius: 10px; background-size: cover; background-position: center top; }
+.ham-furpick .sc.big { width: 150px; height: 200px; border-radius: 14px; }
+.ham-pool-item img.sc { border-radius: 10px; object-fit: cover; object-position: center top; }
+.ham-setdone { padding: 6px 12px; border-radius: 12px; background: #fff3d0; color: #8a5a10; font-size: 13px; font-weight: 700; }
+.ham-tier .ham-tip { margin: 4px 0 0; text-align: left; }
 /* 抽獎保底：圓圈是進度 */
 .ham-pities { display: flex; gap: 10px; margin: 12px 0; } .ham-pities:empty { display: none; }
 .ham-pity { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 2px solid color-mix(in srgb, var(--tier) 35%, #fffcf5); border-radius: 18px; background: color-mix(in srgb, var(--tier) 7%, #fffcf5); }
