@@ -1126,6 +1126,8 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-furpick .sc { display: block; width: 48px; height: 48px; border-radius: 10px; background-size: cover; background-position: center top; }
 .ham-furpick .sc.big { width: 150px; height: 200px; border-radius: 14px; }
 .ham-pool-item img.sc { border-radius: 10px; object-fit: cover; object-position: center top; }
+.ham-furpick .duo { display: flex; justify-content: center; } .ham-furpick .row .duo img { width: 42px; height: 42px; object-fit: contain; } .ham-furpick .duo.big img { width: 128px; height: 128px; flex: none; }
+.ham-set.myth { border-color: #e9a3a5; background: #fff8f6; } .ham-mythtag { display: block; width: max-content; margin-top: 3px; padding: 1px 8px; border-radius: 9px; background: #e5383b; color: #fff; font-size: 11px; font-style: normal; }
 .ham-setdone { padding: 6px 12px; border-radius: 12px; background: #fff3d0; color: #8a5a10; font-size: 13px; font-weight: 700; }
 .ham-tier .ham-tip { margin: 4px 0 0; text-align: left; }
 /* 抽獎保底：圓圈是進度 */
