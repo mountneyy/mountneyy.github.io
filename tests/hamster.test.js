@@ -130,7 +130,7 @@ test('抽獎：扣瓜子或券；沒有圖的稀有款不會出；第 30 抽一�
   const r = draw(s, { availableArt: art, rnd: 0.1 });
   expect(r.prize.tier).toBe('legend');
   expect(r.s.stats.sinceRare).toBe(0);
-  expect(r.s.themed[r.prize.key]).toBe(true);
+  expect(r.s.themed[r.prize.key] || r.s.decos[r.prize.key] || Object.keys(r.s.rares).length).toBeTruthy();
   expect(() => draw({ ...s, tickets: 0 }, { useTicket: true })).toThrow('券');
   const t = draw({ ...s, tickets: 1, stats: { ...s.stats, sinceRare: 0, lastPrize: null } }, { useTicket: true, rnd: 0 });
   expect(t.s.tickets).toBe(0);
@@ -264,8 +264,8 @@ test('節日限定只在那段時間賣；場景要星星；抽到稀有家具�
   expect(() => setScene(s, 'snow')).toThrow('星');
   expect(setScene({ ...s, stars: 155 }, 'snow').scene).toBe('snow');
   const art = new Set(['rare_wheel']);
-  const D = await import('../src/lib/hamster.js'); // 裝飾都有了，稀有那一級只剩金色跑輪
-  const r = draw({ ...s, decos: { ...s.decos, ...Object.fromEntries(Object.keys(D.DECOS).map((k) => [k, { placed: false }])) } }, { availableArt: art, rnd: 0.9 });
+  const D = await import('../src/lib/hamster.js'); // 傳說只差金色跑輪
+  const r = draw({ ...s, themed: Object.fromEntries(D.themedLeft(s, D.LEGEND_SETS).map((k) => [k, true])), stats: { ...s.stats, sinceRare: PITY - 1 } }, { availableArt: art, rnd: 0 });
   expect(r.prize.key).toBe('rare_wheel');
   expect(r.s.placed.wheel).toBe(s.placed.wheel); expect(r.s.fresh).toContain('rare_wheel'); // 抽到先收著
   const M = await import('../src/lib/hamster.js'); expect(M.placePrize(r.s, r.prize).placed.wheel).toBe('r');
@@ -581,11 +581,11 @@ test('傳說套：收最多的那套佔傳說一半；30 抽內必出；收齊�
   const base = { ...Ham.ensure(Ham.initHamster(0)), seeds: 1e6 };
   const w = (s, f) => Ham.drawPool(s, art).filter(f).reduce((a, p) => a + p.w, 0);
   expect(Ham.focusSet(base)).toBe(null);
-  expect(Ham.drawPool(base, art).filter((p) => p.tier === 'legend').length).toBe(48);
+  expect(Ham.drawPool(base, art).filter((p) => p.tier === 'legend').length).toBe(53);
   const s = { ...base, themed: { house_shell: true, bed_shell: true, house_cake: true } };
   expect(Ham.focusSet(s)).toBe('shell');
   expect(w(s, (p) => p.tier === 'legend')).toBeCloseTo(3.5); expect(w(s, () => true)).toBeCloseTo(100);
-  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(3.5 * (0.5 + 0.5 * (6 / 45)), 6);
+  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(3.5 * (0.5 + 0.5 * (6 / 50)), 6);
   const r = Ham.draw({ ...s, stats: { ...s.stats, sinceRare: Ham.PITY - 1 } }, { availableArt: art, rnd: 0.99 });
   expect(r.prize.tier).toBe('legend'); expect(r.s.stats.sinceRare).toBe(0); expect(r.s.themed[r.prize.key]).toBe(true);
   // 收齊：場景開了、不再是優先套、池子裡沒有這套
@@ -596,8 +596,13 @@ test('傳說套：收最多的那套佔傳說一半；30 抽內必出；收齊�
   const val = (x, k) => Ham.badgeSeries(x, new Set()).find((b) => b.key === k).value;
   expect(val(full, 'themed')).toBe(0); expect(val(full, 'rare')).toBe(8); expect(val(full, 'sets')).toBe(1);
   // 全部收齊之後，機率還是加起來 100，不會再出傳說
-  // 單件特別款歸在稀有，傳說和史詩都是整套的
-  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'rare')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(8);
+  // 最早的 5 件是一套「璀璨珍藏」，也在傳說；裝飾才是稀有
+  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(8);
+  const g4 = { ...base, rares: { wheel: true, house: true, bed: true, tunnel: true } };
+  expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(3.5 * (0.5 + 0.5 / 49), 6); expect(w(g4, () => true)).toBeCloseTo(100);
+  const g5 = { ...g4, decos: { ...g4.decos, rare_lamp: { placed: false } } };
+  expect(Ham.setDone(g5, 'gem')).toBe(true); expect(Ham.focusSet(g5)).toBe(null); expect(Ham.fullTheme(g5)).toBe(null); expect(Ham.fullTheme(Ham.placeTheme(g5, 'gem'))).toBe('gem');
+  expect(() => Ham.placeTheme(base, 'gem')).toThrow();
   const done = { ...base, themed: Object.fromEntries([...Ham.themedLeft(base), ...Ham.themedLeft(base, Ham.LEGEND_SETS)].map((k) => [k, true])) };
   expect(Ham.drawPool(done, new Set()).some((p) => p.tier === 'legend')).toBe(false);
 });

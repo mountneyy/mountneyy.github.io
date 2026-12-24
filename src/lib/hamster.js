@@ -52,6 +52,10 @@ export const THEMES = {
 export const isLegendSet = (th) => !!THEMES[th]?.legend;
 const EPIC_SETS = Object.keys(THEMES).filter((th) => !isLegendSet(th));
 export const LEGEND_SETS = Object.keys(THEMES).filter(isLegendSet);
+/** 璀璨珍藏：最早的 5 件傳說（RARES，存檔欄位跟別套不一樣，所以另外處理） */
+export const GEM = 'gem';
+export const GEM_SET = { name: '璀璨珍藏', fx: '閃金光' };
+export const setName = (th) => (th === GEM ? GEM_SET : THEMES[th]).name;
 export const THEME_PRICE = { house: 400, bowl: 250, bottle: 220, wheel: 450, bed: 380, tunnel: 330, sandbath: 200, lamp: 220 };
 const PIECE_NAME = { house: '小屋', bowl: '食碗', bottle: '水瓶', wheel: '跑輪', bed: '床窩', tunnel: '隧道', sandbath: '砂盆', lamp: '夜燈' };
 export const themedName = (piece, theme) => `${THEMES[theme].name}${PIECE_NAME[piece]}`;
@@ -64,11 +68,18 @@ function putThemed(s, piece, theme) {
   return { ...s, decos: { ...s.decos, [`lamp_${theme}`]: { placed: true } } };
 }
 /** 這一套有幾件（滿 8 件就是收齊） */
-export const setCount = (s, th) => Object.keys(THEME_PRICE).filter((p) => s.themed?.[`${p}_${th}`]).length;
-export const setDone = (s, th) => setCount(s, th) === Object.keys(THEME_PRICE).length;
+export const setCount = (s, th) => (th === GEM ? Object.keys(RARES).filter((k) => hasRare(s, k)).length : Object.keys(THEME_PRICE).filter((p) => s.themed?.[`${p}_${th}`]).length);
+export const setDone = (s, th) => setCount(s, th) === (th === GEM ? Object.keys(RARES).length : Object.keys(THEME_PRICE).length);
 /** 整套換上：有的那幾件全部擺上 */
-export function placeTheme(s0, theme) {
+export function placeTheme(s0, th0) {
   let s = ensure(s0);
+  if (th0 === GEM) {
+    const got = Object.keys(RARES).filter((k) => hasRare(s, k));
+    if (!got.length) throw new Error('這套還沒有東西');
+    for (const k of got) s = placePrize(s, { kind: 'rare', key: k });
+    return s;
+  }
+  const theme = th0;
   const owned = Object.keys(THEME_PRICE).filter((p) => s.themed[`${p}_${theme}`]);
   if (!owned.length) throw new Error('這套還沒有東西');
   for (const p of owned) s = putThemed(s, p, theme);
@@ -76,7 +87,8 @@ export function placeTheme(s0, theme) {
 }
 /** 同一套 8 件都擺在房間裡：回傳那套的名字，房間會有特效 */
 export const fullTheme = (s) => Object.keys(THEMES).find((th) => Object.keys(THEME_PRICE).every((p) => (FURNITURE[p] ? s.placed?.[p] === th
-  : p === 'sandbath' ? s.decos?.sandbath?.placed && s.skins?.sandbath === th : s.decos?.[`lamp_${th}`]?.placed))) ?? null;
+  : p === 'sandbath' ? s.decos?.sandbath?.placed && s.skins?.sandbath === th : s.decos?.[`lamp_${th}`]?.placed)))
+  ?? (Object.values(RARES).every((v) => !v.slot || s.placed?.[v.slot] === 'r') && s.decos?.rare_lamp?.placed ? GEM : null);
 /** 夜燈：擺出來或收起來（擁有的主題夜燈、檯燈、星星燈都可以同時擺） */
 export function toggleLamp(s0, key) {
   const s = ensure(s0);
@@ -519,7 +531,7 @@ export function bump(s0, key, today) {
   return { ...s, log: { ...log, day: today, [key]: (log[key] ?? 0) + 1 }, stats: { ...s.stats, [key]: (s.stats[key] ?? 0) + 1 } };
 }
 
-/** 單件特別款：slot 有寫的是家具（布置時可以換上），沒寫的是裝飾。不成套，所以跟裝飾一起放在「稀有」；史詩、傳說都是整套的 */
+/** 璀璨珍藏（傳說）：slot 有寫的是家具（布置時可以換上），沒寫的是裝飾 */
 export const RARES = {
   rare_wheel: { name: '金色跑輪', slot: 'wheel' }, rare_house: { name: '水晶小屋', slot: 'house' }, rare_lamp: { name: '星星燈' },
   rare_bed: { name: '雲朵床', slot: 'bed' }, rare_tunnel: { name: '彩虹隧道', slot: 'tunnel' },
@@ -569,10 +581,10 @@ export const BADGE_SERIES = [
     goals: [[3, S(50), 'deco3'], [8, S(120, 1), 'deco8'], [Object.keys(DECOS).filter((k) => !DECOS[k].basic).length, S(200, 2, 5), 'decoAll']] },
   { key: 'themed', group: 'collect', name: '主題收藏家', icon: 'house_berry', unit: '件', text: '主題家具', val: (s) => EPIC_SETS.reduce((a, th) => a + setCount(s, th), 0),
     goals: [[1, S(50), 'th1'], [8, S(150, 2), 'th8'], [EPIC_SETS.length * Object.keys(THEME_PRICE).length, S(500, 5, 10), 'thAll']] },
-  { key: 'rare', group: 'collect', name: '傳說獵人', icon: 'house_shell', unit: '件', text: '傳說家具', val: (s) => LEGEND_SETS.reduce((a, th) => a + setCount(s, th), 0),
-    goals: [[1, S(0, 0, 5), 'rare1'], [3, S(150, 2), 'rare3'], [5, S(300, 5, 10), 'rareAll'], [20, S(400, 5, 10), 'rare20'], [LEGEND_SETS.length * Object.keys(THEME_PRICE).length, S(800, 10, 20), 'rare48']] },
-  { key: 'sets', group: 'collect', name: '一套一套收', icon: 'house_galaxy', unit: '套', text: '收齊的傳說套裝', val: (s) => LEGEND_SETS.filter((th) => setDone(s, th)).length,
-    goals: [[1, S(200, 3, 5), 'set1'], [3, S(400, 5, 10), 'set3'], [LEGEND_SETS.length, S(800, 10, 20), 'setAll']] },
+  { key: 'rare', group: 'collect', name: '傳說獵人', icon: 'house_shell', unit: '件', text: '傳說家具', val: (s) => [GEM, ...LEGEND_SETS].reduce((a, th) => a + setCount(s, th), 0),
+    goals: [[1, S(0, 0, 5), 'rare1'], [3, S(150, 2), 'rare3'], [Object.keys(RARES).length, S(300, 5, 10), 'rareAll'], [20, S(400, 5, 10), 'rare20'], [Object.keys(RARES).length + LEGEND_SETS.length * Object.keys(THEME_PRICE).length, S(800, 10, 20), 'rare53']] },
+  { key: 'sets', group: 'collect', name: '一套一套收', icon: 'house_galaxy', unit: '套', text: '收齊的傳說套裝', val: (s) => [GEM, ...LEGEND_SETS].filter((th) => setDone(s, th)).length,
+    goals: [[1, S(200, 3, 5), 'set1'], [3, S(400, 5, 10), 'set3'], [LEGEND_SETS.length + 1, S(800, 10, 20), 'setAll']] },
   { key: 'fur', group: 'collect', name: '百變倉鼠', icon: 'icon_star', unit: '種', text: '神話毛色', val: (s) => count(s.furs),
     goals: [[1, S(100, 2), 'fur1'], [3, S(200, 3), 'fur3'], [Object.keys(FURS).length, S(500, 5, 20), 'furAll']] },
   { key: 'fest', group: 'collect', name: '節日限定', icon: 'gift_closed', unit: '件', text: '節日裝飾', val: (s) => Object.keys(FESTIVAL_ITEMS).filter((k) => s.decos[k]).length,
@@ -626,7 +638,7 @@ export function claimAllBadges(s0, days) {
 // ---------- 抽獎：50 瓜子或 1 張券抽一次。保底：傳說 30 抽、神話 200 抽（自選） ----------
 export const DRAW_COST = 50;
 export const PITY = 30;
-export const LEGEND_RATE = 3.5;     // 傳說（六套共 48 件）3.5%
+export const LEGEND_RATE = 3.5;     // 傳說（璀璨珍藏 5 件＋六套 48 件）3.5%
 export const SET_FOCUS = 0.5;       // 傳說裡有一半機率出「收最多件、還沒收齊」的那套：全部平均的話第一套要 760 抽左右，這樣約 250 抽
 export const MYTH_PITY = 200;      // 連 200 抽沒出神話，第 200 抽必出（還有沒拿到的才算）
 export const MYTH_RATE = 1;        // 神話（毛色、神話場景自選）1%
@@ -659,7 +671,7 @@ export function chooseFur(s0, key) {
   return { ...s, furPicks: s.furPicks - 1, furs: { ...(s.furs ?? {}), [key]: true }, fur: key };
 }
 /** 收最多件、還沒收齊的傳說套（一件都沒有就是 null）；一樣多就照順序 */
-export const focusSet = (s) => LEGEND_SETS.reduce((a, th) => (setCount(s, th) > (a ? setCount(s, a) : 0) && !setDone(s, th) ? th : a), null);
+export const focusSet = (s) => [GEM, ...LEGEND_SETS].reduce((a, th) => (setCount(s, th) > (a ? setCount(s, a) : 0) && !setDone(s, th) ? th : a), null);
 /** 還沒有的主題家具（sets 不給就是史詩那三套） */
 export const themedLeft = (s, sets = EPIC_SETS) => sets.flatMap((th) => Object.keys(THEME_PRICE).map((p) => `${p}_${th}`)).filter((k) => !s.themed?.[k]);
 export function drawPool(s0, availableArt) {
@@ -670,21 +682,21 @@ export function drawPool(s0, availableArt) {
   const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
   const furs = mythLeft(s).length > s.furPicks ? 1 : 0; // 神話：抽到可以自己選一種毛色或場景；剩下的都選得完就不再出
   const pieces = themedLeft(s, LEGEND_SETS).map((k) => k.split('_'));
-  const nLegend = pieces.length; const nRare = decos.length + rares.length;
+  const nLegend = pieces.length + rares.length;
   const focus = focusSet(s);
-  const share = focus ? SET_FOCUS : 0; const nFocus = pieces.filter(([, th]) => th === focus).length;
-  const legendW = (th) => LEGEND_RATE * ((1 - share) / nLegend + (th === focus ? share / nFocus : 0));
+  const nFocus = focus === GEM ? rares.length : pieces.filter(([, th]) => th === focus).length; const share = nFocus ? SET_FOCUS : 0;
+  const legendW = (th) => LEGEND_RATE * ((1 - share) / nLegend + (nFocus && th === focus ? share / nFocus : 0));
   // 外觀只從這裡出（商店賣升級）；抽一次能再花的瓜子和食物大約 15 瓜子
-  // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾、單件特別款）＞史詩（主題家具）＞傳說（傳說套）＞神話（自選）
+  // 品質：普通（瓜子 10、食物）＞精良（瓜子 60、補簽卡）＞稀有（裝飾）＞史詩（主題家具）＞傳說（成套的傳說家具）＞神話（自選）
   // 拿過的收藏品不再出（那份機率平均分給剩下的獎）；上一抽的獎這一抽不出
   const pool = [
     { w: 30 - (nLegend ? LEGEND_RATE : 0) - (furs ? MYTH_RATE : 0), tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
     ...foods.map((k) => ({ w: 45 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
     { w: 6, tier: 'good', kind: 'seeds', n: 60, label: '瓜子 ×60' },
     ...((s.signin?.cards ?? 0) < 3 ? [{ w: 4, tier: 'good', kind: 'card', n: 1, label: '補簽卡' }] : []),
-    ...decos.map((k) => ({ w: 8 / nRare, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
+    ...decos.map((k) => ({ w: 8 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
     ...themed.map(([p, th]) => ({ w: 7 / themed.length, tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
-    ...rares.map((k) => ({ w: 8 / nRare, tier: 'rare', kind: 'rare', key: k, label: RARES[k].name })),
+    ...rares.map((k) => ({ w: legendW(GEM), tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
     ...pieces.map(([p, th]) => ({ w: legendW(th), tier: 'legend', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ...(furs ? [{ w: MYTH_RATE, tier: 'myth', kind: 'fur', label: '神話自選' }] : []),
   ];

@@ -6,7 +6,7 @@ import {
   drawPool, TIERS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, setDone, focusSet, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, GEM, GEM_SET, setName, setCount, setDone, focusSet, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -1267,6 +1267,7 @@ const FX_SHAPE = {
   berry: <><path d="M10 1C15 4 18 9 15 14c-2 4-8 4-10 0C2 9 5 4 10 1Z" fill="#ffc4d1" stroke="#e58fa4" strokeWidth="1" /><path d="M10 5v7" stroke="#f2a3b5" strokeWidth="1" strokeLinecap="round" /></>,
   moon: <path d="M10 1c1 6 3 8 9 9-6 1-8 3-9 9-1-6-3-8-9-9 6-1 8-3 9-9Z" fill="#fffbe0" stroke="#e0a23a" strokeWidth="1.4" strokeLinejoin="round" />,
   acorn: <><path d="M10 1c5 3 7 7 5 12-1 2-3 3-5 3s-4-1-5-3C3 8 5 4 10 1Z" fill="#e39a4b" stroke="#a8622a" strokeWidth="1" /><path d="M10 5v14M10 9l3-2M10 12l-3-2" stroke="#a8622a" strokeWidth="1" strokeLinecap="round" fill="none" /></>,
+  gem: <path d="M10 1c.8 5.600 3.400 8.200 9 9-5.600.8-8.200 3.400-9 9-.8-5.600-3.400-8.200-9-9 5.600-.8 8.200-3.400 9-9Z" fill="#ffd95e" stroke="#b07a1e" strokeWidth="1.300" strokeLinejoin="round" />,
   galaxy: <path d="M10 1.500 12.400 7l5.900.5-4.500 3.900 1.400 5.800L10 14.100l-5.200 3.100 1.400-5.800L1.700 7.500 7.600 7Z" fill="#ffe08a" stroke="#8fa6cf" strokeWidth="1.300" strokeLinejoin="round" />,
   cake: <><path d="M10 18.500C5.500 16 3 11.500 3.700 8.300 4.300 5.800 7.200 5.300 10 6.500c2.800-1.200 5.700-.7 6.300 1.800.7 3.200-1.800 7.700-6.300 10.200Z" fill="#f2697c" stroke="#a8404f" strokeWidth="1" /><path d="M10 6.800 6.300 5l2.300-1L10 1.800 11.400 4l2.300 1Z" fill="#a5bf6d" stroke="#6f8a3f" strokeWidth=".9" strokeLinejoin="round" /><path d="M7.500 10v1M12.500 10v1M10 13v1" stroke="#fff3c9" strokeWidth="1.200" strokeLinecap="round" /></>,
   shell: <><circle cx="10" cy="10" r="7.500" fill="#dff4fb" fillOpacity=".55" stroke="#7fc0d8" strokeWidth="1.200" /><path d="M6.200 8.800A4.500 4.500 0 0 1 9 6" stroke="#fff" strokeWidth="1.700" strokeLinecap="round" fill="none" /></>,
@@ -1274,7 +1275,7 @@ const FX_SHAPE = {
   forest: <><circle cx="10" cy="10" r="8.500" fill="#fff2a0" fillOpacity=".35" /><circle cx="10" cy="10" r="4" fill="#fff6bf" stroke="#d9b63e" strokeWidth="1" /></>,
   cloud: <path d="M5 15.500a3.700 3.700 0 0 1-.3-7.400A5 5 0 0 1 14 6.700a4.500 4.500 0 0 1 1.200 8.800Z" fill="#fff" stroke="#9fbfe4" strokeWidth="1.200" strokeLinejoin="round" />,
 };
-const FX_TWINKLE = new Set(['moon', 'galaxy', 'forest']); // 原地一閃一閃，其他的往下飄（泡泡往上）
+const FX_TWINKLE = new Set(['moon', 'galaxy', 'forest', 'gem']); // 原地一閃一閃，其他的往下飄（泡泡往上）
 const FX_AT = [[6, 0, 13], [18, 5.5, 16], [29, 9, 14], [41, 2.5, 17], [52, 11, 15], [63, 7, 13], [74, 1.2, 16], [85, 8.2, 14], [94, 4, 17]];
 const FX_STAR = [[8, 22], [22, 31], [35, 16], [50, 27], [64, 36], [90, 19], [14, 58], [46, 50], [83, 62], [60, 74]];
 function ThemeFx({ theme }) {
@@ -1405,6 +1406,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
             {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
             {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
             <b>{prize.label}</b>
+            {prize.kind === 'rare' && setDone(s, GEM) && <span className="ham-setdone">收齊{GEM_SET.name}！</span>}
             {isLegendSet(prize.theme) && setDone(s, prize.theme) && <span className="ham-setdone">收齊{THEMES[prize.theme].name}！場景多了「{SCENES[THEMES[prize.theme].scene].name}」</span>}
             {['deco', 'rare', 'themed'].includes(prize.kind) && (put
               ? <span className="ham-owned">✓ 擺進房間了</span>
@@ -1435,9 +1437,9 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
         const pieces = (legend) => Object.keys(THEMES).filter((th) => isLegendSet(th) === legend).flatMap((th) => Object.keys(THEME_PRICE).filter((pc) => s.themed?.[`${pc}_${th}`]).map((pc) => ({ key: `${pc}_${th}`, src: `${pc}_${th}`, label: themedName(pc, th) })));
         const owned = {
           myth: Object.keys(FURS).filter((k) => s.furs?.[k]).map((k) => ({ key: k, fur: k, src: 'a_idle_1', label: FURS[k].name })).concat(MYTH_SCENES.filter((k) => s.scenes?.[k]).map((k) => ({ key: k, scene: k, label: SCENES[k].name }))),
-          legend: pieces(true),
+          legend: Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name })).concat(pieces(true)),
           epic: pieces(false),
-          rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })).concat(Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name }))),
+          rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })),
         };
         return Object.entries(TIERS).map(([tier, t]) => {
           const items = pool.filter((p) => p.tier === tier);
@@ -1450,7 +1452,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
           return (
             <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
               <div className="ham-tier-head"><b>{t.name}{tier === 'myth' ? '・抽到自選一種' : ''}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{!shown.length ? '收齊了' : `${Number(pct.toFixed(1))}%`}</span></div>
-              {tier === 'legend' && focus && <p className="ham-tip">有一半機率是收最多的那套，現在是{THEMES[focus].name}</p>}
+              {tier === 'legend' && focus && <p className="ham-tip">有一半機率是收最多的那套，現在是{setName(focus)}</p>}
               <div className="ham-pool">
                 {shown.map((p, i) => (p.kind === 'food'
                   ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
@@ -1675,6 +1677,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
     </section>
   );
   const sets = Object.entries(THEMES).map(([th, t]) => ({ th, t, have: Object.keys(THEME_PRICE).filter((p) => s.themed?.[`${p}_${th}`]) })).sort((a, b) => (b.have.length > 0) - (a.have.length > 0)); // 有收到的排前面
+  const gems = Object.keys(RARES); const hasGem = (k) => (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k]);
   const nFur = slots.some((x) => x.items.some((i) => i.fresh)) || [...fresh].some((k) => k.startsWith('sandbath_'));
   const nDeco = [...lamps, ...decos].some((k) => fresh.has(k));
   return (
@@ -1689,6 +1692,12 @@ function Decorate({ s, tryDo, onClose, onMove }) {
         </>
       )}
       {tab === 'deco' && <>{grid('夜燈', lamps)}{grid('地上', decos.filter((k) => !isWall(k)))}{grid('牆上', decos.filter(isWall))}</>}
+      {tab === 'set' && (
+        <div className={`ham-set${setCount(s, GEM) ? '' : ' none'}`}>
+          <div className="top"><b>{GEM_SET.name}</b><span>{setCount(s, GEM)}／{gems.length} 件<small>擺齊會{GEM_SET.fx}</small></span><button type="button" className="btn small primary" disabled={!setCount(s, GEM)} onClick={() => tryDo((x) => placeTheme(x, GEM), { text: `換上${GEM_SET.name}`, icon: 'rare_house', sub: `${setCount(s, GEM)} 件都擺好了` })}>整套換上</button></div>
+          <div className="pcs">{gems.map((k) => <span key={k} className={hasGem(k) ? '' : 'no'}><img loading="lazy" src={img(k)} alt={RARES[k].name} /></span>)}</div>
+        </div>
+      )}
       {tab === 'set' && sets.map(({ th, t, have }) => (
         <div key={th} className={`ham-set${have.length ? '' : ' none'}`}>
           <div className="top"><b>{t.name}</b><span>{have.length}／{Object.keys(THEME_PRICE).length} 件<small>擺齊會{t.fx}{t.scene ? `，收齊送「${SCENES[t.scene].name}」` : ''}</small></span><button type="button" className="btn small primary" disabled={!have.length} onClick={() => tryDo((x) => placeTheme(x, th), { text: `換上${t.name}`, icon: `house_${th}`, sub: `${have.length} 件都擺好了` })}>整套換上</button></div>
