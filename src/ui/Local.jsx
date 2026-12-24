@@ -4,6 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Field, Icon, Sheet, Tile, downloadText, go, useAction, useUI } from './kit.jsx';
 import { MoneyFields, saveMoney } from './Guide.jsx';
 import { env, outsideUrl } from '../lib/env.js';
+import { hamImg } from './hamImg.js';
 import { nextCard, pingOf, snoozePatch } from '../lib/trial.js';
 import { makeMyBackup, openBackupFile } from '../lib/backupFile.js';
 import { packText, unpackText } from '../data/transfer.js';
@@ -48,7 +49,7 @@ function InstallSheet({ onClose }) {
     list.push({ title: `用${e.os === 'ios' ? ' Safari ' : '瀏覽器'}打開`, text: `沒反應的話，點${e.inApp}右上角的「⋯」，選「在瀏覽器開啟」。`, body: out && <a className="btn small" style={{ textDecoration: 'none', color: 'inherit' }} href={out}>打開</a> });
     list.push(e.os === 'ios'
       ? { title: '加入主畫面，再貼上資料', text: '打開後照畫面上的步驟做。' }
-      : { title: '按「我有備份」，貼上資料', text: '再從選單選「加到主畫面」。' });
+      : { title: '按「貼上資料」', text: '再從選單選「加到主畫面」。' });
   } else if (e.os === 'ios') {
     list.push({ title: '複製資料', body: <CopyButton /> });
     list.push({ title: '點分享，選「加入主畫面」', text: '分享在畫面下方；沒看到的話，先點「⋯」。' });
@@ -162,6 +163,51 @@ const CARD = {
   want: { icon: 'phone', title: '想要正式的 App 嗎？', sub: '一次買斷，大約 150 元' },
 };
 
+const EAT = ['a_eat_1', 'a_eat_2', 'a_eat_3', 'a_eat_2'];
+/** 房間裡的倉鼠：吃瓜子，摸牠會鼓臉頰 */
+function RoomCard() {
+  const [i, setI] = useState(0);
+  const [pet, setPet] = useState(0);
+  useEffect(() => { for (const n of [...EAT, 'a_cheeks_2']) { const im = new Image(); im.src = hamImg(n); } const t = setInterval(() => setI((x) => x + 1), 420); return () => clearInterval(t); }, []);
+  useEffect(() => { if (!pet) return undefined; const t = setTimeout(() => setPet(0), 900); return () => clearTimeout(t); }, [pet]);
+  return (
+    <button type="button" className="land-room" aria-label="摸摸倉鼠" onClick={() => setPet((p) => p + 1)} style={{ backgroundImage: `url("${hamImg('bg_room_day')}")` }}>
+      <img className="house" src={hamImg('house_1')} alt="" />
+      <img className={`me ${pet ? 'pet' : ''}`} src={hamImg(pet ? 'a_cheeks_2' : EAT[i % EAT.length])} alt="" />
+      {pet > 0 && <span className="heart" key={pet} aria-hidden="true">♥</span>}
+    </button>
+  );
+}
+
+// 剛從別的地方搬過來的人（主畫面的 App、從脆跳到瀏覽器）才需要在第一眼看到「貼上資料」
+const MOVED_IN = typeof location !== 'undefined' && (/[?&]from=app/.test(location.search) || /^#install/.test(location.hash));
+
+/** 第一次打開：倉鼠跳出來打招呼，不想養按叉叉就能直接記帳 */
+function HamsterPromo() {
+  const { backend, actions } = useLedger();
+  const { toast } = useUI();
+  const [paste, setPaste] = useState(false);
+  const seen = () => actions.updateSettings({ promoSeen: true }).catch(() => {});
+  if (paste) return <RestoreSheet device={backend} onClose={() => setPaste(false)} onDone={async () => { await actions.reload(); toast('搬過來了'); }} />;
+  return (
+    <div className="guide-mask" role="dialog" aria-modal="true" aria-label="養倉鼠" onClick={(e) => { if (e.target === e.currentTarget) seen(); }}>
+      <div className="guide-card promo">
+        <button type="button" className="promo-x" aria-label="關閉" onClick={seen}><Icon name="x" /></button>
+        <RoomCard />
+        <h2>養一隻倉鼠</h2>
+        <p>每記一筆帳，牠就有瓜子吃。</p>
+        <button type="button" className="btn primary block" onClick={() => { seen(); go('hamster'); }}>領養</button>
+        {(env().standalone || MOVED_IN) && <button type="button" className="btn block" onClick={() => setPaste(true)}>貼上資料</button>}
+        <p className="small muted">不用註冊，帳只存在這支手機</p>
+        <nav className="land-links" aria-label="其他">
+          <button type="button" className="link small" onClick={() => backend.signOut()}>已經有帳號</button>
+          <button type="button" className="link small" onClick={() => { seen(); go('privacy'); }}>隱私權</button>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
 /** 首頁提醒，一次只出現一張 */
 export function DeviceCards() {
   const { data, user, actions } = useLedger();
@@ -175,6 +221,7 @@ export function DeviceCards() {
   const later = () => upd(card === 'money' ? { moneyAsked: true } : snoozePatch(s, card, today));
   return (
     <>
+      {user.device && !s.hamster && !s.promoSeen && <HamsterPromo />}
       {c && (
         <div className="list devcard">
           <div className="item">
@@ -235,18 +282,9 @@ export function FeedbackSheet({ onClose }) {
   );
 }
 
-/** 背景做的事：一開始就打開記一筆、第一筆記好帶去看倉鼠、每天一次匿名統計、別的視窗改過就重新整理 */
-export function DeviceGuide({ start }) {
+/** 背景做的事：每天一次匿名統計、別的視窗改過就重新整理 */
+export function DeviceGuide() {
   const { data, user, backend } = useLedger();
-  const { openEntry } = useUI();
-  const began = useRef(false);
-  const n = data?.transactions.length ?? null;
-  const last = useRef(n);
-  useEffect(() => { if (start && !began.current && data && !data.transactions.length) { began.current = true; openEntry({}); } }, [start, !!data]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (user.device && last.current === 0 && n === 1 && !data.settings.hamster && !data.settings.hamsterInviteOff) go('hamster');
-    last.current = n;
-  }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!user.device) return undefined;
     const on = async () => { if (document.visibilityState === 'visible' && await backend.changedElsewhere()) location.reload(); };

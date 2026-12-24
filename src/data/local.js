@@ -192,7 +192,7 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
     /** 換成備份檔（或另一支手機貼過來）的內容 */
     async restoreBackup(data, fromUser) {
       const tables = cleanBackup(data, fromUser, db.user.id);
-      if (device) { const { copiedAt, ...st } = tables.profiles[0].settings; tables.profiles[0].settings = { ...st, trialId: st.trialId ?? crypto.randomUUID(), onboardingDone: true }; } // eslint-disable-line no-unused-vars
+      if (device) { const { copiedAt, ...st } = tables.profiles[0].settings; tables.profiles[0].settings = { ...st, trialId: st.trialId ?? crypto.randomUUID(), onboardingDone: true, promoSeen: true }; } // eslint-disable-line no-unused-vars
       return change(() => { db.tables = { ...emptyTables(), ...tables }; return { transactions: tables.transactions.length }; });
     },
 

@@ -284,7 +284,7 @@ export function Settings() {
   async function deleteAccount() {
     if (del !== '刪除') { toast('請輸入「刪除」兩個字確認'); return; }
     if (!(await confirm(user.device ? '清空這支手機裡的帳？沒有備份就救不回來。' : user.demo ? '清空範例資料？' : '永久刪除帳號和所有資料？這個動作不能復原。', { ok: '永久刪除', danger: true }))) return;
-    try { await backend.deleteAccount(); } catch (e) { toast(friendlyError(e)); }
+    try { await backend.deleteAccount(); if (user.device || user.demo) { history.replaceState(null, '', location.pathname + location.search); location.reload(); } } catch (e) { toast(friendlyError(e)); }
   }
   return (
     <Page title="設定" onBack={() => back('more')}>
@@ -385,7 +385,8 @@ export function Settings() {
         <div className="list">
           {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" />
-          <Item onClick={() => backend.signOut()} title={user.demo ? '離開範例' : user.device ? '回到第一頁' : '登出'} sub={user.device ? '帳還會留在這支手機' : undefined} />
+          <Item onClick={() => backend.signOut()} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '這支手機的帳會留著' : undefined} />
+          {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} title="看範例" sub="用假資料看看記久了長怎樣" />}
         </div>
         {TRIAL_SERVER && user.device && (
           <div className="card form" style={{ marginTop: 10 }}>

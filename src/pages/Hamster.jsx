@@ -113,46 +113,47 @@ const useFur = (fur) => {
 };
 const rand = (a, b) => a + Math.random() * (b - a);
 
-// 家具位置：x、y 是底部中心在房間裡的百分比，w 是寬度（房間寬的百分比）
-// 預設位置和大小（x、y 是底部中心，w 是房間寬的 %）：三排鋪滿整片地板，家具大小跟倉鼠成比例
+// 家具的預設位置，對齊成三排三欄：x 是中心（22／50／78），foot 是「看得到的底部」在房間高度的幾 %（53.5／66.5／80），
+// w 是圖框寬度（房間寬的 %），b 是圖裡看得到的底部在圖框的哪裡（每張圖下面留白不一樣，不算進去就會高高低低）
 const SPOT = {
-  rug: { x: 50, y: 80, w: 56, z: 1 },
+  rug: { x: 50, foot: 78, w: 56, b: 0.67, z: 1 },
   // 後排（靠牆）
-  house: { x: 21, y: 55, w: 30 },
-  bottle: { x: 50, y: 51, w: 13 },
-  wheel: { x: 79, y: 55, w: 29 },
-  lamp: { x: 7, y: 49, w: 14 },
-  rare_lamp: { x: 7, y: 49, w: 15 },
-  lamp_berry: { x: 93, y: 49, w: 13 }, lamp_moon: { x: 93, y: 49, w: 13 }, lamp_acorn: { x: 93, y: 49, w: 13 },
-  jar: { x: 41, y: 50, w: 9 },
+  house: { x: 22, foot: 53.5, w: 30, b: 0.89 },
+  bottle: { x: 50, foot: 53.5, w: 16, b: 0.92 },
+  wheel: { x: 78, foot: 53.5, w: 30, b: 0.93 },
+  lamp: { x: 8, foot: 48, w: 15, b: 0.92 },
+  rare_lamp: { x: 8, foot: 48, w: 15, b: 0.92 },
+  lamp_berry: { x: 92, foot: 48, w: 14, b: 0.92 }, lamp_moon: { x: 92, foot: 48, w: 14, b: 0.92 }, lamp_acorn: { x: 92, foot: 48, w: 14, b: 0.92 },
+  jar: { x: 39, foot: 53.5, w: 10, b: 0.92 },
   // 中排
-  tunnel: { x: 23, y: 68, w: 27 },
-  bowl: { x: 50, y: 64, w: 17 },
-  bed: { x: 77, y: 69, w: 27 },
-  plant: { x: 93, y: 62, w: 16 },
-  sofa: { x: 7, y: 62, w: 18 },
+  tunnel: { x: 22, foot: 66.5, w: 27, b: 0.82 },
+  bowl: { x: 50, foot: 66.5, w: 18, b: 0.8 },
+  bed: { x: 78, foot: 66.5, w: 27, b: 0.82 },
+  plant: { x: 92, foot: 62, w: 16, b: 0.92 },
+  // 中排和前排之間的兩邊
+  sofa: { x: 11, foot: 73, w: 18, b: 0.81 },
+  swing: { x: 90, foot: 73, w: 16, b: 0.88 },
+  seesaw: { x: 50, foot: 74, w: 21, b: 0.82 },
   // 前排
-  bedding: { x: 22, y: 81, w: 21 },
-  sandbath: { x: 76, y: 82, w: 23 },
-  seesaw: { x: 50, y: 77, w: 21 },
-  blocks: { x: 50, y: 84, w: 13 },
-  swing: { x: 94, y: 78, w: 16 },
-  // 牆上
-  frame: { x: 47, y: 30, w: 13, z: 3 },
-  garland: { x: 50, y: 40, w: 50, z: 3 },
-  clock: { x: 92, y: 28, w: 13, z: 3 },
-  shelf: { x: 48, y: 38, w: 24, z: 3 },
-  curtain: { x: 67, y: 31, w: 46, z: 2 },
-  xmas_wreath: { x: 30, y: 37, w: 13, z: 3 },
-  xmas_stocking: { x: 40, y: 38, w: 11, z: 3 },
-  cny_lantern: { x: 93, y: 30, w: 13, z: 3 },
+  bedding: { x: 22, foot: 80, w: 23, b: 0.78 },
+  sandbath: { x: 78, foot: 80, w: 23, b: 0.79 },
+  blocks: { x: 50, foot: 82, w: 13, b: 0.89 },
+  // 牆上：左邊掛飾，右邊窗戶下面一排
+  garland: { x: 25, foot: 31.5, w: 44, b: 0.68, z: 3 },
+  clock: { x: 54, foot: 32.5, w: 12, b: 0.92, z: 3 },
+  shelf: { x: 72, foot: 32.5, w: 23, b: 0.78, z: 3 },
+  frame: { x: 90, foot: 32.5, w: 12, b: 0.92, z: 3 },
+  curtain: { x: 71, foot: 24, w: 54, b: 0.87, z: 2 },
+  xmas_wreath: { x: 14, foot: 31.5, w: 14, b: 0.89, z: 3 },
+  xmas_stocking: { x: 36, foot: 31.5, w: 12, b: 0.92, z: 3 },
+  cny_lantern: { x: 41, foot: 31.5, w: 13, b: 0.92, z: 3 },
   // 節慶（地上）
-  xmas_tree: { x: 93, y: 72, w: 20 },
-  cny_orange: { x: 62, y: 84, w: 14 },
-  cny_envelope: { x: 38, y: 84, w: 10 },
-  moon_cake: { x: 62, y: 84, w: 13 },
-  moon_lantern: { x: 7, y: 74, w: 15 },
-  halloween_pumpkin: { x: 7, y: 74, w: 15 },
+  xmas_tree: { x: 90, foot: 73, w: 22, b: 0.92 },
+  cny_orange: { x: 62, foot: 84, w: 14, b: 0.86 },
+  cny_envelope: { x: 38, foot: 84, w: 10, b: 0.92 },
+  moon_cake: { x: 62, foot: 84, w: 13, b: 0.91 },
+  moon_lantern: { x: 10, foot: 73, w: 15, b: 0.92 },
+  halloween_pumpkin: { x: 10, foot: 73, w: 15, b: 0.9 },
 };
 /** 每張家具圖底下留白多少（圖的不透明部分到哪裡）：前後順序要照「看起來的地面」排，不然倉鼠站在床前面會被床蓋住 */
 const FOOT = {'arrow_left': 0.94, 'arrow_right': 0.94, 'badge_frame': 0.94, 'bed_1': 0.89, 'bed_2': 0.87, 'bed_3': 0.85, 'bed_acorn': 0.84, 'bed_berry': 0.85, 'bed_moon': 0.84, 'bottle_1': 0.99, 'bottle_2': 0.93, 'bottle_3': 0.96, 'bottle_acorn': 0.93, 'bottle_berry': 0.93, 'bottle_moon': 0.93, 'bowl_1': 1.0, 'bowl_2': 0.86, 'bowl_3': 0.91, 'bowl_acorn': 0.81, 'bowl_berry': 0.82, 'bowl_moon': 0.82, 'cny_envelope': 0.93, 'cny_lantern': 0.93, 'cny_orange': 0.86, 'deco_lamp': 0.96, 'deco_plant': 0.92, 'deco_rug': 0.86, 'floor_bedding': 0.78, 'floor_blocks': 0.89, 'floor_sandbath': 0.79, 'floor_seesaw': 0.82, 'floor_sofa': 0.82, 'floor_swing': 0.89, 'gift_closed': 0.94, 'gift_open': 0.89, 'halloween_hat': 0.85, 'halloween_pumpkin': 0.9, 'house_1': 0.95, 'house_2': 0.95, 'house_3': 0.94, 'house_acorn': 0.93, 'house_berry': 0.93, 'house_moon': 0.92, 'jar_1': 0.92, 'jar_2': 0.92, 'jar_3': 0.92, 'lamp_acorn': 0.93, 'lamp_berry': 0.93, 'lamp_moon': 0.93, 'moon_cake': 0.92, 'moon_lantern': 0.93, 'rare_bed': 0.85, 'rare_house': 0.93, 'rare_lamp': 0.93, 'rare_tunnel': 0.86, 'rare_wheel': 0.93, 'sandbath_acorn': 0.8, 'sandbath_berry': 0.8, 'sandbath_moon': 0.81, 'tunnel_1': 0.94, 'tunnel_2': 0.83, 'tunnel_3': 0.83, 'tunnel_acorn': 0.83, 'tunnel_berry': 0.83, 'tunnel_moon': 0.83, 'ui_button': 0.61, 'ui_panel': 0.95, 'ui_tab': 0.64, 'wall_clock': 0.93, 'wall_curtain': 0.88, 'wall_frame': 0.93, 'wall_garland': 0.69, 'wall_shelf': 0.78, 'wheel_1': 0.93, 'wheel_2': 0.99, 'wheel_3': 0.97, 'wheel_acorn': 0.93, 'wheel_berry': 0.93, 'wheel_moon': 0.93, 'xmas_stocking': 0.93, 'xmas_tree': 0.93, 'xmas_wreath': 0.89};
@@ -162,10 +163,14 @@ const zOfThing = (name, sp, ar) => (sp.z ?? depth(sp.y - (1 - (FOOT[name] ?? 0.9
 /** 床前緣（倉鼠睡進去後蓋在牠前面的那一截），從床圖的這個高度往下 */
 const BED_RIM = { bed_1: 0.53, bed_2: 0.55, bed_3: 0.56, rare_bed: 0.57 };
 const AREA = { x0: 9, x1: 91, y0: 52, y1: 84 }; // 倉鼠能走的地板
-const DEFAULT_SPOT = { x: 50, y: 76, w: 26 };
+const DEFAULT_SPOT = { x: 50, foot: 73, w: 26, b: 0.85 };
+const AR0 = 0.53; // 房間寬高比：全螢幕約 0.46、Safari 裡約 0.61，取中間（差不到 0.5%）
+/** 每樣東西擺在哪：使用者拖過就照他的，不然用預設的格子。y 是圖框底部 */
 const spotOf = (s, k) => {
-  const base = { ...(SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT), ...(s.pos?.[k] ?? {}) };
-  return s.size?.[k] ? { ...base, w: base.w * s.size[k] } : base; // 布置時可以調大小（0.6～1.6 倍）
+  const { foot, b, ...d } = SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT;
+  if (k === 'bottle' && !s.placed?.wheel) d.x = 78; // 還沒有跑輪：水瓶擺右邊，不要整排空著半邊
+  const w = d.w * (s.size?.[k] ?? 1); // 布置時可以調大小（0.6～1.6 倍）
+  return { ...d, w, y: foot + (1 - b) * w * AR0, ...(s.pos?.[k] ?? {}) };
 };
 
 /** 倉鼠在房間裡走來走去 */
@@ -1461,7 +1466,8 @@ function LimitedSheet({ s, today, tryDo, onClose }) {
 /** 首頁小卡：倉鼠現在怎樣，有東西可以領就提醒 */
 /** 還沒養倉鼠的人：首頁直接推薦（可以關掉，關了就不再出現） */
 export function HamsterInvite({ pink = false }) {
-  const { data, actions } = useLedger();
+  const { data, user, actions } = useLedger();
+  if (user.device && !data.settings.promoSeen) return null; // 第一次打開會跳出來介紹，不用講兩次
   if (data.settings.hamster || data.settings.hamsterInviteOff || data.settings.homeShowHamster === false) return null;
   return (
     <div className={`ham-invite${pink ? ' pink' : ''}`}>

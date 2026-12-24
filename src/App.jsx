@@ -13,6 +13,7 @@ import { DeviceGuide } from './ui/Local.jsx';
 import { createDeviceStore } from './data/devicestore.js';
 import { seedBlank } from './data/blank.js';
 import { remote } from './data/remote.js';
+import { friendlyError } from './data/errors.js';
 import Home from './pages/Home.jsx';
 import Accounts, { AccountDetail } from './pages/Accounts.jsx';
 import Transactions from './pages/Transactions.jsx';
@@ -67,6 +68,12 @@ const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
+
+/** 從信裡的連結進來（驗證 Email、重設密碼） */
+const AUTH_LINK = /access_token=|type=recovery|error_description=|[?&]code=/.test(location.href);
+/** 這個瀏覽器登入過（就算其他記號不見了，也不要給他一本空白的） */
+const hasSession = () => { try { return Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)); } catch { return false; } };
+const clearHash = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 
 /** 秒開時還沒連上線的後端：只拿來先畫出存好的資料 */
 const PENDING_BACKEND = { kind: 'supabase', pending: true, passkey: { supported: false } };
@@ -229,7 +236,7 @@ function ThemeBridge({ children }) {
   return <PinkProvider value={appearanceOf(data?.settings).girly}>{children}</PinkProvider>;
 }
 
-function SignedIn({ backend, user, first }) {
+function SignedIn({ backend, user }) {
   const [entry, setEntry] = useState(null);
   const [trade, setTrade] = useState(null);
   // key：連續開兩次記一筆（例如「再記一筆」）時重新建立表單，才會帶入新的資料
@@ -239,7 +246,7 @@ function SignedIn({ backend, user, first }) {
       <ThemeBridge>
         <UIProvider extra={extra}>
           <Shell openEntry={extra.openEntry} />
-          <DeviceGuide start={first && !!user.device} />
+          <DeviceGuide />
           {entry && (entry.refundFor || entry.original?.refund_of
             ? <RefundSheet key={entry.key} originalId={entry.refundFor?.id} refundId={entry.original?.refund_of ? entry.original.id : null} onClose={() => setEntry(null)} />
             : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onSaved={entry.onSaved} onClose={() => setEntry(null)} />)}
@@ -253,7 +260,6 @@ function SignedIn({ backend, user, first }) {
 export default function App() {
   const local = useMemo(() => createLocalBackend(), []); // 範例
   const device = useMemo(() => createLocalBackend({ device: createDeviceStore(), fx: () => remote.trial?.fx() }), []); // 自己的帳本，存在這支手機
-  const [first, setFirst] = useState(false);
   const [linked] = useState(() => location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/)?.[1] ?? null);
   const [join] = useState(() => location.hash.match(/^#\/?join\/([A-Za-z0-9_-]{6,64})/)?.[1] ?? null);
   const [supa, setSupa] = useState(null);
@@ -266,23 +272,40 @@ export default function App() {
       : { ready: false, backend: null, user: null, recovery: false };
   });
 
+  const startDevice = async () => {
+    try {
+      await device.ready;
+      const u = await device.startDemo(seedBlank);
+      store.set(MODE_KEY, 'device');
+      navigator.storage?.persist?.().catch(() => {});
+      setState({ ready: true, backend: device, user: u });
+    } catch (e) { setState({ ready: true, backend: null, user: null, error: friendlyError(e) }); }
+  };
+  const startSample = async () => {
+    const { seedDemo } = await import('./data/sample.js');
+    const u = await local.startDemo(seedDemo);
+    store.set(MODE_KEY, 'demo');
+    setState({ ready: true, backend: local, user: u });
+  };
+
   useEffect(() => {
     let off = () => {};
     let offLocal = () => {};
     (async () => {
-      // 1. 不用登入的：範例、自己手機裡的帳本
-      const offs = [local, device].map((b) => b.onAuth((u) => setState((s) => (u ? { ...s, ready: true, backend: b, user: u } : s.backend === b ? { ...s, backend: null, user: null } : s))));
+      // 1. 不用登入的：範例、自己手機裡的帳本。沒登入過的人直接開一本空白的，馬上可以記
+      const offs = [
+        local.onAuth((u) => { if (!u) startDevice(); }),
+        device.onAuth((u) => { if (!u) setState((s) => (s.backend === device ? { ...s, backend: null, user: null } : s)); }),
+      ];
       offLocal = () => offs.forEach((f) => f());
-      if (store.get(MODE_KEY) === 'demo') {
+      if (/^#\/?demo/.test(location.hash)) { clearHash(); await startSample(); }
+      else if (store.get(MODE_KEY) === 'demo') {
         const u = await local.getUser();
-        if (u) { setState({ ready: true, backend: local, user: u }); }
+        if (u) setState({ ready: true, backend: local, user: u }); else store.set(MODE_KEY, null);
       }
-      const mine = () => store.get(MODE_KEY) === 'device';
-      if (store.get(MODE_KEY) !== 'supabase') { // 登入過的人不用等這個
-        await device.ready.catch(() => {});
-        const u = store.get(MODE_KEY) !== 'demo' && await device.getUser();
-        if (u) { store.set(MODE_KEY, 'device'); setState({ ready: true, backend: device, user: u }); }
-      }
+      // 從信裡的連結、邀請、分帳本、登入頁進來的，先不要開
+      const mine = () => store.get(MODE_KEY) === 'device' && !AUTH_LINK;
+      if (!['supabase', 'demo'].includes(store.get(MODE_KEY)) && !AUTH_LINK && !hasSession() && !join && !linked && !/^#\/?(login|install)/.test(location.hash)) await startDevice();
       // 2. Supabase
       if (!hasSupabase) { setState((s) => ({ ...s, ready: true })); return; }
       let sb;
@@ -324,24 +347,7 @@ export default function App() {
   const signedIn = state.backend && state.user;
   if (linked && supa?.split && (!signedIn || state.user.device)) return <PageFrame><GuestSplit api={supa.split} token={linked} /></PageFrame>;
   if (!signedIn) {
-    return (
-      <Landing supa={supa} device={device} join={join} start={store.get(MODE_KEY) === 'supabase' && supa ? 'auth' : 'hi'}
-        onStart={async () => {
-          const fresh = !device.hasData();
-          if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-          setFirst(fresh);
-          const u = await device.startDemo(seedBlank);
-          store.set(MODE_KEY, 'device');
-          navigator.storage?.persist?.().catch(() => {});
-          setState({ ready: true, backend: device, user: u });
-        }}
-        onDemo={async () => {
-          const { seedDemo } = await import('./data/sample.js');
-          const u = await local.startDemo(seedDemo);
-          store.set(MODE_KEY, 'demo');
-          setState({ ready: true, backend: local, user: u });
-        }} />
-    );
+    return <Landing supa={supa} join={join} error={state.error} onStart={() => { clearHash(); startDevice(); }} />;
   }
-  return <E2EEGate backend={state.backend} user={state.user}>{(b) => <SignedIn backend={b} user={state.user} first={first} />}</E2EEGate>;
+  return <E2EEGate backend={state.backend} user={state.user}>{(b) => <SignedIn backend={b} user={state.user} />}</E2EEGate>;
 }

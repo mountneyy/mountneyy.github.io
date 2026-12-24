@@ -40,16 +40,14 @@ export async function phone(browser, { base, fake = null, width = 390, dark = fa
   return g;
 }
 export async function login(g) {
-  await g.goto(`${g.home}/index.html`);
-  await g.getByRole('button', { name: '登入', exact: true }).click();
+  await g.goto(`${g.home}/index.html#login`);
   await g.locator('input[type=email]').fill('stranger@example.com');
   await g.locator('input[type=password]').first().fill('password123');
   await g.locator('form button', { hasText: '登入' }).last().click();
   await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(1500);
 }
 export async function demo(g, settings = {}) {
-  await g.goto(`${g.home}/index.html`);
-  await g.getByText('看範例').click(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('more');
+  await g.goto(`${g.home}/index.html#demo`); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('more');
   await g.evaluate((s) => { const d = JSON.parse(localStorage['ledger.demo.v1']); const p = d.tables.profiles[0]; p.settings = { ...p.settings, onboardingDone: true, tipsOff: true, ...s }; localStorage['ledger.demo.v1'] = JSON.stringify(d); }, settings);
   await g.reload(); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(800); await g.go('home');
 }
