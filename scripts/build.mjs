@@ -82,8 +82,9 @@ const demo = tpl
   .replace('<script src="config.js"></script>', '<script>window.APP_CONFIG={appName:"Mountney",demoOnly:true}</script>')
   .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?\s*/g, '')
   .replace('<title>Mountney</title>', '<title>Mountney（試用）</title>')
-  .replace('<!--APP_CSS-->', `<style>${cssText}</style>`)
-  .replace('<!--APP_JS-->', `<script type="module">${jsText}</script>`);
+  // 用函式回傳：直接給字串的話，程式裡剛好有 $& 會被當成特殊記號換掉
+  .replace('<!--APP_CSS-->', () => `<style>${cssText}</style>`)
+  .replace('<!--APP_JS-->', () => `<script type="module">${jsText}</script>`);
 await writeFile(r('dist-demo/index.html'), demo);
 
 const size = (await readFile(r('dist', js))).length;
