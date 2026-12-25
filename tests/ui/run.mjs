@@ -207,6 +207,9 @@ const suites = {
     await g.locator('.ham-tabs.five button').nth(1).click(); await g.getByRole('button', { name: '收齊會有' }).nth(2).click(); ok(/草莓溫泉/.test(await top.innerText()) && (await top.innerText()).includes('1／8'), '整套收齊會有什麼'); await shut();
     await g.locator('.ham-tabs.five button').nth(0).click(); await g.locator('.ham-alb button', { hasText: '小皇冠' }).click(); await top.getByRole('button', { name: '戴上' }).click();
     ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.hat === 'crown'), '在圖鑑就能戴上');
+    await demo(g, { hamster: { ...s0, intro: true, scenes: { train: true, festival: true }, scene: 'train' } }); await g.go('hamster'); await g.waitForTimeout(1200);
+    const x = () => g.locator('.ham-live .run').nth(2).evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41); const x0 = await x(); await g.waitForTimeout(400); ok((await x()) !== x0, '櫻花列車的窗外一直在跑');
+    ok(await g.locator('.ham-live img').evaluateAll((l) => l.every((i) => i.complete && i.naturalWidth > 0)), '列車的圖都載得到');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
 };

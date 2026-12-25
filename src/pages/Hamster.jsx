@@ -15,6 +15,7 @@ import {
 import { HAM_NAMES, hamImg } from '../ui/hamImg.js';
 import { RIDE, Ride, rideImgs, ridePhoto } from '../ui/Ride.jsx';
 import { Hat, drawHat, hatBox } from '../ui/Hat.jsx';
+import { LiveScene } from '../ui/LiveScene.jsx';
 import { useGoals } from './Goals.jsx';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -62,9 +63,8 @@ const ovLayer = (base, act, n) => {
 const maskCss = (m) => (m ? { WebkitMaskImage: `url(${m})`, maskImage: `url(${m})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : null);
 // 沙面比別的砂盆低的（便便、尿尿的位置跟著往下）
 const SAND_LOW = { galaxy: 0.19 };
-/** 場景的底圖；會動的場景多疊一層（下半部是透明的） */
-const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const bgCss = (sc) => `${sc.live && !calm() ? `url(${img(sc.live)}), ` : ''}url(${img(sc.day)})`;
+/** 場景的底圖；會動的場景上面再疊 LiveScene（關掉動態效果的人只看底圖） */
+const bgCss = (sc) => `url(${img(sc.day)})`;
 // 小屋門洞在圖裡的位置（x0, y0, x1, y1，0–1）；door_<小屋>.webp 是門洞形狀的遮罩，倉鼠趴在裡面只露出門洞那塊
 const DOORS = {'house_galaxy': [0.275, 0.5, 0.699, 0.854], 'house_cake': [0.311, 0.639, 0.67, 0.936], 'house_shell': [0.318, 0.596, 0.674, 0.906], 'house_sakura': [0.316, 0.545, 0.66, 0.922], 'house_forest': [0.355, 0.613, 0.664, 0.91], 'house_cloud': [0.334, 0.561, 0.658, 0.848], 'house_1': [0.24, 0.521, 0.669, 0.857], 'house_2': [0.258, 0.568, 0.628, 0.885], 'house_3': [0.229, 0.539, 0.589, 0.88], 'rare_house': [0.289, 0.599, 0.599, 0.919], 'house_berry': [0.268, 0.568, 0.669, 0.919], 'house_moon': [0.268, 0.568, 0.648, 0.914], 'house_acorn': [0.268, 0.578, 0.659, 0.922]};
 /** 吃東西：每種食物一段逐格（f_<食物>_<格>），照順序和毫秒播一次，最後一格是吃完的待機 */
@@ -986,6 +986,7 @@ function HamsterRoom({ live = true }) {
       {!live && <div className="ham-syncing">同步中…</div>}
       <div ref={roomRef} className={`ham-room${moving ? ' moving' : ''}${holding ? ' holding' : ''}${dim ? ' dim' : ''}`} style={{ backgroundImage: bgCss(sc) }}
         onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        <LiveScene scene={s.scene} img={img} />
         {!moving && <ThemeFx theme={fullTheme(s)} />}
         <div className="ham-top">
         <div className="ham-hud">
@@ -1307,7 +1308,7 @@ function MythPicker({ s, tryDo }) {
   const infoOf = (x) => ({ scene: SCENES, fur: FUR_PAIRS, pair: MYTH_PAIRS, big: BIG }[x.kind][x.key]);
   const name = infoOf(cur).name;
   const newFur = cur.kind === 'fur' ? FUR_PAIRS[cur.key].keys.find((k) => !s.furs?.[k]) : null;
-  const Pic = ({ x, big }) => (x.kind === 'pair' ? <span className={`duo${big ? ' big' : ''}`}>{MYTH_PAIRS[x.key].keys.map((k) => <img key={k} src={img(k)} alt="" />)}</span> : x.kind === 'fur' ? <span className={`duo${big ? ' big' : ''}`}>{FUR_PAIRS[x.key].keys.map((k) => <img key={k} src={imgFur('a_idle_1', k)} alt="" />)}</span> : x.kind === 'big' ? <img className={big ? 'big' : ''} src={img(`big_${x.key}`)} alt="" /> : x.kind === 'scene' ? <i className={`sc${big ? ' big' : ''}`} style={{ backgroundImage: big ? bgCss(SCENES[x.key]) : `url(${img(SCENES[x.key].day)})` }} /> : <img className={big ? 'big' : ''} src={imgFur('a_idle_1', x.key)} alt="" />);
+  const Pic = ({ x, big }) => (x.kind === 'pair' ? <span className={`duo${big ? ' big' : ''}`}>{MYTH_PAIRS[x.key].keys.map((k) => <img key={k} src={img(k)} alt="" />)}</span> : x.kind === 'fur' ? <span className={`duo${big ? ' big' : ''}`}>{FUR_PAIRS[x.key].keys.map((k) => <img key={k} src={imgFur('a_idle_1', k)} alt="" />)}</span> : x.kind === 'big' ? <img className={big ? 'big' : ''} src={img(`big_${x.key}`)} alt="" /> : x.kind === 'scene' ? <i className={`sc${big ? ' big' : ''}`} style={{ backgroundImage: bgCss(SCENES[x.key]) }}>{big && <LiveScene scene={x.key} img={img} py={0} />}</i> : <img className={big ? 'big' : ''} src={imgFur('a_idle_1', x.key)} alt="" />);
   const pick = () => (cur.kind === 'pair' ? tryDo((x) => choosePair(x, cur.key), { text: '收進布置了', icon: MYTH_PAIRS[cur.key].keys[0], sub: left.filter((x) => x.kind === 'pair').length === 1 ? `收齊月光星河！場景多了「${SCENES.galaxy.name}」` : name })
     : cur.kind === 'big' ? tryDo((x) => chooseBig(x, cur.key), { text: name, icon: `big_${cur.key}`, sub: '收在布置的「大型」裡' })
     : cur.kind === 'scene'
@@ -1817,7 +1818,7 @@ function Demo({ x, s }) {
   if (x.kind === 'fur') return <LookDemo src={(n) => imgFur(n, x.k)} hat={s.hat} />;
   if (x.kind === 'piece') return <PieceDemo name={x.k} slot={x.slot} hat={s.hat} />;
   if (x.kind === 'big') return <RideDemo k={x.k} hat={s.hat} />;
-  if (x.kind === 'scene') return <i className="view" style={{ backgroundImage: bgCss(SCENES[x.k]) }} />;
+  if (x.kind === 'scene') return <i className="view" style={{ backgroundImage: bgCss(SCENES[x.k]) }}><LiveScene scene={x.k} img={img} py={9} /></i>;
   if (x.kind === 'set') { const b = bigKeyOf(x.th); return <><i className="view" style={{ backgroundImage: bgCss(SCENES[THEMES[x.th]?.scene] ?? SCENES.room) }} />{b ? <div className="ride"><RideDemo k={b} hat={s.hat} /></div> : <div className="trio">{['bed', 'house', 'wheel'].map((p) => <img key={p} className="l" src={img(`${p}_${x.th}`)} alt="" />)}</div>}<ThemeFx theme={x.th} /></>; }
   return <img className="it" src={x.src} alt="" />;
 }

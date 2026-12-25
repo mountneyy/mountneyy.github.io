@@ -191,7 +191,7 @@ export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.f
 /** 場景：星星夠了就能切換 */
 // 星星主要靠記帳（每天約 3 顆，連續、累積記帳另外加）：大約每 1–2 週開一個。
 // 以後新增的場景接在後面，每個比上一個多 35–40 顆就好，不要越拉越遠
-// set＝收齊那套傳說家具就有；myth＝抽到神話可以選；live＝有會動的圖層（bgl_…，疊在底圖上）
+// set＝收齊那套傳說家具就有；myth＝抽到神話可以選；live＝會動（ui/LiveScene.jsx 疊在底圖上）
 export const SCENES = {
   room: { name: '房間', stars: 0, day: 'bg_room_day', night: 'bg_room_night' },
   kitchen: { name: '廚房', stars: 10, day: 'bg_kitchen' },
@@ -212,8 +212,8 @@ export const SCENES = {
   yard: { name: '櫻花庭院', set: 'sakura', day: 'bg_yard' },
   forest: { name: '魔法森林', set: 'forest', day: 'bg_forest' },
   clouds: { name: '雲端城堡', set: 'cloud', day: 'bg_clouds' },
-  train: { name: '櫻花列車', myth: true, day: 'bg_train', live: 'bgl_train' },
-  festival: { name: '夏日祭典', myth: true, day: 'bg_festival', live: 'bgl_festival' },
+  train: { name: '櫻花列車', myth: true, day: 'bg_train', live: true },
+  festival: { name: '夏日祭典', myth: true, day: 'bg_festival', live: true },
 };
 export const MYTH_SCENES = Object.keys(SCENES).filter((k) => SCENES[k].myth);
 /** 這個場景能不能用 */

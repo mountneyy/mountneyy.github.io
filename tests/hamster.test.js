@@ -623,7 +623,8 @@ test('傳說套和場景的圖都在', async () => {
   const has = (n) => Bun.file(new URL(`../public/hamster/${n}.webp`, import.meta.url)).exists();
   for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS]) for (const p of Object.keys(Ham.THEME_PRICE)) expect(await has(`${p}_${th}`)).toBe(true);
   for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS]) for (const p of ['house', 'tunnel']) expect(await has(`door_${p}_${th}`)).toBe(true);
-  for (const c of Object.values(Ham.SCENES)) for (const n of [c.day, c.live].filter(Boolean)) expect(await has(n)).toBe(true);
+  for (const c of Object.values(Ham.SCENES)) expect(await has(c.day)).toBe(true);
+  for (const n of ['train', 'sky', 'clouds', 'hills', 'trees', 'near', 'petals', 'strap', 'festival', 'fw_gold', 'fw_pink', 'fw_violet']) expect(await has(`lv_${n}`)).toBe(true); // 會動的場景
 });
 test('月光星河是神話套：不會從傳說出，自選一次拿兩件，四次收齊開場景', () => {
   let s = { ...Ham.ensure(Ham.initHamster(0)), furPicks: 5 };

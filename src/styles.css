@@ -1124,7 +1124,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-fx.shell > div { animation-name: ham-rise; }
 @keyframes ham-rise { 0% { transform: translateY(96%); opacity: 0; } 10%, 80% { opacity: .95; } 100% { transform: translateY(0); opacity: 0; } }
 .ham-furpick .sc { display: block; width: 48px; height: 48px; border-radius: 10px; background-size: cover; background-position: center top; }
-.ham-furpick .sc.big { width: 150px; height: 200px; border-radius: 14px; }
+.ham-furpick .sc.big { position: relative; overflow: hidden; width: 150px; height: 200px; border-radius: 14px; }
 .ham-pool-item img.sc { border-radius: 10px; object-fit: cover; object-position: center top; }
 .ham-furpick .duo { display: flex; justify-content: center; } .ham-furpick .row .duo img { width: 42px; height: 42px; object-fit: contain; } .ham-furpick .duo.big img { width: 128px; height: 128px; flex: none; }
 .ham-set.myth { border-color: #e9a3a5; background: #fff8f6; } .ham-mythtag { display: block; width: max-content; margin-top: 3px; padding: 1px 8px; border-radius: 9px; background: #e5383b; color: #fff; font-size: 11px; font-style: normal; }
@@ -1315,3 +1315,28 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-odds .miss u { text-decoration: none; font-size: 12px; font-weight: 700; color: #7a5d49; } .ham-odds .miss s { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .ham-odds section { padding: 0 10px 10px; }
 .ham-cap { width: 150px; } .ham-cap.open { animation: ham-pop .4s ease-out; }
+
+/* 會動的場景：櫻花列車、夏日祭典 */
+.ham-live { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; container-type: size; font-style: normal; }
+.ham-live .plate { position: absolute; left: 50%; width: max(100cqw, 100cqh * 9 / 16); aspect-ratio: 9 / 16; }
+.ham-live img { display: block; width: 100%; height: 100%; } .ham-live .car { position: absolute; inset: 0; }
+.ham-live .win { position: absolute; left: 17.963%; top: 13.958%; width: 65%; height: 18.646%; overflow: hidden; background: #9fd6fb; }
+.ham-live .win > img { position: absolute; inset: 0; } .ham-live .run { position: absolute; left: 0; background-repeat: repeat-x; animation: live-run linear infinite; will-change: transform; }
+@keyframes live-run { to { transform: translate3d(var(--x), 0, 0); } }
+.ham-live .fall { position: absolute; left: 0; top: -100%; width: 200%; height: 200%; background-size: 50% 50%; animation: live-fall 8s linear infinite; will-change: transform; }
+@keyframes live-fall { to { transform: translate3d(-50%, 50%, 0); } }
+.ham-live .strap { position: absolute; top: 1.875%; width: 10.37%; aspect-ratio: 112 / 202; transform-origin: 50% 4%; animation: live-strap 1.9s ease-in-out infinite alternate; }
+@keyframes live-strap { from { transform: rotate(-2.6deg); } to { transform: rotate(2.6deg); } }
+.ham-live .fw { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); }
+.ham-live .fw img { opacity: 0; animation: live-boom var(--t) linear var(--d) infinite; will-change: transform, opacity; }
+@keyframes live-boom {
+  0% { transform: scale(.05); opacity: 0; animation-timing-function: cubic-bezier(.12, .75, .3, 1); } 1.5% { opacity: 1; }
+  20% { transform: scale(1); opacity: 1; } 32% { transform: translateY(2%) scale(1.03); opacity: .95; } 52%, 100% { transform: translateY(9%) scale(1.06); opacity: 0; }
+}
+.ham-live .fw .up { position: absolute; left: 48.5%; top: 50%; width: 3%; height: 24%; border-radius: 99px; background: linear-gradient(#fff6d8, rgba(255, 214, 130, 0)); opacity: 0; animation: live-up var(--t) linear var(--d) infinite; }
+@keyframes live-up { 0%, 84% { transform: translateY(420%); opacity: 0; } 86% { opacity: .9; } 98% { opacity: .9; animation-timing-function: ease-out; } 100% { transform: translateY(0); opacity: 0; } }
+.ham-live .glow { position: absolute; width: 19%; aspect-ratio: 1; margin: -9.5% 0 0 -9.5%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 190, 110, .5), rgba(255, 150, 80, .2) 55%, rgba(255, 150, 80, 0)); animation: live-glow 3s ease-in-out infinite alternate; }
+@keyframes live-glow { from { opacity: .1; } to { opacity: .9; } }
+.ham-room.moving .ham-live * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ham-live { display: none; } }
+@supports not (container-type: size) { .ham-live { display: none; } }
