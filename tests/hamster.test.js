@@ -689,3 +689,12 @@ test('頭飾：抽到先收著、可以戴上拿下、不重複；每張圖都�
   for (const k of Object.keys(Ham.HATS)) expect(await Bun.file(new URL(`../public/hamster/hat_${k}.webp`, import.meta.url)).exists()).toBe(true);
   for (const t of [...Object.keys(Ham.TIERS), 'secret']) for (const k of ['frame', 'ball']) expect(await Bun.file(new URL(`../public/hamster/${k}_${t}.webp`, import.meta.url)).exists()).toBe(true);
 });
+
+test('存檔記號：自己存的認得，別台裝置存的看得出來', () => {
+  const s = Ham.initHamster(0); expect(Ham.fromElsewhere(s)).toBe(false); // 舊存檔沒有記號
+  const a = Ham.stamp(s); expect(Ham.fromElsewhere(JSON.parse(JSON.stringify(a)))).toBe(false); expect(Ham.ensure(a).rev).toBe(a.rev);
+  const b = { ...a, rev: 'other' }; expect(Ham.fromElsewhere(b)).toBe(true); Ham.seenRev(b); expect(Ham.fromElsewhere(b)).toBe(false);
+});
+test('神話自選：每一種加上種類就不會撞名', () => {
+  const ids = Ham.mythLeft(Ham.ensure(Ham.initHamster(0))).map((x) => x.kind + x.key); expect(new Set(ids).size).toBe(ids.length);
+});

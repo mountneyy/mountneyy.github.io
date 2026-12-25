@@ -885,7 +885,8 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 /* 首頁右下角的倉鼠 */
 .ham-pet { position: fixed; right: max(18px, calc(50vw - 252px)); bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + 18px); z-index: 30; width: 64px; height: 64px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
 .ham-pet > img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .12)); }
-.ham-pet em { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
+.ham-pet { isolation: isolate; }
+.ham-pet em { position: absolute; z-index: 2; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
 .ham-pet-bubble { position: absolute; top: -14px; left: -6px; width: 28px; height: 28px; display: grid; place-items: center; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 50% 50% 8% 50%; animation: ham-bob 1.4s ease-in-out infinite; }
 .ham-pet-bubble img { width: 70%; }
 .ham-pet-z { position: absolute; top: -6px; left: 6px; font-weight: 800; color: #6b4a3a; font-size: 14px; animation: ham-float 2.4s ease-in-out infinite; }

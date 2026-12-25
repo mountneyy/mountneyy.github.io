@@ -467,6 +467,12 @@ export function moodOf(s, now = Date.now()) {
 
 // ======================= 第一批：簽到、每日任務、成就、抽獎、限定商店 =======================
 
+/** 每次存檔蓋一個記號。讀回來的記號不是這台蓋的，就是別台裝置存的 */
+const mine = new Set();
+export const stamp = (s) => { const rev = Math.random().toString(36).slice(2, 11); mine.add(rev); return { ...s, rev }; };
+export const seenRev = (s) => { if (s?.rev) mine.add(s.rev); };
+export const fromElsewhere = (s) => !!s?.rev && !mine.has(s.rev);
+
 /** 舊存檔補上新欄位 */
 export function ensure(s) {
   return {

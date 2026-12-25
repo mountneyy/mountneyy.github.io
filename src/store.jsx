@@ -280,7 +280,7 @@ export function LedgerProvider({ backend, user, children }) {
       // 股價、匯率讀不到不影響記帳：顯示提醒，其他照常（固定收支、股票損益照樣同步）
       let warning = null;
       try { await loadShared(t); } catch (e) { warning = `股價、匯率讀取失敗：${friendlyError(e)}`; console.error(e); }
-      setStatus({ loading: false, refreshing: false, error: null, offline: false, warning });
+      setStatus({ loading: false, refreshing: false, error: null, offline: false, warning, at: Date.now() }); // at：最後一次整份讀完
       await syncRecurring(t);
       await syncRealized();
     } catch (e) {

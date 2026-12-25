@@ -212,6 +212,12 @@ const suites = {
     await demo(g, { hamster: { ...s0, intro: true, scenes: { train: true, festival: true }, scene: 'train' } }); await g.go('hamster'); await g.waitForTimeout(1200);
     const x = () => g.locator('.ham-live .run').nth(2).evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41); const x0 = await x(); await g.waitForTimeout(400); ok((await x()) !== x0, '櫻花列車的窗外一直在跑');
     ok(await g.locator('.ham-live img').evaluateAll((l) => l.every((i) => i.complete && i.naturalWidth > 0)), '列車的圖都載得到');
+    // 神話自選：同名的（小小火車、櫻花列車）要分得清楚；轉到一半關掉再抽，兩抽都要算
+    await demo(g, { hamster: { ...s0, intro: true, furPicks: 1, tickets: 2 } }); await g.go('hamster'); await g.waitForTimeout(1500); await menu('抽獎');
+    await g.locator('.ham-furpick .row button', { hasText: '櫻花列車' }).click(); await g.locator('.ham-furpick .btn.primary').click();
+    ok(await until(async () => { const h = (await demoDb(g)).profiles[0].settings.hamster; return h.scenes?.train && !h.decos.big_train; }), '自選櫻花列車拿到的是場景');
+    const n0 = (await demoDb(g)).profiles[0].settings.hamster.stats.draws; await g.getByRole('button', { name: /用券抽/ }).click(); await shut(); await menu('抽獎'); await g.getByRole('button', { name: /用券抽/ }).click();
+    ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.stats.draws === n0 + 2), '轉到一半關掉再抽，兩抽都算');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
 };

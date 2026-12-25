@@ -6,7 +6,7 @@ import {
   drawPool, FESTIVALS, festivalOf, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -143,7 +143,7 @@ const SPOT = {
   wheel: { x: 78, foot: 53.5, w: 30, b: 0.93 },
   lamp: { x: 8, foot: 48, w: 15, b: 0.92 },
   rare_lamp: { x: 8, foot: 48, w: 15, b: 0.92 },
-  ...Object.fromEntries(Object.keys(THEMES).map((th) => [`lamp_${th}`, { x: 92, foot: 48, w: 14, b: 0.92 }])),
+  ...Object.fromEntries(Object.keys(THEMES).map((th) => [`lamp_${th}`, { x: 62, foot: 53.5, w: 14, b: 0.92 }])),
   jar: { x: 39, foot: 53.5, w: 10, b: 0.92 },
   // 中排
   tunnel: { x: 22, foot: 66.5, w: 27, b: 0.82 },
@@ -374,9 +374,9 @@ export default function Hamster() {
 }
 
 function HamsterRoom({ live = true }) {
-  const { data, actions, backend } = useLedger();
+  const { data, actions, backend, status } = useLedger();
   const { toast, confirm } = useHam();
-  const [s, setS] = useState(() => ensure(data.settings.hamster ?? initHamster()));
+  const [s, setS] = useState(() => { seenRev(data.settings.hamster); return ensure(data.settings.hamster ?? initHamster()); });
   useFur(s.fur);
   const [now, setNow] = useState(Date.now());
   const [sheet, setSheet] = useState(null);
@@ -402,21 +402,42 @@ function HamsterRoom({ live = true }) {
   const latest = useRef(s);
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60e3); return () => clearInterval(t); }, []);
+  const stale = useRef(false); // 剛切回來、還沒讀到最新的：先不要存，不然會把別台裝置玩的蓋掉
+  const send = () => {
+    clearTimeout(saveT.current); saveT.current = null;
+    latest.current = stamp(latest.current);
+    return actions.updateSettings({ hamster: latest.current });
+  };
+  const later = (ms) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => { stale.current = false; send().catch((e) => toast(`倉鼠存檔失敗：${e.message}`)); }, ms); };
   const save = (next) => {
     latest.current = next; setS(next);
-    if (!live) return; // 快照畫面：不存
-    clearTimeout(saveT.current);
-    saveT.current = setTimeout(() => { saveT.current = null; actions.updateSettings({ hamster: latest.current }).catch((e) => toast(`倉鼠存檔失敗：${e.message}`)); }, 800);
+    if (live) later(stale.current ? 8000 : 800); // 快照畫面不存；等太久（沒網路）就照存
   };
-  useEffect(() => () => { if (saveT.current) { clearTimeout(saveT.current); actions.updateSettings({ hamster: latest.current }).catch(() => {}); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (saveT.current) send().catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 別台裝置存的比較新：換成那一份
+  useEffect(() => {
+    if (!live || !fromElsewhere(data.settings.hamster)) return;
+    clearTimeout(saveT.current); saveT.current = null; stale.current = false;
+    seenRev(data.settings.hamster);
+    latest.current = ensure(data.settings.hamster); setS(latest.current);
+  }, [data.settings.hamster]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readAt = useRef(0); readAt.current = status.at ?? 0;
+  useEffect(() => { if (stale.current) { stale.current = false; if (saveT.current) later(800); } }, [status.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = () => {
+      if (document.visibilityState === 'hidden') { if (saveT.current && !stale.current) send().catch(() => {}); } // 要關掉了：還沒存的馬上存
+      else if (backend.kind === 'supabase' && Date.now() - readAt.current > 115e3) stale.current = true; // 超過 2 分鐘，store 會整份重讀
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (live && !data.settings.hamster?.fav) save(s); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!live) return undefined;
     const t = setTimeout(() => takeGifts(backend, async (apply) => {
       const [n, got] = apply(latest.current);
-      clearTimeout(saveT.current); saveT.current = null;
       latest.current = n; setS(n);
-      await actions.updateSettings({ hamster: n });
+      await send();
       toast('收到禮物', { icon: 'gift_open', sub: got.join('、') });
     }), 800);
     return () => clearTimeout(t);
@@ -452,7 +473,7 @@ function HamsterRoom({ live = true }) {
     const ids = new Set(doneIds.split(','));
     const fresh = seenDone.current ? badges.filter((b) => b.done && !b.claimed && !seenDone.current.has(b.id)) : [];
     seenDone.current = ids;
-    if (fresh.length) setTimeout(() => toast(fresh.map((b) => b.title).join('、'), { icon: 'icon_trophy', sub: '成就達成，可以領獎了' }), 1200);
+    if (fresh.length) setTimeout(() => toast(fresh.map((b) => b.title).join('、'), { icon: 'icon_trophy', sub: '成就達成，可以領獎了' }), 1900);
   }, [doneIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const sign = signinState(s, today);
   const dots = {
@@ -1303,7 +1324,7 @@ function BadgeSheet({ s, days, tryDo, save, latest, onClose }) {
 function MythPicker({ s, tryDo }) {
   const left = mythLeft(s);
   const [k0, setK] = useState(null);
-  const cur = left.find((x) => x.key === k0) ?? left[0];
+  const cur = left.find((x) => x.kind + x.key === k0) ?? left[0];
   if (!cur) return null;
   const infoOf = (x) => ({ scene: SCENES, fur: FUR_PAIRS, pair: MYTH_PAIRS, big: BIG }[x.kind][x.key]);
   const name = infoOf(cur).name;
@@ -1324,7 +1345,7 @@ function MythPicker({ s, tryDo }) {
         <section key={kind}>
           <h4 className="ham-h4">{label}</h4>
           <div className="row">
-            {list.map((x) => <button key={x.key} type="button" className={x === cur ? 'on' : ''} onClick={(e) => { setK(x.key); e.currentTarget.closest('.ham-furpick').scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>{Pic({ x })}<span>{infoOf(x).short ?? infoOf(x).name}</span></button>)}
+            {list.map((x) => <button key={x.key} type="button" className={x === cur ? 'on' : ''} onClick={(e) => { setK(x.kind + x.key); e.currentTarget.closest('.ham-furpick').scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>{Pic({ x })}<span>{infoOf(x).short ?? infoOf(x).name}</span></button>)}
           </div>
         </section>
       ); })}
@@ -1473,10 +1494,11 @@ function SignInSheet({ s, today, tryDo, onClose }) {
 }
 
 const SHOWN = 5; // 每一級先露出幾件
-function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
+function GachaSheet({ s: live, save, latest, tryDo, go: open, onClose }) {
   const { toast } = useHam();
   const [prize, setPrize] = useState(null);
-  const [spin, setSpin] = useState(false); const [put, setPut] = useState(false);
+  const [before, setBefore] = useState(null); const s = before ?? live; const spin = !!before; // 抽的當下就存好；轉的時候畫面先停在抽之前
+  const [put, setPut] = useState(false);
   const [ball, setBall] = useState('secret'); // 先是看不出來的鎖球，再變成那一級的扭蛋
   const poolNow = useMemo(() => drawPool(s, ART), [s]);
   const want = wantOf(s); const counts = tierCounts(s);
@@ -1493,8 +1515,8 @@ function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
     try {
       const r = draw(latest.current, { useTicket, availableArt: ART });
       setBall('secret'); setTimeout(() => setBall(r.prize.tier), 650);
-      setSpin(true); setPrize(null); setPut(false);
-      setTimeout(() => { save(r.s); setPrize(r.prize); setSpin(false); }, 1350);
+      setBefore(latest.current); save(r.s); setPrize(null); setPut(false);
+      setTimeout(() => { setPrize(r.prize); setBefore(null); }, 1350);
     } catch (e) { toast(e.message); }
   };
   return (
@@ -1653,7 +1675,7 @@ export function HomeHamster() {
   const todo = dropsNow(s, now) > 0 || sad;
   return (
     <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
-      <img src={img(`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`)} alt="" />
+      <img src={img(`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`)} alt="" /><Hat name={`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`} hat={s.hat} img={img} />
       {bad && <span className="ham-pet-bubble"><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>}
       {todo && <em />}
     </button>
@@ -2250,7 +2272,7 @@ export function HamsterAuto({ route }) {
       const { data: d, days: ds, today: td } = ref.current;
       if (!d.settings.hamster) return;
       const r = dailyAuto(ensure(d.settings.hamster), ds, d.transactions, td, d.pending.length);
-      if (r.note) actions.updateSettings({ hamster: r.s }).then(() => toast(r.note.text, r.note)).catch(() => {});
+      if (r.note) actions.updateSettings({ hamster: stamp(r.s) }).then(() => toast(r.note.text, r.note)).catch(() => {});
     }, 2500);
     return () => clearTimeout(t);
   }, [!!raw, synced, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2260,7 +2282,7 @@ export function HamsterAuto({ route }) {
     const t = setTimeout(() => takeGifts(backend, async (apply) => {
       const d = ref.current.data;
       const [s, got] = apply(ensure(d.settings.hamster));
-      await actions.updateSettings({ hamster: s });
+      await actions.updateSettings({ hamster: stamp(s) });
       toast('收到禮物', { icon: 'gift_open', sub: got.join('、') });
     }), 1500);
     return () => clearTimeout(t);
