@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet as BaseSheet, back, go, useUI as useBaseUI } from '../ui/kit.jsx';
 import {
-  drawPool, FESTIVALS, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, FESTIVALS, festivalOf, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
   THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, SET_FOCUS, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
@@ -1203,7 +1203,7 @@ function HamsterRoom({ live = true }) {
       )}
       {sheet === 'signin' && <SignInSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} tryDo={tryDo} go={(k) => setSheet(k)} onClose={() => setSheet(null)} />}
-      {sheet === 'album' && <Album s={s} tryDo={tryDo} go={(k) => setSheet(k)} onClose={() => setSheet(null)} />}
+      {sheet === 'album' && <Album s={s} today={today} prog={{ days: days.size, entries: entriesAll, goals: goalsDone, together: daysTogether(s, today) }} tryDo={tryDo} go={(k) => setSheet(k)} onClose={() => setSheet(null)} />}
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
@@ -1471,6 +1471,7 @@ function SignInSheet({ s, today, tryDo, onClose }) {
   );
 }
 
+const SHOWN = 5; // 每一級先露出幾件
 function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
   const { toast } = useHam();
   const [prize, setPrize] = useState(null);
@@ -1478,6 +1479,12 @@ function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
   const [ball, setBall] = useState('secret'); // 先是看不出來的鎖球，再變成那一級的扭蛋
   const poolNow = useMemo(() => drawPool(s, ART), [s]);
   const focus = focusSet(s); const counts = tierCounts(s);
+  const [more, setMore] = useState(null); const [at, setAt] = useState(null); // 展開哪一級、點了哪一件
+  const missing = useMemo(() => { // 每一級還沒有的，正在收的那套排前面
+    const c = catalogOf(s); const groups = [...c.set.sort((a, b) => (b.th === focus) - (a.th === focus)), ...c.big, ...c.scene, ...c.look, ...c.deco];
+    return Object.fromEntries(['myth', 'legend', 'epic', 'rare'].map((t) => [t, groups.map((g) => ({ ...g, list: g.list.filter((x) => x.draw === t && !x.own) })).filter((g) => g.list.length)]));
+  }, [s, focus]);
+  const picked = at && Object.values(missing).flat().flatMap((g) => g.list).find((x) => x.kind === at.kind && x.k === at.k);
   const nextRare = poolNow.filter((p) => p.tier === 'legend' && p.kind !== 'seeds').reduce((a, p) => (a && a.w >= p.w ? a : p), null);
   const go1 = (useTicket) => {
     try {
@@ -1519,16 +1526,26 @@ function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
         ))}
       </div>
       <div className="ham-odds">
-        {Object.entries(TIERS).map(([tier, t]) => { const [n, all] = counts[tier] ?? []; return (
-          <div key={tier} style={{ '--tier': t.color }}>
-            <img src={img(`ball_${tier}`)} alt="" />
-            <span><b>{t.name}{all && <em>{n}／{all}</em>}</b><small>{all && n === all ? `收齊了，改給${poolNow.find((p) => p.tier === tier)?.label ?? '瓜子福袋'}` : t.has}</small></span>
-            <strong>{RATES[tier]}%</strong>
-          </div>
-        ); })}
+        {Object.entries(TIERS).map(([tier, t]) => {
+          const [n, all] = counts[tier] ?? []; const miss = missing[tier] ?? []; const flat = miss.flatMap((g) => g.list); const on = more === tier;
+          return (
+            <div key={tier} className={on ? 'on' : ''} style={{ '--tier': t.color }}>
+              <button type="button" className="head" disabled={!flat.length} aria-expanded={flat.length ? on : undefined} onClick={() => setMore(on ? null : tier)}>
+                <img className="ball" src={img(`ball_${tier}`)} alt="" />
+                <span className="mid">
+                  <span className="top"><b>{t.name}</b>{all && <em>{n}／{all}{flat.length > 0 && `，還缺 ${all - n}`}</em>}<strong>{RATES[tier]}%</strong></span>
+                  {flat.length > 0 ? <span className="miss">{flat.slice(0, SHOWN).map((x) => <i key={x.kind + x.k} className={x.sc ? 'sc' : ''}><img src={x.src} alt="" /></i>)}{flat.length > SHOWN && <u>+{flat.length - SHOWN}</u>}<s>{on ? '收起' : '看全部'}</s></span>
+                    : <small>{all ? `收齊了，改給${poolNow.find((p) => p.tier === tier)?.label ?? '瓜子福袋'}` : t.has}</small>}
+                </span>
+              </button>
+              {on && miss.map((g) => <section key={g.id}><h4 className="ham-h4"><span>{g.title}<span className="n">還缺 {g.list.length} 件</span></span></h4><Tiles list={g.list} shade={false} onPick={setAt} /></section>)}
+            </div>
+          );
+        })}
       </div>
       <p className="ham-tip" style={{ margin: '8px 4px 0', textAlign: 'left' }}>機率固定，收藏品不會重複。神話抽到自己選{focus ? `；傳說有 ${SET_FOCUS * 100}% 會出${setName(focus)}` : ''}</p>
-      <button type="button" className="ham-linkrow" style={{ marginTop: 10 }} onClick={() => open('album')}><img src={img('icon_album')} alt="" /><span><b>圖鑑</b><small>有哪些、還差哪些</small></span><em>›</em></button>
+      <button type="button" className="ham-linkrow" style={{ marginTop: 10 }} onClick={() => open('album')}><img src={img('icon_album')} alt="" /><span><b>圖鑑</b><small>全部收藏和收集方法</small></span><em>›</em></button>
+      {picked && <ItemSheet x={picked} s={s} tryDo={tryDo} onDraw={() => { setAt(null); setMore(null); setTimeout(() => document.querySelector('.ham-gacha')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); }} onClose={() => setAt(null)} />}
     </Sheet>
   );
 }
@@ -1715,43 +1732,164 @@ const TIER_NAME = { 1: '木頭', 2: '花園', 3: '花園豪華' };
 function Tabs({ value, onChange, options, end }) {
   return <div className="ham-tabs">{options.map(([k, l, ic, n]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}><img src={img(ic)} alt="" />{l}{n > 0 && <em />}</button>)}{end && <span className="end">{end}</span>}</div>;
 }
-/** 圖鑑：全部的收藏品，照品質用不同的框。深藍框＝抽不到、靠記帳或限時拿的 */
-function Album({ s, tryDo, go: open, onClose }) {
-  const [tab, setTab] = useState('look');
-  const T = (k) => (k === 'secret' ? MEMO : TIERS[k]);
+/** 阿山會拿它做什麼：標在圖上，點開可以看動作（沒列的就是擺著看） */
+const PLAY = {
+  wheel: '跑步', tunnel: '鑽隧道', bed: '睡覺', sandbath: '滾沙子', house: '探頭',
+  flowerwheel: '搭摩天輪', starwheel: '搭摩天輪', carousel: '騎木馬', train: '搭火車', piano: '彈鋼琴', berry_bath: '泡泡浴', telescope: '看星星', aquarium: '看魚', rainbow_swing: '盪鞦韆', moon_swing: '盪鞦韆',
+  candy: '等棉花糖', castle: '當城主', spring: '泡湯', pearl: '睡貝殼', treehouse: '坐樹屋', acorn: '坐樹屋', amber: '坐樹屋', piggy: '坐豬豬', hundred: '看家', anniversary: '看家', desk: '記帳', fountain: '許願', treasure: '坐寶箱', globe: '看雪花',
+};
+const ONE_OF = ['look', 'set', 'big', 'deco', 'scene'];
+/** 全部收藏品。draw＝抽獎哪一級會出（null＝不是抽的）；tier＝框的樣子；kind、k 給預覽和說明用 */
+function catalogOf(s) {
   const pcs = Object.keys(THEME_PRICE);
   const setTier = (th) => (th === GEM || THEMES[th].legend ? 'legend' : THEMES[th].myth ? 'myth' : 'epic');
-  const groups = {
+  const slotOn = (slot, v) => (slot === 'lamp' ? !!s.decos[v === 'r' ? 'rare_lamp' : `lamp_${v}`]?.placed : slot === 'sandbath' ? !!s.decos.sandbath?.placed && s.skins?.sandbath === v : s.placed[slot] === v);
+  return {
     look: [
-      ['頭飾', Object.keys(HATS).map((k) => ({ key: k, tier: HATS[k].tier, src: img(`hat_${k}`), name: HATS[k].name, own: s.hats[k], how: '抽獎', use: () => tryDo((x) => wearHat(x, k), { text: `戴上${HATS[k].name}`, icon: `hat_${k}` }), on: s.hat === k }))],
-      ['毛色', Object.keys(FURS).map((k) => ({ key: k, tier: 'myth', src: imgFur('a_idle_1', k), name: FURS[k].name, own: s.furs?.[k], how: '神話自選', on: s.fur === k, use: () => tryDo((x) => setFur(x, k), { text: `換上${FURS[k].name}`, icon: furFile('a_idle_1', k) }) }))],
+      { id: 'hat', title: '頭飾', list: Object.keys(HATS).map((k) => ({ kind: 'hat', k, tier: HATS[k].tier, draw: HATS[k].tier, src: img(`hat_${k}`), name: HATS[k].name, own: !!s.hats[k], on: s.hat === k })) },
+      { id: 'fur', title: '毛色', list: Object.keys(FURS).map((k) => ({ kind: 'fur', k, tier: 'myth', draw: 'myth', src: imgFur('a_idle_1', k), name: FURS[k].name, own: !!s.furs?.[k], on: s.fur === k })) },
     ],
-    set: [...MYTH_SETS, GEM, ...LEGEND_SETS, ...EPIC_SETS].map((th) => [setName(th), th === GEM
-      ? Object.keys(RARES).map((k) => ({ key: k, tier: 'legend', src: img(k), name: RARES[k].name, own: RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k], how: '抽獎' }))
-      : pcs.map((pc) => ({ key: `${pc}_${th}`, tier: setTier(th), src: img(`${pc}_${th}`), name: themedName(pc, th).replace(THEMES[th].name, ''), own: s.themed?.[`${pc}_${th}`], how: THEMES[th].myth ? '神話自選' : '抽獎' }))]),
-    big: [['大型家具', Object.keys(BIG).map((k) => ({ key: k, tier: BIG[k].myth ? 'myth' : BIG[k].set ? setTier(BIG[k].set) : 'secret', src: img(`big_${k}`), name: BIG[k].name, own: s.decos[`big_${k}`], how: bigHow(k) }))]],
+    set: [...MYTH_SETS, GEM, ...LEGEND_SETS, ...EPIC_SETS].map((th) => ({ id: th, th, title: setName(th), list: th === GEM
+      ? Object.keys(RARES).map((k) => ({ kind: 'piece', k, th, slot: k.slice(5), tier: 'legend', draw: 'legend', src: img(k), name: RARES[k].name, own: !!(RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k]), on: slotOn(k.slice(5), 'r'), play: PLAY[k.slice(5)] }))
+      : pcs.map((pc) => ({ kind: 'piece', k: `${pc}_${th}`, th, slot: pc, tier: setTier(th), draw: setTier(th), src: img(`${pc}_${th}`), name: themedName(pc, th).replace(THEMES[th].name, ''), full: themedName(pc, th), own: !!s.themed?.[`${pc}_${th}`], on: slotOn(pc, th), play: PLAY[pc] })) })),
+    big: [{ id: 'big', title: '大型家具', list: Object.keys(BIG).map((k) => ({ kind: 'big', k, tier: BIG[k].myth ? 'myth' : BIG[k].set ? setTier(BIG[k].set) : 'secret', draw: BIG[k].myth ? 'myth' : null, src: img(`big_${k}`), name: BIG[k].name, own: !!s.decos[`big_${k}`], on: !!s.decos[`big_${k}`]?.placed, play: PLAY[k], how: BIG[k].myth ? null : bigHow(k) })) }],
     deco: [
-      ['裝飾', Object.keys(DECOS).filter((k) => !DECOS[k].basic).map((k) => ({ key: k, tier: 'rare', src: img(decoImg(k, s.seeds)), name: DECOS[k].name, own: s.decos[k], how: '抽獎' }))],
-      ['節日限定', FESTIVALS.flatMap((f) => Object.keys(f.items).map((k) => ({ key: k, tier: 'secret', src: img(k), name: f.items[k].name, own: s.decos[k], how: f.name })))],
+      { id: 'deco', title: '裝飾', list: Object.keys(DECOS).filter((k) => !DECOS[k].basic).map((k) => ({ kind: 'deco', k, tier: 'rare', draw: 'rare', src: img(decoImg(k, s.seeds)), name: DECOS[k].name, own: !!s.decos[k], on: !!s.decos[k]?.placed })) },
+      { id: 'fest', title: '節日限定', list: FESTIVALS.flatMap((f) => Object.keys(f.items).map((k) => ({ kind: 'deco', k, fest: f, tier: 'secret', draw: null, src: img(k), name: f.items[k].name, own: !!s.decos[k], on: !!s.decos[k]?.placed, how: f.name }))) },
     ],
-    scene: [['場景', Object.keys(SCENES).map((k) => ({ key: k, tier: SCENES[k].myth ? 'myth' : SCENES[k].set ? setTier(SCENES[k].set) : 'secret', sc: true, src: img(SCENES[k].day), name: SCENES[k].name, own: sceneOpen(s, k), how: SCENES[k].set ? `收齊${setName(SCENES[k].set)}` : SCENES[k].myth ? '神話自選' : `${SCENES[k].stars} 顆星星` }))]],
+    scene: [{ id: 'scene', title: '場景', list: Object.keys(SCENES).map((k) => ({ kind: 'scene', k, sc: true, tier: SCENES[k].myth ? 'myth' : SCENES[k].set ? setTier(SCENES[k].set) : 'secret', draw: SCENES[k].myth ? 'myth' : null, src: img(SCENES[k].day), name: SCENES[k].name, own: sceneOpen(s, k), on: s.scene === k, play: SCENES[k].live ? '會動' : null, how: SCENES[k].myth ? null : SCENES[k].set ? `收齊${setName(SCENES[k].set)}` : `${SCENES[k].stars} 顆星星` })) }],
   };
-  const all = Object.values(groups).flat().flatMap(([, l]) => l); const have = all.filter((x) => x.own).length;
+}
+const tierOf = (k) => (k === 'secret' ? MEMO : TIERS[k]);
+const Paw = () => <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 8.200c2.300 0 4.300 2.100 4.300 3.900 0 1.300-1 1.900-2.100 1.900-.9 0-1.400-.4-2.200-.4s-1.300.4-2.200.4c-1.100 0-2.100-.6-2.100-1.900 0-1.800 2-3.900 4.300-3.900Z" /><circle cx="2.900" cy="7.100" r="1.500" /><circle cx="6" cy="3.700" r="1.700" /><circle cx="10" cy="3.700" r="1.700" /><circle cx="13.100" cy="7.100" r="1.500" /></svg>;
+/** 收藏品的格子。shade＝還沒有的畫成影子 */
+function Tiles({ list, onPick, shade = true }) {
+  return (
+    <div className="ham-alb">
+      {list.map((x) => (
+        <button key={x.k} type="button" className={x.own || !shade ? '' : 'no'} style={{ '--tier': tierOf(x.tier).color }} onClick={() => onPick(x)}>
+          <span className="ham-fr" style={{ '--fr': `url(${img(`frame_${x.tier}`)})` }}><img loading="lazy" className={x.sc ? 'sc' : x.kind === 'fur' ? 'fur' : undefined} src={x.src} alt="" />{x.play && <em className="ham-play"><Paw />{x.play}</em>}</span>
+          <b>{x.name}</b>{shade && <small>{x.own ? (x.on ? '使用中' : tierOf(x.tier).name) : x.how ?? (x.draw === 'myth' ? '神話自選' : '抽獎')}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 播一串動作（戴帽子、換毛色的預覽） */
+const SHOW = ['idle', 'wash', 'stand', 'cheeks'];
+function useShow(ms = 3000) {
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = setInterval(() => setI((n) => n + 1), ms); return () => clearInterval(t); }, [ms]);
+  return i;
+}
+function LookDemo({ hat, src = img }) {
+  const act = SHOW[useShow() % SHOW.length]; const n = `a_${act}_${OV_ORDER[useLoop(act)]}`;
+  return <span className="ham-body look"><img src={src(n)} alt="" decoding="sync" />{hat && <Hat name={n} hat={hat} img={img} />}</span>;
+}
+/** 一件家具：阿山在上面做牠平常會做的事 */
+function PieceDemo({ name, slot, hat }) {
+  const i = useShow(slot === 'tunnel' ? 2600 : 60000);
+  const act = slot === 'wheel' ? 'wheel' : slot === 'sandbath' ? 'sandbath' : slot === 'tunnel' ? ['hide', 'peek', null][i % 3] : slot === 'bed' && !name.startsWith('rare') ? 'rest' : null;
+  const step = useLoop(act);
+  const d = DOORS[name]; const base = <img className="it" src={img(name)} alt="" />;
+  useEffect(() => { for (const a of { wheel: ['wheel'], sandbath: ['sandbath'], tunnel: ['hide', 'peek'], bed: ['rest'] }[slot] ?? []) if (!name.startsWith('rare_bed')) for (const n of [1, 2, 3]) { const im = new Image(); im.src = ovLayer(name, a, n).src; } }, [name, slot]);
+  if (slot === 'house' && d) return (
+    <>{base}<div className="ham-door" style={maskCss(img(`door_${name}`))}><span className="in" style={{ left: `${(d[0] + d[2]) * 50}%`, top: `${d[3] * 100}%`, width: `${(d[2] - d[0]) * 105}%` }}><span className="pop"><img src={img('a_idle_1')} alt="" /><Hat name="a_idle_1" hat={hat} img={img} /></span></span></div></>
+  );
+  if (name === 'rare_bed') return <>{base}<span className="ham-body onbed"><img src={img('a_sleep_2')} alt="" /><Hat name="a_sleep_2" hat={hat} img={img} /></span><img className="it rim" src={img(name)} alt="" style={{ clipPath: `inset(${BED_RIM[name] * 100}% 0 0 0)` }} /></>;
+  if (!act) return base;
+  const l = ovLayer(name, act, OV_ORDER[step]); const at = { left: `${l.fit[0] * 100}%`, top: `${l.fit[1] * 100}%`, width: `${l.fit[2] * 100}%` };
+  const cap = hat && <div key="h" className="ov" style={{ ...at, ...maskCss(l.mask ?? l.hatMask) }}><Hat name={l.name} hat={hat} img={img} /></div>;
+  const back = hat && hatBox(l.name, hat)?.back;
+  return <>{base}{back && cap}<img className="ov" src={l.src} alt="" decoding="sync" style={{ ...at, ...maskCss(l.mask) }} />{!back && cap}</>;
+}
+function RideDemo({ k, hat, style }) {
+  const step = useLoop(RIDE[k].pose);
+  useEffect(() => { for (const n of rideImgs(k)) { const im = new Image(); im.src = img(n); } }, [k]);
+  return <Ride k={k} img={img} frame={OV_ORDER[step]} hat={hat} style={style} />;
+}
+/** 收齊一套會有的：場景、特效、大型家具，一次看到 */
+const bigKeyOf = (th) => Object.keys(BIG).find((k) => BIG[k].set === th);
+const setGifts = (th) => [bigKeyOf(th) && BIG[bigKeyOf(th)].name, THEMES[th]?.scene && `場景「${SCENES[THEMES[th].scene].name}」`, `${(th === GEM ? GEM_SET : THEMES[th]).fx}特效`].filter(Boolean);
+function Demo({ x, s }) {
+  if (x.kind === 'hat') return <LookDemo hat={x.k} />;
+  if (x.kind === 'fur') return <LookDemo src={(n) => imgFur(n, x.k)} hat={s.hat} />;
+  if (x.kind === 'piece') return <PieceDemo name={x.k} slot={x.slot} hat={s.hat} />;
+  if (x.kind === 'big') return <RideDemo k={x.k} hat={s.hat} />;
+  if (x.kind === 'scene') return <i className="view" style={{ backgroundImage: bgCss(SCENES[x.k]) }} />;
+  if (x.kind === 'set') { const b = bigKeyOf(x.th); return <><i className="view" style={{ backgroundImage: bgCss(SCENES[THEMES[x.th]?.scene] ?? SCENES.room) }} />{b ? <div className="ride"><RideDemo k={b} hat={s.hat} /></div> : <div className="trio">{['bed', 'house', 'wheel'].map((p) => <img key={p} className="l" src={img(`${p}_${x.th}`)} alt="" />)}</div>}<ThemeFx theme={x.th} /></>; }
+  return <img className="it" src={x.src} alt="" />;
+}
+const md = (d) => d.split('-').map(Number).join('/');
+const pctText = (w) => `${w >= 1 ? +w.toFixed(1) : +w.toFixed(2)}%`;
+/** 怎麼拿：{ text, sub, bar: [現在, 目標] } */
+function howTo(x, s, prog) {
+  const left = (n, max) => (max - n > 1 ? `再 ${max - n} 抽必出` : '下一抽必出');
+  if (x.kind === 'set') return { text: `收齊 ${x.list.length} 件`, sub: `會有${setGifts(x.th).join('、')}`, bar: [x.list.filter((y) => y.own).length, x.list.length] };
+  if (x.draw === 'myth') {
+    const pair = x.kind === 'piece' ? Object.values(MYTH_PAIRS).find((p) => p.keys.includes(x.k)) : x.kind === 'fur' ? Object.values(FUR_PAIRS).find((p) => p.keys.includes(x.k)) : null;
+    const mate = pair?.keys.find((k) => k !== x.k);
+    return { text: '抽獎抽到「神話」，自己選', sub: x.own ? null : [s.furPicks > 0 ? `現在可以選 ${s.furPicks} 次` : `每抽 ${RATES.myth}%，${left(s.stats.sinceMyth ?? 0, MYTH_PITY)}`, mate && `和${x.kind === 'fur' ? FURS[mate].name : themedName(...mate.split('_')).replace(THEMES[x.th].name, '')}一起拿`].filter(Boolean).join('。') };
+  }
+  if (x.draw) {
+    const p = x.own ? null : drawPool(s, ART).find((y) => y.tier === x.draw && y.key === x.k);
+    return { text: `抽獎抽到「${TIERS[x.draw].name}」`, sub: [p && `現在每抽 ${pctText(p.w)} 會是它`, x.draw === 'legend' && !x.own && `傳說${left(s.stats.sinceRare, PITY)}一件`].filter(Boolean).join('，') };
+  }
+  if (x.fest) return { text: `${x.fest.name}的「限定」商店`, sub: `每年 ${md(x.fest.from)}–${md(x.fest.to)}，${x.fest.items[x.k].price} 瓜子` };
+  const c = x.kind === 'big' ? BIG[x.k] : SCENES[x.k];
+  if (c.set) return { text: `收齊「${setName(c.set)}」就送`, bar: [setCount(s, c.set), c.set === GEM ? Object.keys(RARES).length : Object.keys(THEME_PRICE).length] };
+  if (x.kind === 'scene') return c.stars ? { text: `集滿 ${c.stars} 顆星星`, sub: '每天記帳就有星星', bar: [s.stars, c.stars] } : { text: '一開始就有' };
+  const f = ['days', 'entries', 'goals', 'together'].find((k) => c[k]);
+  return { text: `${bigHow(x.k)}就送`, bar: [prog[f] ?? 0, c[f]] };
+}
+/** 點一件收藏品：動作預覽、怎麼拿、直接用 */
+function ItemSheet({ x, s, prog = {}, tryDo, shade, onDraw, onLimited, onClose, today }) {
+  const how = howTo(x, s, prog); const own = x.kind === 'set' ? how.bar[0] >= how.bar[1] : x.own; const dark = shade && !own;
+  const t = x.kind === 'set' ? null : tierOf(x.tier);
+  const foot = FOOT[x.kind === 'big' ? `big_${x.k}` : x.k]; const drop = foot ? 0.955 - foot : 0; // 每張圖下面留白不一樣，往下放到地上
+  const use = own && {
+    hat: [x.on ? '拿下來' : '戴上', (y) => wearHat(y, x.on ? null : x.k)], fur: [x.on ? '換回銀狐' : '換上', (y) => setFur(y, x.on ? null : x.k)],
+    scene: !x.on && ['去這裡', (y) => setScene(y, x.k)], big: [x.on ? '收起來' : '擺出來', (y) => toggleBig(y, x.k)], deco: [x.on ? '收起來' : '擺出來', (y) => toggleDeco(y, x.k)],
+    piece: !x.on && ['擺出來', (y) => placePrize(y, x.th === GEM ? { kind: 'rare', key: x.k } : { kind: 'themed', piece: x.slot, theme: x.th })],
+  }[x.kind];
+  return (
+    <Sheet title={x.full ?? x.name} onClose={onClose}>
+      <div className={`ham-stage ${x.kind}${dark ? ' shade' : ''}`} style={{ '--tier': t?.color ?? '#d99a1c' }}><div className="in" style={drop ? { transform: `translateY(${drop * 100}%)` } : undefined}><Demo x={x} s={s} /></div></div>
+      <div className="ham-tags">
+        {t && <span style={{ '--tier': t.color }}>{t.name}</span>}
+        {x.play && <span className="play"><Paw />{x.kind === 'scene' ? '會動的場景' : `會${x.play}`}</span>}
+        {own && <span className="own">✓ {x.on ? '使用中' : x.kind === 'set' ? '收齊了' : '有了'}</span>}
+      </div>
+      <div className="ham-how">
+        <small>{x.kind === 'set' ? '整套' : '怎麼拿'}</small><b>{how.text}</b>{how.sub && <p>{how.sub}</p>}
+        {how.bar && <div className="prog"><div className="ham-meter-line"><i style={{ width: `${Math.min(100, (how.bar[0] / how.bar[1]) * 100)}%` }} /></div><span>{Math.min(how.bar[0], how.bar[1]).toLocaleString()}／{how.bar[1].toLocaleString()}</span></div>}
+      </div>
+      {use ? <button type="button" className="btn primary block" onClick={() => { if (tryDo(use[1], { text: `${x.name}：${use[0]}`, icon: x.kind === 'fur' ? furFile('a_idle_1', x.k) : x.kind === 'scene' ? 'icon_scene' : x.kind === 'hat' ? `hat_${x.k}` : x.kind === 'big' ? `big_${x.k}` : x.kind === 'deco' ? decoImg(x.k, s.seeds) : x.k })) onClose(); }}>{use[0]}</button>
+        : !own && x.draw ? <button type="button" className="btn primary block" onClick={onDraw}>{x.draw === 'myth' && s.furPicks > 0 ? '去選' : '去抽獎'}</button>
+          : !own && x.fest && festivalOf(today)?.id === x.fest.id ? <button type="button" className="btn primary block" onClick={onLimited}>去限定商店</button> : null}
+    </Sheet>
+  );
+}
+
+/** 圖鑑：全部的收藏品，照品質用不同的框。點一件看動作和怎麼拿 */
+function Album({ s, today, prog, tryDo, go: open, onClose }) {
+  const [tab, setTab] = useState('look'); const [at, setAt] = useState(null);
+  const cat = catalogOf(s); const all = ONE_OF.flatMap((k) => cat[k].flatMap((g) => g.list)); const have = all.filter((x) => x.own).length;
+  const x = at && (at.kind === 'set' ? { kind: 'set', th: at.th, name: `${setName(at.th)}整套`, list: cat.set.find((g) => g.th === at.th).list } : all.find((y) => y.kind === at.kind && y.k === at.k));
   return (
     <Sheet title="圖鑑" onClose={onClose}>
       <div className="ham-alb-top"><img src={img('icon_album')} alt="" /><div><b>{have}<small>／{all.length} 件</small></b><div className="ham-meter-line"><i style={{ width: `${(have / all.length) * 100}%` }} /></div></div></div>
-      <div className="ham-alb-key">{['myth', 'legend', 'epic', 'rare', 'secret'].map((k) => <span key={k} style={{ '--tier': T(k).color }}>{T(k).name}</span>)}</div>
+      <div className="ham-alb-key">{['myth', 'legend', 'epic', 'rare', 'secret'].map((k) => <span key={k} style={{ '--tier': tierOf(k).color }}>{tierOf(k).name}</span>)}</div>
       <div className="ham-tabs five">{[['look', '造型'], ['set', '家具'], ['big', '大型'], ['deco', '裝飾'], ['scene', '場景']].map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {groups[tab].map(([title, list]) => (
-        <section key={title}>
-          <h4 className="ham-h4">{title}<span className="n">{list.filter((x) => x.own).length}／{list.length}</span></h4>
-          <div className="ham-alb">
-            {list.map((x) => { const body = <><span className="ham-fr" style={{ '--fr': `url(${img(`frame_${x.tier}`)})` }}><img loading="lazy" className={x.sc ? 'sc' : undefined} src={x.src} alt="" /></span><b>{x.name}</b><small>{x.on ? '使用中' : x.own ? T(x.tier).name : x.how}</small></>;
-              return x.use && x.own ? <button key={x.key} type="button" style={{ '--tier': T(x.tier).color }} onClick={x.use} aria-pressed={!!x.on}>{body}</button> : <div key={x.key} className={x.own ? '' : 'no'} style={{ '--tier': T(x.tier).color }}>{body}</div>; })}
-          </div>
+      {cat[tab].map((g) => (
+        <section key={g.id}>
+          <h4 className="ham-h4"><span>{g.title}<span className="n">{g.list.filter((y) => y.own).length}／{g.list.length}</span></span>{g.th && <button type="button" onClick={() => setAt({ kind: 'set', th: g.th })}>收齊會有 ›</button>}</h4>
+          <Tiles list={g.list} onPick={setAt} />
         </section>
       ))}
       <button type="button" className="ham-linkrow" style={{ marginTop: 14 }} onClick={() => open('gacha')}><img src={img('gacha_machine')} alt="" /><span><b>去抽獎</b><small>券 {s.tickets} 張、瓜子 {s.seeds}</small></span><em>›</em></button>
+      {x && <ItemSheet x={x} s={s} today={today} prog={prog} tryDo={tryDo} shade onDraw={() => open('gacha')} onLimited={() => open('limited')} onClose={() => setAt(null)} />}
     </Sheet>
   );
 }

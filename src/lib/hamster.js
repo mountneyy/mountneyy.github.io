@@ -129,10 +129,10 @@ export const DECOS = {
 };
 /** 頭飾（翅膀也算）：一次戴一個，存在 s.hats；戴著的是 s.hat。tier＝抽獎的品質 */
 export const HATS = {
-  sprout: { name: '嫩芽', tier: 'rare' }, egg: { name: '荷包蛋帽', tier: 'rare' }, toast: { name: '迷你吐司', tier: 'rare' }, orange: { name: '橘子皮', tier: 'rare' },
-  leaf: { name: '葉子帽', tier: 'rare' }, bow: { name: '粉紅蝴蝶結', tier: 'rare' }, cherry: { name: '櫻桃髮夾', tier: 'rare' },
-  mushroom: { name: '蘑菇帽', tier: 'epic' }, strawberry: { name: '草莓帽', tier: 'epic' }, sailor: { name: '水手帽', tier: 'epic' }, daisy: { name: '雛菊花環', tier: 'epic' },
-  bee: { name: '蜜蜂翅膀', tier: 'epic' }, crown: { name: '小皇冠', tier: 'epic' }, witch: { name: '星月巫師帽', tier: 'epic' },
+  sprout: { name: '嫩芽', tier: 'epic' }, egg: { name: '荷包蛋帽', tier: 'epic' }, toast: { name: '迷你吐司', tier: 'epic' }, orange: { name: '橘子皮', tier: 'epic' },
+  leaf: { name: '葉子帽', tier: 'epic' }, bow: { name: '粉紅蝴蝶結', tier: 'epic' }, cherry: { name: '櫻桃髮夾', tier: 'epic' },
+  mushroom: { name: '蘑菇帽', tier: 'legend' }, strawberry: { name: '草莓帽', tier: 'legend' }, sailor: { name: '水手帽', tier: 'legend' }, daisy: { name: '雛菊花環', tier: 'legend' },
+  bee: { name: '蜜蜂翅膀', tier: 'legend' }, crown: { name: '小皇冠', tier: 'legend' }, witch: { name: '星月巫師帽', tier: 'legend' },
 };
 /** 戴上（null＝拿下來） */
 export function wearHat(s0, key) {
@@ -701,20 +701,20 @@ export function claimAllBadges(s0, days) {
 // 2. 收藏品不會重複。
 // 3. 傳說 40 抽內必出、神話 120 抽內必出。神話抽到自己選。
 // 數字怎麼來的：照這份程式模擬一整年（記帳、簽到、任務、遊戲、成就都算，扣掉食物和升級）。
-//   天天玩：第 1 週第一件傳說、第 26 天第一個神話、第 37 天第一套傳說，全部收齊約 5 個月。
-//   隨手玩：第 18 天第一件傳說、第 47 天第一個神話、第 92 天第一套傳說，全部收齊約 10 個月。
+//   天天玩：第 5 天第一件傳說、第 24 天第一個神話、第 39 天第一套傳說，全部收齊約 5 個月。
+//   隨手玩：第 20 天第一件傳說、第 37 天第一個神話、第 88 天第一套傳說，全部收齊約 11 個月。
 export const DRAW_COST = 50;
 export const PITY = 40;            // 傳說
 export const MYTH_PITY = 120;      // 神話
-export const RATES = { common: 71, rare: 16, epic: 9, legend: 3, myth: 1 };
+export const RATES = { common: 73, rare: 12, epic: 10, legend: 4, myth: 1 };
 export const BAG = { rare: 15, epic: 30, legend: 60, myth: 150 }; // 那一級收齊之後改給幾顆瓜子
 export const SET_FOCUS = 0.6;      // 傳說裡有六成機率出「收最多件、還沒收齊」的那套：全部平均的話，第一套要很久才會齊
 /** 獎品品質：名稱和顏色（邊框、扭蛋的圖是 frame_<級>、ball_<級>） */
 export const TIERS = {
   myth: { name: '神話', color: '#dd5168', has: '月光星河、大型家具、會動的場景、毛色' },
-  legend: { name: '傳說', color: '#d99a1c', has: '六套傳說家具' },
-  epic: { name: '史詩', color: '#8f6fd0', has: '三套史詩家具、精緻頭飾' },
-  rare: { name: '稀有', color: '#5a9f78', has: '裝飾、頭飾' },
+  legend: { name: '傳說', color: '#d99a1c', has: '六套傳說家具、珍貴頭飾' },
+  epic: { name: '史詩', color: '#8f6fd0', has: '三套史詩家具、頭飾' },
+  rare: { name: '稀有', color: '#5a9f78', has: '裝飾' },
   common: { name: '普通', color: '#a27a55', has: '食物、瓜子、補簽卡' },
 };
 /** 不是抽來的（記帳、星星解鎖） */
@@ -771,9 +771,9 @@ export function tierCounts(s0) {
   const add = (...l) => l.reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
   return {
     myth: add([sum(MYTH_SETS), MYTH_SETS.length * pcs], has(Object.keys(BIG).filter((k) => BIG[k].myth), (k) => s.decos[`big_${k}`]), has(MYTH_SCENES, (k) => s.scenes?.[k]), has(Object.keys(FURS), (k) => s.furs?.[k])),
-    legend: add([sum(LEGEND_SETS), LEGEND_SETS.length * pcs], [setCount(s, GEM), Object.keys(RARES).length]),
+    legend: add([sum(LEGEND_SETS), LEGEND_SETS.length * pcs], [setCount(s, GEM), Object.keys(RARES).length], hat('legend')),
     epic: add([sum(EPIC_SETS), EPIC_SETS.length * pcs], hat('epic')),
-    rare: add(has(Object.keys(DECOS).filter((k) => !DECOS[k].basic), (k) => s.decos[k]), hat('rare')),
+    rare: has(Object.keys(DECOS).filter((k) => !DECOS[k].basic), (k) => s.decos[k]),
   };
 }
 export function drawPool(s0, availableArt) {
@@ -785,7 +785,8 @@ export function drawPool(s0, availableArt) {
   const picks = mythLeft(s).length > s.furPicks; // 剩下的都選得完就不再出
   const hats = (tier) => Object.keys(HATS).filter((k) => HATS[k].tier === tier && !s.hats[k]).map((k) => ({ tier, kind: 'hat', key: k, label: HATS[k].name }));
   const pieces = themedLeft(s, LEGEND_SETS).map((k) => k.split('_'));
-  const nLegend = pieces.length + rares.length;
+  const caps = hats('legend');
+  const nLegend = pieces.length + rares.length + caps.length;
   const focus = focusSet(s);
   const nFocus = focus === GEM ? rares.length : pieces.filter(([, th]) => th === focus).length; const share = nFocus ? SET_FOCUS : 0;
   const legendW = (th) => RATES.legend * ((1 - share) / nLegend + (nFocus && th === focus ? share / nFocus : 0));
@@ -793,14 +794,15 @@ export function drawPool(s0, availableArt) {
   const even = (tier, list) => (list.length ? list.map((x) => ({ ...x, w: RATES[tier] / list.length })) : [{ w: RATES[tier], tier, kind: 'seeds', n: BAG[tier], label: `瓜子福袋 ×${BAG[tier]}` }]);
   const card = (s.signin?.cards ?? 0) < 3;
   const pool = [
-    { w: 18, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
-    ...foods.map((k) => ({ w: 43 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
+    { w: 19, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
+    ...foods.map((k) => ({ w: 44 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
     { w: card ? 6 : 10, tier: 'common', kind: 'seeds', n: 60, label: '瓜子 ×60' },
     ...(card ? [{ w: 4, tier: 'common', kind: 'card', n: 1, label: '補簽卡' }] : []),
-    ...even('rare', [...decos.map((k) => ({ tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })), ...hats('rare')]),
+    ...even('rare', decos.map((k) => ({ tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name }))),
     ...even('epic', [...themed.map(([p, th]) => ({ tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })), ...hats('epic')]),
     ...(nLegend ? [
       ...rares.map((k) => ({ w: legendW(GEM), tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
+      ...caps.map((x) => ({ ...x, w: legendW(null) })),
       ...pieces.map(([p, th]) => ({ w: legendW(th), tier: 'legend', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
     ] : even('legend', [])),
     ...(picks ? [{ w: RATES.myth, tier: 'myth', kind: 'fur', label: '神話自選' }] : even('myth', [])),
@@ -1174,7 +1176,7 @@ export function claimQuest(s0, id) {
 }
 
 // ---------- 種瓜子：要有盆栽，種 10 顆、4 小時後收 30 顆 ----------
-export const FARM_COST = 10; export const FARM_GAIN = 18; export const FARM_HOURS = 6;
+export const FARM_COST = 10; export const FARM_GAIN = 30; export const FARM_HOURS = 6;
 export const farmState = (s0, now = Date.now()) => {
   const s = ensure(s0);
   if (!s.decos.plant) return { can: false };

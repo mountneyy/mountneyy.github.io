@@ -183,6 +183,32 @@ const suites = {
     const n = db.transactions.length; await g.reload(); await g.waitForTimeout(2500); ok(db.transactions.length === n, '重新打開不會多記');
     ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
   },
+  /** 倉鼠的抽獎和圖鑑：看得到還缺什麼、每一件點開都有預覽和怎麼拿 */
+  async collect() {
+    begin('抽獎和圖鑑');
+    const H = await import('../../src/lib/hamster.js'); const s0 = H.ensure(H.initHamster(Date.now()));
+    const g = await phone(browser, { base: trial.url, width: 320 }); await demo(g, { hamster: { ...s0, intro: true, seeds: 0, tickets: 0, themed: { house_cake: true, lamp_galaxy: true }, hats: { crown: true }, stats: { ...s0.stats, sinceRare: 26 } } });
+    await g.go('hamster'); await g.waitForTimeout(1500);
+    const menu = async (n) => { const o = g.getByRole('button', { name: '展開' }); if (await o.count()) await o.click(); await g.locator('.ham-menu button', { hasText: n }).click(); await g.waitForTimeout(300); };
+    const top = g.locator('.sheet').last(); const shut = async () => { await top.locator('.sheet-head button').last().click(); };
+    await menu('抽獎');
+    for (const [i, n] of [[0, 24], [1, 50], [2, 31], [3, 13]]) { // 神話、傳說、史詩、稀有各還缺幾件
+      const row = g.locator('.ham-odds > div').nth(i); ok((await row.innerText()).includes(`還缺 ${n}`), `寫出還缺 ${n} 件`); ok(await row.locator('.miss img').count() === 5, '不用點就看得到還缺的');
+      await row.locator('.head').click(); ok(await row.locator('.ham-alb button').count() === n, `展開是 ${n} 件`); ok(await row.locator('.head').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), '小螢幕放得下'); await row.locator('.head').click();
+    }
+    await g.locator('.ham-odds .head').nth(1).click(); await g.locator('.ham-odds .ham-alb button').first().click(); ok(/現在每抽 [\d.]+%/.test(await top.innerText()), '單件寫出現在的機率'); await shut();
+    await g.locator('.ham-linkrow', { hasText: '圖鑑' }).click(); await g.waitForTimeout(200); let all = 0;
+    for (const [i, name] of ['造型', '家具', '大型', '裝飾', '場景'].entries()) {
+      await g.locator('.ham-tabs.five button').nth(i).click(); const cells = g.locator('.ham-alb button'); const n = await cells.count(); all += n;
+      for (let k = 0; k < n; k += process.env.ALL ? 1 : 4) { const c = cells.nth(k); const label = await c.locator('b').innerText(); const has = !(await c.getAttribute('class'))?.includes('no'); await c.click(); const t = await top.innerText();
+        if (!ok(/怎麼拿\n\S+/.test(t) && await top.locator('.ham-stage img, .ham-stage .view').count() > 0 && (await top.locator('.ham-stage.shade').count() === 0) === has, `${name}「${label}」有預覽和怎麼拿`)) console.log(t); await shut(); }
+    }
+    ok((await g.locator('.ham-alb-top').innerText()).includes(`／${all}`), `總數對得起來（${all}）`);
+    await g.locator('.ham-tabs.five button').nth(1).click(); await g.getByRole('button', { name: '收齊會有' }).nth(2).click(); ok(/草莓溫泉/.test(await top.innerText()) && (await top.innerText()).includes('1／8'), '整套收齊會有什麼'); await shut();
+    await g.locator('.ham-tabs.five button').nth(0).click(); await g.locator('.ham-alb button', { hasText: '小皇冠' }).click(); await top.getByRole('button', { name: '戴上' }).click();
+    ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.hat === 'crown'), '在圖鑑就能戴上');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
 };
 for (const [k, fn] of Object.entries(suites)) {
   if (only && only !== k) continue;

@@ -1276,13 +1276,42 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-alb { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
 .ham-alb > * { display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: #4a3328; font: inherit; text-align: center; }
 .ham-alb b { font-size: 12px; line-height: 1.25; margin-top: 3px; } .ham-alb small { font-size: 10.5px; color: var(--tier); font-weight: 700; line-height: 1.2; }
-.ham-alb .no .ham-fr::after { opacity: .45; } .ham-alb .no .ham-fr::before { background: #f5ecdc; } .ham-alb .no .ham-fr img { filter: brightness(0); opacity: .15; } .ham-alb .no .ham-fr img.sc { filter: grayscale(1); opacity: .35; }
+.ham-alb > button { cursor: pointer; -webkit-tap-highlight-color: transparent; } .ham-alb > button:active { transform: scale(.96); }
+.ham-alb .no .ham-fr::after { opacity: .45; } .ham-alb .no .ham-fr::before { background: #f5ecdc; } .ham-alb .no .ham-fr img { filter: brightness(0) invert(.72) sepia(.3); } .ham-alb .no .ham-fr img.sc { filter: grayscale(1); opacity: .35; } .ham-alb .no .ham-fr img.fur { filter: grayscale(.7); opacity: .4; }
+/* 阿山會拿它做什麼 */
+.ham-play { position: absolute; left: 50%; bottom: -3px; z-index: 2; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 1px 6px 1px 4px; border: 1.5px solid #6b4a3a; border-radius: 999px; background: #ffe9b0; color: #5b3d2b; font-size: 9.5px; line-height: 1.4; font-style: normal; font-weight: 800; white-space: nowrap; }
+.ham-play svg, .ham-tags svg { width: 10px; height: 10px; fill: currentColor; flex: none; } .ham-alb .no .ham-play { background: #f7ecd6; border-color: #a78d78; color: #7a604d; }
+/* 點開一件：預覽 */
+.ham-stage { position: relative; display: grid; place-items: center; height: 272px; overflow: hidden; border: 2px solid #6b4a3a; border-radius: 20px; background: radial-gradient(circle at 50% 42%, #fffdf7, color-mix(in srgb, var(--tier) 20%, #fff6e2) 72%); }
+.ham-stage::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: 14px; height: 20px; border-radius: 50%; background: rgba(107, 74, 58, .12); }
+.ham-stage .in { position: relative; width: 240px; aspect-ratio: 1; } .ham-stage .it { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ham-stage.big > .in { width: 220px; margin-top: 24px; }
+.ham-stage .ov { position: absolute; aspect-ratio: 1; } .ham-stage .ham-ride { position: absolute; inset: 0; transform: none; width: 100%; }
+.ham-stage .ham-body.look { width: 100%; } .ham-stage .ham-body img { display: block; width: 100%; } .ham-stage .ham-body.onbed { position: absolute; left: 11%; bottom: 36%; width: 78%; }
+.ham-stage .ham-door { position: absolute; inset: 0; } .ham-stage .ham-door .in { width: auto; aspect-ratio: auto; } .ham-stage .pop { display: block; position: relative; animation: ham-peekin 5s ease-in-out infinite; } .ham-stage .pop img { display: block; width: 100%; }
+@keyframes ham-peekin { 0%, 12%, 100% { transform: translateY(70%); } 26%, 84% { transform: translateY(0); } }
+.ham-stage.scene, .ham-stage.set { height: 380px; } .ham-stage.scene::before, .ham-stage.set::before { display: none; }
+.ham-stage.scene > .in, .ham-stage.set > .in { position: absolute; inset: 0; width: auto; aspect-ratio: auto; } .ham-stage .view { position: absolute; inset: 0; background-size: cover; background-position: center 9%; }
+.ham-stage.set .ride { position: absolute; left: 50%; bottom: 4px; width: 210px; aspect-ratio: 1; transform: translateX(-50%); z-index: 1; } .ham-stage .trio { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; align-items: flex-end; } .ham-stage .trio img { width: 31%; } .ham-stage.set .ham-fx { z-index: 2; }
+/* 還沒有的：東西是影子，阿山照常玩給你看 */
+.ham-stage.shade img.it, .ham-stage.shade img.l, .ham-stage.shade.hat .ham-hat { filter: brightness(0) invert(.6) sepia(.35); }
+.ham-stage.shade .rim { display: none; } .ham-stage.shade .view { filter: grayscale(.8) brightness(.9); } .ham-stage.shade.set .view { filter: grayscale(.45) brightness(.97); } .ham-stage.shade.set img.l { filter: brightness(0) invert(.38) sepia(.35); } .ham-stage.shade.fur img { filter: grayscale(.55); opacity: .75; }
+@media (prefers-reduced-motion: reduce) { .ham-stage .pop { animation: none; } }
+.ham-stage.set { margin-bottom: 12px; } .ham-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0; } .ham-tags:empty { display: none; } .ham-tags span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 11px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 12.5px; font-weight: 800; }
+.ham-tags .play { background: #ffe9b0; color: #5b3d2b; box-shadow: inset 0 0 0 1.5px #6b4a3a; } .ham-tags .play svg { width: 13px; height: 13px; } .ham-tags .own { background: #e3efd9; color: #4d7a3d; }
+.ham-how { padding: 12px 14px; margin-bottom: 12px; border-radius: 16px; background: #fff6e2; } .ham-how small { color: #8b6f5c; font-size: 12px; font-weight: 700; } .ham-how b { display: block; font-size: 17px; line-height: 1.35; } .ham-how p { margin: 2px 0 0; font-size: 13.5px; color: #7a5d49; }
+.ham-how .prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .ham-how .prog .ham-meter-line { flex: 1; margin: 0; } .ham-how .prog span { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ham-alb .no b { color: #a08a76; } .ham-alb .no small { color: #a08a76; font-weight: 400; }
 .ham-alb-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } .ham-alb-top img { width: 58px; } .ham-alb-top > div { flex: 1; } .ham-alb-top b { font-size: 24px; } .ham-alb-top b small { font-size: 13px; font-weight: 600; color: #8a6d57; } .ham-alb-top .ham-meter-line { margin: 4px 0 0; }
 .ham-alb-key { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .ham-alb-key span { padding: 1px 10px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 11.5px; font-weight: 700; }
 .ham-tabs.five { gap: 5px; } .ham-tabs.five button { flex: 1; justify-content: center; padding: 2px 0; min-height: 38px; }
 .ham-h4 .n { margin-left: 6px; font-weight: 600; font-size: 12px; color: #a08a76; }
 .ham-odds { display: grid; gap: 6px; margin-top: 12px; }
-.ham-odds > div { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 14px; background: color-mix(in srgb, var(--tier) 13%, #fffdf7); }
-.ham-odds img { width: 42px; height: 42px; } .ham-odds span { flex: 1; min-width: 0; display: grid; } .ham-odds b { color: var(--tier); font-size: 15px; } .ham-odds em { margin-left: 8px; font-style: normal; font-size: 12px; color: #8a6d57; } .ham-odds small { font-size: 12px; color: #7a5d49; } .ham-odds strong { color: var(--tier); font-size: 17px; }
+.ham-odds > div { border-radius: 16px; background: color-mix(in srgb, var(--tier) 13%, #fffdf7); }
+.ham-odds .head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px; border: 0; background: none; color: #4a3328; font: inherit; text-align: left; } .ham-odds .head:disabled { opacity: 1; }
+.ham-odds .ball { flex: none; width: 46px; height: 46px; } .ham-odds .mid { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ham-odds .top { display: flex; align-items: baseline; gap: 8px; } .ham-odds .top b { color: var(--tier); font-size: 15px; } .ham-odds em { font-style: normal; font-size: 12px; font-weight: 700; color: #8a6d57; } .ham-odds strong { margin-left: auto; color: var(--tier); font-size: 17px; } .ham-odds .mid > small { font-size: 12px; color: #7a5d49; }
+.ham-odds .miss { display: flex; align-items: center; gap: 4px; } .ham-odds .miss i { flex: 0 1 36px; min-width: 0; display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; background: #fffdf7; } .ham-odds .miss i img { width: 84%; aspect-ratio: 1; object-fit: contain; } .ham-odds .miss i.sc img { width: 100%; object-fit: cover; object-position: center top; border-radius: 10px; }
+.ham-odds .miss u { text-decoration: none; font-size: 12px; font-weight: 700; color: #7a5d49; } .ham-odds .miss s { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ham-odds section { padding: 0 10px 10px; }
 .ham-cap { width: 150px; } .ham-cap.open { animation: ham-pop .4s ease-out; }
