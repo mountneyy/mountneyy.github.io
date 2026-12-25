@@ -197,6 +197,8 @@ const suites = {
       await row.locator('.head').click(); ok(await row.locator('.ham-alb button').count() === n, `展開是 ${n} 件`); ok(await row.locator('.head').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), '小螢幕放得下'); await row.locator('.head').click();
     }
     await g.locator('.ham-odds .head').nth(1).click(); await g.locator('.ham-odds .ham-alb button').first().click(); ok(/現在每抽 [\d.]+%/.test(await top.innerText()), '單件寫出現在的機率'); await shut();
+    await g.locator('.ham-want').click(); await top.locator('.ham-alb button', { hasText: '小屋' }).nth(1).click(); ok(await until(async () => /^(house_|rare_house)/.test((await demoDb(g)).profiles[0].settings.hamster.want ?? '')), '可以指定想要的傳說');
+    ok((await g.locator('.ham-want').innerText()).includes('小屋') && await g.locator('.ham-want img').evaluate((i) => i.naturalWidth > 0), '抽獎畫面寫出指定哪一件');
     await g.locator('.ham-linkrow', { hasText: '圖鑑' }).click(); await g.waitForTimeout(200); let all = 0;
     for (const [i, name] of ['造型', '家具', '大型', '裝飾', '場景'].entries()) {
       await g.locator('.ham-tabs.five button').nth(i).click(); const cells = g.locator('.ham-alb button'); const n = await cells.count(); all += n;

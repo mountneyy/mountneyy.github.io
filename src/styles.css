@@ -1294,8 +1294,10 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-stage.scene > .in, .ham-stage.set > .in { position: absolute; inset: 0; width: auto; aspect-ratio: auto; } .ham-stage .view { position: absolute; inset: 0; background-size: cover; background-position: center 9%; }
 .ham-stage.set .ride { position: absolute; left: 50%; bottom: 4px; width: 210px; aspect-ratio: 1; transform: translateX(-50%); z-index: 1; } .ham-stage .trio { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; align-items: flex-end; } .ham-stage .trio img { width: 31%; } .ham-stage.set .ham-fx { z-index: 2; }
 /* 還沒有的：東西是影子，阿山照常玩給你看 */
-.ham-stage.shade img.it, .ham-stage.shade img.l, .ham-stage.shade.hat .ham-hat { filter: brightness(0) invert(.6) sepia(.35); }
-.ham-stage.shade .rim { display: none; } .ham-stage.shade .view { filter: grayscale(.8) brightness(.9); } .ham-stage.shade.set .view { filter: grayscale(.45) brightness(.97); } .ham-stage.shade.set img.l { filter: brightness(0) invert(.38) sepia(.35); } .ham-stage.shade.fur img { filter: grayscale(.55); opacity: .75; }
+.ham-stage.shade img.it, .ham-stage.shade img.l, .ham-stage.shade.hat .ham-hat { filter: brightness(0) invert(.67) sepia(.45) hue-rotate(-18deg); }
+.ham-stage.shade:not(.hat) :is(.me img, .ov, .ham-door img, .onbed img, .ham-hat) { filter: brightness(0) invert(.4) sepia(.55) hue-rotate(-18deg); } /* 阿山也是影子，比家具深一點才看得出動作 */
+.ham-stage.shade.set :is(.me img, .me .ham-hat) { filter: brightness(0) invert(.28) sepia(.55) hue-rotate(-18deg); }
+.ham-stage.shade .rim { display: none; } .ham-stage.shade .view { filter: grayscale(.8) brightness(.9); } .ham-stage.shade.set .view { filter: grayscale(.45) brightness(.97); } .ham-stage.shade.set img.l { filter: brightness(0) invert(.58) sepia(.45) hue-rotate(-18deg); } .ham-stage.shade.fur img { filter: grayscale(.55); opacity: .75; }
 @media (prefers-reduced-motion: reduce) { .ham-stage .pop { animation: none; } }
 .ham-stage.set { margin-bottom: 12px; } .ham-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0; } .ham-tags:empty { display: none; } .ham-tags span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 11px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 12.5px; font-weight: 800; }
 .ham-tags .play { background: #ffe9b0; color: #5b3d2b; box-shadow: inset 0 0 0 1.5px #6b4a3a; } .ham-tags .play svg { width: 13px; height: 13px; } .ham-tags .own { background: #e3efd9; color: #4d7a3d; }
@@ -1315,6 +1317,13 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-odds .miss u { text-decoration: none; font-size: 12px; font-weight: 700; color: #7a5d49; } .ham-odds .miss s { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .ham-odds section { padding: 0 10px 10px; }
 .ham-cap { width: 150px; } .ham-cap.open { animation: ham-pop .4s ease-out; }
+
+/* 指定的傳說 */
+.ham-want { display: flex; align-items: center; gap: 12px; width: 100%; margin: -2px 0 12px; padding: 8px 12px 8px 10px; border: 2px solid #d99a1c; border-radius: 18px; background: linear-gradient(100deg, #fff3cf, #fffcf5 60%); color: #4a3328; font: inherit; text-align: left; } .ham-want:disabled { opacity: 1; }
+.ham-want i { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 14px; background: #fffdf7; box-shadow: inset 0 0 0 1.5px #ecd08a; color: #d99a1c; font-size: 24px; font-weight: 800; font-style: normal; } .ham-want i img { width: 46px; height: 46px; object-fit: contain; }
+.ham-want span { flex: 1; min-width: 0; display: grid; } .ham-want b { font-size: 15px; line-height: 1.35; } .ham-want small { font-size: 11.5px; color: #8b6f5c; } .ham-want em { flex: none; padding: 5px 11px; border-radius: 999px; background: #d99a1c; color: #fff; font-size: 12px; font-weight: 700; font-style: normal; }
+.ham-aim { position: absolute; top: -4px; right: -4px; z-index: 2; padding: 1px 6px; border-radius: 8px; background: #d99a1c; color: #fff; font-size: 10px; font-weight: 800; font-style: normal; box-shadow: 0 0 0 2px #fff6e2; }
+.ham-two { display: flex; gap: 8px; } .ham-two .btn { flex: 1; }
 
 /* 會動的場景：櫻花列車、夏日祭典 */
 .ham-live { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; container-type: size; font-style: normal; }

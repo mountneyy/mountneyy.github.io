@@ -581,7 +581,26 @@ test('整套特效：同一套 8 件都擺著才有，換掉一件就沒有', ()
   expect(Ham.fullTheme(Ham.ensure(Ham.initHamster(0)))).toBe(null);
 });
 
-test('傳說套：收最多的那套佔傳說六成；40 抽內必出；收齊才送場景', () => {
+test('指定傳說：一半是指定的、三成同一套、兩成其他；拿到自動換同套下一件', () => {
+  const art = new Set(Object.keys(Ham.RARES)); const base = { ...Ham.ensure(Ham.initHamster(0)), seeds: 1e6 };
+  const w = (s, f) => Ham.drawPool(s, art).filter((p) => p.tier === 'legend').filter(f).reduce((a, p) => a + p.w, 0);
+  // 一件傳說都沒有、也沒指定：平均
+  expect(Ham.wantOf(base)).toBe(null); expect(new Set(Ham.drawPool(base, art).filter((p) => p.tier === 'legend').map((p) => p.w.toFixed(6))).size).toBe(1);
+  // 沒指定過就先算收最多的那套
+  expect(Ham.wantOf({ ...base, themed: { house_shell: true, bed_shell: true, house_cake: true } })).toMatch(/_shell$/);
+  const s = Ham.setWant(base, 'bed_forest'); expect(Ham.wantOf(s)).toBe('bed_forest');
+  expect(w(s, (p) => p.key === 'bed_forest')).toBeCloseTo(2, 6); expect(w(s, (p) => p.theme === 'forest')).toBeCloseTo(3.2, 6); expect(w(s, () => true)).toBeCloseTo(4, 6);
+  // 拿到了：換同一套還缺的；整套齊了又沒別的在收就不指定
+  const got = { ...s, themed: { bed_forest: true } }; expect(Ham.wantOf(got)).toMatch(/_forest$/); expect(Ham.wantOf(got)).not.toBe('bed_forest'); expect(() => Ham.setWant(got, 'bed_forest')).toThrow('已經有');
+  expect(Ham.wantOf({ ...s, themed: Object.fromEntries(Object.keys(Ham.THEME_PRICE).map((p) => [`${p}_forest`, true])) })).toBe(null);
+  // 頭飾、最早的五件也能指定；史詩的不行
+  const h = Ham.setWant(base, 'hat_crown'); expect(w(h, (p) => p.kind === 'hat' && p.key === 'crown')).toBeCloseTo(2, 6); expect(w(h, (p) => p.kind === 'hat')).toBeCloseTo(3.2, 6);
+  expect(Ham.wantOf(Ham.setWant(base, 'rare_bed'))).toBe('rare_bed'); expect(() => Ham.setWant(base, 'hat_egg')).toThrow(); expect(() => Ham.setWant(base, 'house_berry')).toThrow();
+  // 保底那一抽也照指定的比例；存檔讀回來還在
+  let n = 0; for (let i = 0; i < 1000; i++) if (Ham.draw({ ...s, stats: { ...s.stats, sinceRare: Ham.PITY - 1 } }, { availableArt: art, rnd: (i + 0.5) / 1000 }).prize.key === 'bed_forest') n += 1;
+  expect(n).toBeGreaterThan(495); expect(n).toBeLessThan(505); expect(Ham.ensure(JSON.parse(JSON.stringify(s))).want).toBe('bed_forest');
+});
+test('傳說套：40 抽內必出；收齊才送場景', () => {
   const art = new Set(Object.keys(Ham.RARES));
   const base = { ...Ham.ensure(Ham.initHamster(0)), seeds: 1e6 };
   const w = (s, f) => Ham.drawPool(s, art).filter(f).reduce((a, p) => a + p.w, 0);
@@ -590,7 +609,7 @@ test('傳說套：收最多的那套佔傳說六成；40 抽內必出；收齊�
   const s = { ...base, themed: { house_shell: true, bed_shell: true, house_cake: true } };
   expect(Ham.focusSet(s)).toBe('shell');
   expect(w(s, (p) => p.tier === 'legend')).toBeCloseTo(4); expect(w(s, () => true)).toBeCloseTo(100);
-  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(4 * (0.6 + 0.4 * (6 / 49)), 6);
+  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(4 * 0.8, 6);
   const r = Ham.draw({ ...s, stats: { ...s.stats, sinceRare: Ham.PITY - 1 } }, { availableArt: art, rnd: 0.99 });
   expect(r.prize.tier).toBe('legend'); expect(r.s.stats.sinceRare).toBe(0); expect(r.s.themed[r.prize.key]).toBe(true);
   // 收齊：場景開了、不再是優先套、池子裡沒有這套
@@ -604,7 +623,7 @@ test('傳說套：收最多的那套佔傳說六成；40 抽內必出；收齊�
   // 最早的 5 件是一套「璀璨珍藏」，也在傳說；裝飾才是稀有
   expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(12);
   const g4 = { ...base, rares: { wheel: true, house: true, bed: true, tunnel: true } };
-  expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(4 * (0.6 + 0.4 / 48), 6); expect(w(g4, () => true)).toBeCloseTo(100);
+  expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(4 * (0.5 / 0.7), 6); expect(w(g4, () => true)).toBeCloseTo(100);
   const g5 = { ...g4, decos: { ...g4.decos, rare_lamp: { placed: false } } };
   expect(Ham.setDone(g5, 'gem')).toBe(true); expect(Ham.focusSet(g5)).toBe(null); expect(Ham.fullTheme(g5)).toBe(null); expect(Ham.fullTheme(Ham.placeTheme(g5, 'gem'))).toBe('gem');
   expect(() => Ham.placeTheme(base, 'gem')).toThrow();

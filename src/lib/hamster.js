@@ -499,6 +499,7 @@ export function ensure(s) {
     diary: s.diary ?? {},
     themed: s.themed ?? {},
     skins: s.skins ?? {},
+    want: s.want ?? null,
     hats: s.hats ?? {}, hat: s.hats?.[s.hat] ? s.hat : null,
   };
 }
@@ -700,15 +701,17 @@ export function claimAllBadges(s0, days) {
 // 1. 五級，每一級的機率永遠固定，加起來 100%。那一級收齊了就改給瓜子福袋，不會變成別級變多、變少。
 // 2. 收藏品不會重複。
 // 3. 傳說 40 抽內必出、神話 120 抽內必出。神話抽到自己選。
+// 4. 傳說可以指定一件：一半是它、三成是同一套的其他件（收齊一套平均要 10 件傳說；只給指定的一半、其他平均的話要 15 件）。
 // 數字怎麼來的：照這份程式模擬一整年（記帳、簽到、任務、遊戲、成就、種瓜子都算，扣掉食物和升級）。
-//   天天玩：第 9 天第一件傳說、第 21 天第一個神話、第 30 天第一套傳說，全部收齊約 3 個半月。
-//   隨手玩：第 15 天第一件傳說、第 16 天第一個神話、第 75 天第一套傳說，全部收齊約 9 個月。
+//   天天玩：第 5 天第一件傳說、第 20 天第一個神話、第 30 天第一套傳說，全部收齊約 3 個半月。
+//   隨手玩：第 10 天第一件傳說、第 33 天第一個神話、第 69 天第一套傳說，全部收齊約 9 個月。
 export const DRAW_COST = 50;
 export const PITY = 40;            // 傳說
 export const MYTH_PITY = 120;      // 神話
 export const RATES = { common: 73, rare: 12, epic: 10, legend: 4, myth: 1 };
 export const BAG = { rare: 15, epic: 30, legend: 60, myth: 150 }; // 那一級收齊之後改給幾顆瓜子
-export const SET_FOCUS = 0.6;      // 傳說裡有六成機率出「收最多件、還沒收齊」的那套：全部平均的話，第一套要很久才會齊
+/** 傳說裡各佔多少：指定的那件一半，同一套的其他件三成，剩下兩成是別的傳說 */
+export const WANT = { it: 0.5, set: 0.3, rest: 0.2 };
 /** 獎品品質：名稱和顏色（邊框、扭蛋的圖是 frame_<級>、ball_<級>） */
 export const TIERS = {
   myth: { name: '神話', color: '#dd5168', has: '月光星河、大型家具、會動的場景、毛色' },
@@ -760,6 +763,23 @@ export function chooseFur(s0, key) {
 }
 /** 收最多件、還沒收齊的傳說套（一件都沒有就是 null）；一樣多就照順序 */
 export const focusSet = (s) => [GEM, ...LEGEND_SETS].reduce((a, th) => (setCount(s, th) > (a ? setCount(s, a) : 0) && !setDone(s, th) ? th : a), null);
+/** 指定的傳說用的代號：家具是檔名（house_cake、rare_bed），頭飾前面加 hat_ */
+export const legendId = (p) => (p.kind === 'hat' ? `hat_${p.key}` : p.key);
+const groupOf = (id) => (!id ? null : id.startsWith('hat_') ? 'hat' : id.startsWith('rare_') ? GEM : id.split('_')[1]);
+/** 還沒有的傳說（代號） */
+export const legendsLeft = (s) => [...Object.keys(RARES).filter((k) => !hasRare(s, k)), ...themedLeft(s, LEGEND_SETS), ...Object.keys(HATS).filter((k) => HATS[k].tier === 'legend' && !s.hats[k]).map((k) => `hat_${k}`)];
+/** 現在指定的是哪件：拿到了就自動換同一套的下一件；沒指定過就先算收最多的那套；都沒有是 null */
+export function wantOf(s0) {
+  const s = ensure(s0); const left = legendsLeft(s);
+  if (left.includes(s.want)) return s.want;
+  const inSet = (g) => (g ? left.find((k) => groupOf(k) === g) : null);
+  return inSet(groupOf(s.want)) ?? inSet(focusSet(s)) ?? null;
+}
+export function setWant(s0, id) {
+  const s = ensure(s0);
+  if (!legendsLeft(s).includes(id)) throw new Error('這件已經有了');
+  return { ...s, want: id };
+}
 /** 還沒有的主題家具（sets 不給就是史詩那三套） */
 export const themedLeft = (s, sets = EPIC_SETS) => sets.flatMap((th) => Object.keys(THEME_PRICE).map((p) => `${p}_${th}`)).filter((k) => !s.themed?.[k]);
 /** 每一級收了幾件：{ 級: [有幾件, 總共幾件] } */
@@ -785,11 +805,14 @@ export function drawPool(s0, availableArt) {
   const picks = mythLeft(s).length > s.furPicks; // 剩下的都選得完就不再出
   const hats = (tier) => Object.keys(HATS).filter((k) => HATS[k].tier === tier && !s.hats[k]).map((k) => ({ tier, kind: 'hat', key: k, label: HATS[k].name }));
   const pieces = themedLeft(s, LEGEND_SETS).map((k) => k.split('_'));
-  const caps = hats('legend');
-  const nLegend = pieces.length + rares.length + caps.length;
-  const focus = focusSet(s);
-  const nFocus = focus === GEM ? rares.length : pieces.filter(([, th]) => th === focus).length; const share = nFocus ? SET_FOCUS : 0;
-  const legendW = (th) => RATES.legend * ((1 - share) / nLegend + (nFocus && th === focus ? share / nFocus : 0));
+  const legends = [
+    ...rares.map((k) => ({ tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })), ...hats('legend'),
+    ...pieces.map(([p, th]) => ({ tier: 'legend', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
+  ];
+  const want = wantOf(s); const part = (p) => (legendId(p) === want ? 'it' : groupOf(legendId(p)) === groupOf(want) ? 'set' : 'rest');
+  const n = { it: 0, set: 0, rest: 0 }; for (const p of legends) n[part(p)] += 1;
+  const sum = Object.keys(n).reduce((a, k) => a + (n[k] ? WANT[k] : 0), 0); // 同套收齊了之類的，剩下的照比例分
+  const legendW = (p) => RATES.legend * (n.it ? WANT[part(p)] / sum / n[part(p)] : 1 / legends.length);
   // 外觀只從這裡出（商店賣升級）
   const even = (tier, list) => (list.length ? list.map((x) => ({ ...x, w: RATES[tier] / list.length })) : [{ w: RATES[tier], tier, kind: 'seeds', n: BAG[tier], label: `瓜子福袋 ×${BAG[tier]}` }]);
   const card = (s.signin?.cards ?? 0) < 3;
@@ -800,11 +823,7 @@ export function drawPool(s0, availableArt) {
     ...(card ? [{ w: 4, tier: 'common', kind: 'card', n: 1, label: '補簽卡' }] : []),
     ...even('rare', decos.map((k) => ({ tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name }))),
     ...even('epic', [...themed.map(([p, th]) => ({ tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })), ...hats('epic')]),
-    ...(nLegend ? [
-      ...rares.map((k) => ({ w: legendW(GEM), tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })),
-      ...caps.map((x) => ({ ...x, w: legendW(null) })),
-      ...pieces.map(([p, th]) => ({ w: legendW(th), tier: 'legend', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
-    ] : even('legend', [])),
+    ...(legends.length ? legends.map((p) => ({ ...p, w: legendW(p) })) : even('legend', [])),
     ...(picks ? [{ w: RATES.myth, tier: 'myth', kind: 'fur', label: '神話自選' }] : even('myth', [])),
   ];
   return pool;
