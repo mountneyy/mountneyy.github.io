@@ -730,8 +730,8 @@ export function claimAllBadges(s0, days) {
 export const DRAW_COST = 50;
 export const PITY = 40;            // 傳說
 export const MYTH_PITY = 120;      // 神話
-export const RATES = { common: 73, rare: 12, epic: 10, legend: 4, myth: 1 };
-export const BAG = { rare: 50, epic: 80, legend: 200, myth: 500 }; // 那一級收齊之後改給幾顆瓜子：一定比下一級給的多（普通最多 40）；全部收齊時平均一抽還是要小於 50，不然瓜子會越抽越多
+export const RATES = { common: 60, rare: 25, epic: 10, legend: 4, myth: 1 }; // 每高一級大約少一半以上
+export const BAG = { rare: 50, epic: 80, legend: 200, myth: 500 }; // 那一級收齊之後改給幾顆瓜子：一定比下一級給的多（普通最多 20）；全部收齊時平均一抽還是要小於 50，不然瓜子會越抽越多
 /** 指定一個傳說系列：抽到傳說時八成是那個系列，兩成是別的（收齊 8 件平均要 10 件傳說；只給一半的話要 15 件） */
 export const WANT = 0.8;
 /** 獎品品質：名稱和顏色（邊框、扭蛋的圖是 frame_<級>、ball_<級>） */
@@ -739,8 +739,8 @@ export const TIERS = {
   myth: { name: '神話', color: '#dd5168', has: '月光星河、大型家具、會動的場景、毛色' },
   legend: { name: '傳說', color: '#d99a1c', has: '六套傳說家具、珍貴頭飾' },
   epic: { name: '史詩', color: '#8f6fd0', has: '三套史詩家具、頭飾' },
-  rare: { name: '稀有', color: '#5a9f78', has: '裝飾' },
-  common: { name: '普通', color: '#a27a55', has: '食物、瓜子、補簽卡' },
+  rare: { name: '稀有', color: '#5a9f78', has: '裝飾', plus: '瓜子 ×50、補簽卡、高級點心' },
+  common: { name: '普通', color: '#a27a55', has: '食物、小包瓜子' },
 };
 /** 不是抽來的（記帳、星星解鎖） */
 export const MEMO = { name: '紀念', color: '#6470b0' };
@@ -821,7 +821,7 @@ export function drawPool(s0, availableArt) {
   const rares = Object.keys(RARES).filter((k) => availableArt.has(k) && !hasRare(s, k));
   const decos = Object.keys(DECOS).filter((k) => !s.decos[k] && !DECOS[k].basic);
   const themed = themedLeft(s).map((k) => k.split('_'));
-  const foods = Object.keys(FOODS).filter((k) => k !== 'seed');
+  const snacks = (good) => Object.keys(FOODS).filter((k) => k !== 'seed' && FOODS[k].price >= 18 === good);
   const picks = mythLeft(s).length > s.furPicks; // 剩下的都選得完就不再出
   const hats = (tier) => Object.keys(HATS).filter((k) => HATS[k].tier === tier && !s.hats[k]).map((k) => ({ tier, kind: 'hat', key: k, label: HATS[k].name }));
   const pieces = themedLeft(s, LEGEND_SETS).map((k) => k.split('_'));
@@ -835,11 +835,13 @@ export function drawPool(s0, availableArt) {
   const even = (tier, list) => (list.length ? list.map((x) => ({ ...x, w: RATES[tier] / list.length })) : [{ w: RATES[tier], tier, kind: 'seeds', n: BAG[tier], label: `瓜子福袋 ×${BAG[tier]}` }]);
   const card = (s.signin?.cards ?? 0) < 3;
   const pool = [
-    { w: 19, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
-    ...foods.map((k) => ({ w: 44 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
-    { w: card ? 6 : 10, tier: 'common', kind: 'seeds', n: 40, label: '瓜子 ×40' },
-    ...(card ? [{ w: 4, tier: 'common', kind: 'card', n: 1, label: '補簽卡' }] : []),
-    ...even('rare', decos.map((k) => ({ tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name }))),
+    { w: 12, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' }, { w: 7, tier: 'common', kind: 'seeds', n: 20, label: '瓜子 ×20' },
+    ...snacks(false).map((k) => ({ w: 41 / snacks(false).length, tier: 'common', kind: 'food', key: k, n: 2, label: `${FOODS[k].name} ×2` })),
+    // 稀有 25%：裝飾 12、瓜子 6、補簽卡 3、高級點心 4；裝飾收齊、卡片滿了，那幾 % 就改給瓜子
+    ...decos.map((k) => ({ w: 12 / decos.length, tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name })),
+    { w: 6 + (decos.length ? 0 : 12) + (card ? 0 : 3), tier: 'rare', kind: 'seeds', n: BAG.rare, label: `瓜子 ×${BAG.rare}` },
+    ...(card ? [{ w: 3, tier: 'rare', kind: 'card', n: 1, label: '補簽卡' }] : []),
+    ...snacks(true).map((k) => ({ w: 4 / snacks(true).length, tier: 'rare', kind: 'food', key: k, n: 2, label: `${FOODS[k].name} ×2` })),
     ...even('epic', [...themed.map(([p, th]) => ({ tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })), ...hats('epic')]),
     ...(legends.length ? legends.map((p) => ({ ...p, w: legendW(p) })) : even('legend', [])),
     ...(picks ? [{ w: RATES.myth, tier: 'myth', kind: 'fur', label: '神話自選' }] : even('myth', [])),

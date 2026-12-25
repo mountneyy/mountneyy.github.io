@@ -1571,9 +1571,10 @@ function GachaSheet({ s: live, save, latest, tryDo, go: open, onClose }) {
                 <span className="mid">
                   <span className="top"><b>{t.name}</b>{all && <em>{n}／{all}{flat.length > 0 && `，還缺 ${all - n}`}</em>}<strong>{RATES[tier]}%</strong></span>
                   {flat.length > 0 ? <span className="miss">{flat.slice(0, SHOWN).map((x) => <i key={x.kind + x.k} className={x.sc ? 'sc' : ''}><img src={x.src} alt="" /></i>)}{flat.length > SHOWN && <u>+{flat.length - SHOWN}</u>}<s>{on ? '收起' : '看全部'}</s></span>
-                    : <small>{all ? `收齊了，改給${poolNow.find((p) => p.tier === tier)?.label ?? '瓜子福袋'}` : t.has}</small>}
+                    : <small>{t.plus ? `收齊了，還會出${t.plus}` : all ? `收齊了，改給${poolNow.find((p) => p.tier === tier)?.label ?? '瓜子福袋'}` : t.has}</small>}
                 </span>
               </button>
+              {on && t.plus && <p className="ham-tip" style={{ margin: '0 12px 8px', textAlign: 'left' }}>這一級還會出{t.plus}</p>}
               {on && miss.map((g) => <section key={g.id}><h4 className="ham-h4"><span>{g.title}<span className="n">還缺 {g.list.length} 件</span></span></h4><Tiles list={g.list} shade={false} onPick={setAt} /></section>)}
             </div>
           );

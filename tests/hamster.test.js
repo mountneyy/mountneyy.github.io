@@ -616,7 +616,7 @@ test('傳說套：40 抽內必出；收齊才送場景', () => {
   expect(val(full, 'themed')).toBe(0); expect(val(full, 'rare')).toBe(8); expect(val(full, 'sets')).toBe(1);
   // 全部收齊之後，機率還是加起來 100，不會再出傳說
   // 最早的 5 件是一套「璀璨珍藏」，也在傳說；裝飾才是稀有
-  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(12);
+  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(25);
   const g4 = { ...base, rares: { wheel: true, house: true, bed: true, tunnel: true } };
   expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(3.2, 6); expect(w(g4, () => true)).toBeCloseTo(100);
   const g5 = { ...g4, decos: { ...g4.decos, rare_lamp: { placed: false } } };
@@ -716,4 +716,11 @@ test('瓜子福袋：越稀有給越多，而且不會越抽越多', () => {
   const top = (t) => Math.max(...pool.filter((p) => p.tier === t && p.kind === 'seeds').map((p) => p.n)); const five = ['common', 'rare', 'epic', 'legend', 'myth'].map(top);
   for (let i = 1; i < 5; i++) expect(five[i]).toBeGreaterThan(five[i - 1]);
   expect(pool.filter((p) => p.kind === 'seeds').reduce((a, p) => a + (p.w / 100) * p.n, 0)).toBeLessThan(Ham.DRAW_COST);
+});
+
+test('抽獎機率：每高一級都少一半以上；稀有裡裝飾收齊、補簽卡滿了，機率一樣', () => {
+  const r = Object.values(Ham.RATES); for (let i = 1; i < r.length; i++) expect(r[i]).toBeLessThanOrEqual(r[i - 1] / 2);
+  const s = Ham.ensure(Ham.initHamster(0)); const rare = (x) => Ham.drawPool(x, new Set()).filter((p) => p.tier === 'rare'); const sum = (l) => l.reduce((a, p) => a + p.w, 0);
+  const full = { ...s, signin: { ...s.signin, cards: 3 }, decos: { ...s.decos, ...Object.fromEntries(Object.keys(Ham.DECOS).map((k) => [k, { placed: false }])) } };
+  expect(sum(rare(s))).toBeCloseTo(25, 6); expect(sum(rare(full))).toBeCloseTo(25, 6); expect(rare(full).some((p) => p.kind === 'card' || p.kind === 'deco')).toBe(false);
 });
