@@ -701,7 +701,7 @@ export function claimAllBadges(s0, days) {
 // 1. 五級，每一級的機率永遠固定，加起來 100%。那一級收齊了就改給瓜子福袋，不會變成別級變多、變少。
 // 2. 收藏品不會重複。
 // 3. 傳說 40 抽內必出、神話 120 抽內必出。神話抽到自己選。
-// 4. 傳說可以指定一件：一半是它、三成是同一套的其他件（收齊一套平均要 10 件傳說；只給指定的一半、其他平均的話要 15 件）。
+// 4. 傳說可以指定一個系列，抽到傳說時八成是它（WANT）。
 // 數字怎麼來的：照這份程式模擬一整年（記帳、簽到、任務、遊戲、成就、種瓜子都算，扣掉食物和升級）。
 //   天天玩：第 5 天第一件傳說、第 20 天第一個神話、第 30 天第一套傳說，全部收齊約 3 個半月。
 //   隨手玩：第 10 天第一件傳說、第 33 天第一個神話、第 69 天第一套傳說，全部收齊約 9 個月。
@@ -710,8 +710,8 @@ export const PITY = 40;            // 傳說
 export const MYTH_PITY = 120;      // 神話
 export const RATES = { common: 73, rare: 12, epic: 10, legend: 4, myth: 1 };
 export const BAG = { rare: 15, epic: 30, legend: 60, myth: 150 }; // 那一級收齊之後改給幾顆瓜子
-/** 傳說裡各佔多少：指定的那件一半，同一套的其他件三成，剩下兩成是別的傳說 */
-export const WANT = { it: 0.5, set: 0.3, rest: 0.2 };
+/** 指定一個傳說系列：抽到傳說時八成是那個系列，兩成是別的（收齊 8 件平均要 10 件傳說；只給一半的話要 15 件） */
+export const WANT = 0.8;
 /** 獎品品質：名稱和顏色（邊框、扭蛋的圖是 frame_<級>、ball_<級>） */
 export const TIERS = {
   myth: { name: '神話', color: '#dd5168', has: '月光星河、大型家具、會動的場景、毛色' },
@@ -763,22 +763,20 @@ export function chooseFur(s0, key) {
 }
 /** 收最多件、還沒收齊的傳說套（一件都沒有就是 null）；一樣多就照順序 */
 export const focusSet = (s) => [GEM, ...LEGEND_SETS].reduce((a, th) => (setCount(s, th) > (a ? setCount(s, a) : 0) && !setDone(s, th) ? th : a), null);
-/** 指定的傳說用的代號：家具是檔名（house_cake、rare_bed），頭飾前面加 hat_ */
-export const legendId = (p) => (p.kind === 'hat' ? `hat_${p.key}` : p.key);
-const groupOf = (id) => (!id ? null : id.startsWith('hat_') ? 'hat' : id.startsWith('rare_') ? GEM : id.split('_')[1]);
-/** 還沒有的傳說（代號） */
-export const legendsLeft = (s) => [...Object.keys(RARES).filter((k) => !hasRare(s, k)), ...themedLeft(s, LEGEND_SETS), ...Object.keys(HATS).filter((k) => HATS[k].tier === 'legend' && !s.hats[k]).map((k) => `hat_${k}`)];
-/** 現在指定的是哪件：拿到了就自動換同一套的下一件；沒指定過就先算收最多的那套；都沒有是 null */
+/** 一件傳說是哪個系列：主題代號、gem（璀璨珍藏）、hat（傳說頭飾）。舊存檔可能存成單件的檔名，一樣換算 */
+const legendSet = (id) => (!id ? null : id.startsWith('hat_') ? 'hat' : id.startsWith('rare_') ? GEM : id.split('_')[1] ?? id);
+const setOfPrize = (p) => (p.kind === 'hat' ? 'hat' : p.kind === 'rare' ? GEM : p.theme);
+/** 還沒收齊的傳說系列 */
+export const legendSetsLeft = (s) => [GEM, ...LEGEND_SETS].filter((th) => !setDone(s, th)).concat(Object.keys(HATS).some((k) => HATS[k].tier === 'legend' && !s.hats?.[k]) ? ['hat'] : []);
+/** 現在指定的系列；收齊了或沒指定過就先算收最多的那套，都沒有是 null */
 export function wantOf(s0) {
-  const s = ensure(s0); const left = legendsLeft(s);
-  if (left.includes(s.want)) return s.want;
-  const inSet = (g) => (g ? left.find((k) => groupOf(k) === g) : null);
-  return inSet(groupOf(s.want)) ?? inSet(focusSet(s)) ?? null;
+  const s = ensure(s0); const th = legendSet(s.want);
+  return legendSetsLeft(s).includes(th) ? th : focusSet(s);
 }
-export function setWant(s0, id) {
+export function setWant(s0, th) {
   const s = ensure(s0);
-  if (!legendsLeft(s).includes(id)) throw new Error('這件已經有了');
-  return { ...s, want: id };
+  if (!legendSetsLeft(s).includes(th)) throw new Error('這個系列已經收齊了');
+  return { ...s, want: th };
 }
 /** 還沒有的主題家具（sets 不給就是史詩那三套） */
 export const themedLeft = (s, sets = EPIC_SETS) => sets.flatMap((th) => Object.keys(THEME_PRICE).map((p) => `${p}_${th}`)).filter((k) => !s.themed?.[k]);
@@ -809,10 +807,8 @@ export function drawPool(s0, availableArt) {
     ...rares.map((k) => ({ tier: 'legend', kind: 'rare', key: k, label: RARES[k].name })), ...hats('legend'),
     ...pieces.map(([p, th]) => ({ tier: 'legend', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })),
   ];
-  const want = wantOf(s); const part = (p) => (legendId(p) === want ? 'it' : groupOf(legendId(p)) === groupOf(want) ? 'set' : 'rest');
-  const n = { it: 0, set: 0, rest: 0 }; for (const p of legends) n[part(p)] += 1;
-  const sum = Object.keys(n).reduce((a, k) => a + (n[k] ? WANT[k] : 0), 0); // 同套收齊了之類的，剩下的照比例分
-  const legendW = (p) => RATES.legend * (n.it ? WANT[part(p)] / sum / n[part(p)] : 1 / legends.length);
+  const want = wantOf(s); const nWant = legends.filter((p) => setOfPrize(p) === want).length; const nRest = legends.length - nWant;
+  const legendW = (p) => RATES.legend * (!nWant || !nRest ? 1 / legends.length : setOfPrize(p) === want ? WANT / nWant : (1 - WANT) / nRest);
   // 外觀只從這裡出（商店賣升級）
   const even = (tier, list) => (list.length ? list.map((x) => ({ ...x, w: RATES[tier] / list.length })) : [{ w: RATES[tier], tier, kind: 'seeds', n: BAG[tier], label: `瓜子福袋 ×${BAG[tier]}` }]);
   const card = (s.signin?.cards ?? 0) < 3;

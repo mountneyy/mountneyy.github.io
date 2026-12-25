@@ -1322,7 +1322,10 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-want { display: flex; align-items: center; gap: 12px; width: 100%; margin: -2px 0 12px; padding: 8px 12px 8px 10px; border: 2px solid #d99a1c; border-radius: 18px; background: linear-gradient(100deg, #fff3cf, #fffcf5 60%); color: #4a3328; font: inherit; text-align: left; } .ham-want:disabled { opacity: 1; }
 .ham-want i { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 14px; background: #fffdf7; box-shadow: inset 0 0 0 1.5px #ecd08a; color: #d99a1c; font-size: 24px; font-weight: 800; font-style: normal; } .ham-want i img { width: 46px; height: 46px; object-fit: contain; }
 .ham-want span { flex: 1; min-width: 0; display: grid; } .ham-want b { font-size: 15px; line-height: 1.35; } .ham-want small { font-size: 11.5px; color: #8b6f5c; } .ham-want em { flex: none; padding: 5px 11px; border-radius: 999px; background: #d99a1c; color: #fff; font-size: 12px; font-weight: 700; font-style: normal; }
-.ham-aim { position: absolute; top: -4px; right: -4px; z-index: 2; padding: 1px 6px; border-radius: 8px; background: #d99a1c; color: #fff; font-size: 10px; font-weight: 800; font-style: normal; box-shadow: 0 0 0 2px #fff6e2; }
+.ham-want u { margin-left: 8px; text-decoration: none; font-size: 12px; font-weight: 600; color: #8b6f5c; }
+.ham-series { display: grid; gap: 6px; width: 100%; margin-bottom: 10px; padding: 10px 12px; border: 2px solid #ecdcc3; border-radius: 18px; background: #fffcf5; color: #4a3328; font: inherit; text-align: left; } .ham-series.on { border-color: #d99a1c; background: #fff3cf; } .ham-series:disabled { opacity: .55; }
+.ham-series .top { display: flex; align-items: center; gap: 8px; } .ham-series b { font-size: 15px; } .ham-series small { font-size: 12px; color: #8b6f5c; } .ham-series em { margin-left: auto; padding: 4px 11px; border-radius: 999px; background: #d99a1c; color: #fff; font-size: 12px; font-weight: 700; font-style: normal; } .ham-series.on em { background: #6b4a3a; }
+.ham-series .pics { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; } .ham-series .pics img { width: 100%; aspect-ratio: 1; object-fit: contain; } .ham-series .pics .no { opacity: .38; }
 .ham-two { display: flex; gap: 8px; } .ham-two .btn { flex: 1; }
 
 /* 會動的場景：櫻花列車、夏日祭典 */
