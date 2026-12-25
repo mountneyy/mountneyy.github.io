@@ -218,6 +218,16 @@ const suites = {
     ok(await until(async () => { const h = (await demoDb(g)).profiles[0].settings.hamster; return h.scenes?.train && !h.decos.big_train; }), '自選櫻花列車拿到的是場景');
     const n0 = (await demoDb(g)).profiles[0].settings.hamster.stats.draws; await g.getByRole('button', { name: /用券抽/ }).click(); await shut(); await menu('抽獎'); await g.getByRole('button', { name: /用券抽/ }).click();
     ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.stats.draws === n0 + 2), '轉到一半關掉再抽，兩抽都算');
+    // 布置：往前往後一層
+    await demo(g, { hamster: { ...s0, intro: true, themed: { bed_cake: true }, placed: { ...s0.placed, bed: 'cake' }, decos: { ...s0.decos, plant: { placed: true } }, pos: { bed: { x: 60, y: 68 }, plant: { x: 72, y: 66 } } } }); await g.go('hamster'); await g.waitForTimeout(1500);
+    await g.locator('.ham-bar button', { hasText: '布置' }).click(); await g.locator('.ham-linkrow', { hasText: '移動和縮放' }).click(); await g.waitForTimeout(400);
+    const zi = (n) => g.locator(`.ham-thing[src*="${n}"]`).first().evaluate((e) => +e.style.zIndex); const bz = await zi('bed_cake'); const pz = await zi('plant'); ok(pz < bz, '盆栽原本在床後面');
+    await g.locator('.ham-thing[src*="plant"]').first().dispatchEvent('pointerdown', { pointerId: 1 }); await g.locator('.ham-thing[src*="plant"]').first().dispatchEvent('pointerup', { pointerId: 1 });
+    if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}1.png` });
+    await g.getByRole('button', { name: '往前一層' }).click(); ok(await zi('plant') > bz, '按往前就到床前面'); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}2.png` });
+    ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.layer?.plant > 0), '前後有存起來');
+    ok(await g.locator('.ham-bar').evaluate((e) => [...e.children].every((b) => b.getBoundingClientRect().right <= innerWidth)), '小螢幕按鈕放得下');
+    await g.getByRole('button', { name: '往後一層' }).click(); ok(await zi('plant') < bz, '按往後就回去');
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
 };

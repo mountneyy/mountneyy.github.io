@@ -698,3 +698,14 @@ test('存檔記號：自己存的認得，別台裝置存的看得出來', () =>
 test('神話自選：每一種加上種類就不會撞名', () => {
   const ids = Ham.mythLeft(Ham.ensure(Ham.initHamster(0))).map((x) => x.kind + x.key); expect(new Set(ids).size).toBe(ids.length);
 });
+
+test('往前往後一層：只跟重疊的換，沒有就不能按', () => {
+  const box = (key, z, x) => ({ key, z, x, y: 60, w: 20, h: 10 }); const L = [box('a', 500, 50), box('b', 540, 55), box('c', 600, 60), box('far', 900, 10)];
+  expect(Ham.layerStep(L, 'a', 1)).toBe(550); expect(Ham.layerStep(L, 'a', -1)).toBe(null); expect(Ham.layerStep(L, 'c', 1)).toBe(null); // 遠的不算
+  expect(Ham.layerStep(L, 'c', -1)).toBe(530); expect(Ham.layerStep(L, 'far', 1)).toBe(null); expect(Ham.layerStep(L, '沒有', 1)).toBe(null);
+  // 一直按往前一定會到最前面，中間每一步都只多蓋過一件
+  let z = 500; const seen = []; for (let i = 0; i < 9; i++) { const n = Ham.layerStep(L.map((t) => (t.key === 'a' ? { ...t, z } : t)), 'a', 1); if (n == null) break; z = n; seen.push(n); } expect(seen).toEqual([550, 610]);
+  // 一樣高：後畫的在前面
+  const T = [box('a', 500, 50), box('b', 500, 52)]; expect(Ham.layerStep(T, 'a', 1)).toBe(510); expect(Ham.layerStep(T, 'b', 1)).toBe(null); expect(Ham.layerStep(T, 'b', -1)).toBe(490);
+  expect(Ham.ensure(Ham.initHamster(0)).layer).toEqual({});
+});

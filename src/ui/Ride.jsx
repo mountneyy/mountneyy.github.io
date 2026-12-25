@@ -3,7 +3,7 @@ import { Hat } from './Hat.jsx';
 // 倉鼠在大型家具上玩：摩天輪會轉、木馬上下動、鞦韆會搖，其他的是牠在上面做動作
 // 圖：big_<名字> 是整件；bl_<名字>_<層> 是拆開的零件（跟整件同一個框，照順序疊起來等於整件）
 
-/** pose＝動作（a_<pose>_<格>），x、y＝身體中心和腳底在圖框的哪裡，s＝倉鼠畫布佔圖框多寬，ms＝玩多久，rim＝從這個高度往下蓋回家具（欄杆在牠前面） */
+/** pose＝動作（a_<pose>_<格>），x、y＝身體中心和腳底在圖框的哪裡，s＝倉鼠畫布佔圖框多寬，ms＝玩多久，rim＝從這個高度往下蓋回家具（欄杆在牠前面），flip＝左右翻過來（原圖都面向左邊） */
 export const RIDE = {
   flowerwheel: { pose: 'sit', x: 0.7246, y: 0.318, s: 0.21, ms: 16000, type: 'wheel', axis: [50.0, 42.19], cabins: [[27.83, 28.12], [72.46, 28.12], [19.34, 51.27], [80.66, 51.27], [31.84, 69.73], [68.16, 69.73]] },
   starwheel: { pose: 'sit', x: 0.7246, y: 0.318, s: 0.21, ms: 16000, type: 'wheel', axis: [50.0, 43.12], cabins: [[28.12, 27.83], [72.46, 27.83], [19.34, 50.59], [80.96, 50.59], [31.54, 68.75], [67.77, 68.75]] },
@@ -11,7 +11,7 @@ export const RIDE = {
   moon_swing: { pose: 'sit', x: 0.56, y: 0.625, s: 0.34, ms: 12000, type: 'swing', pivot: [54, 14] },
   rainbow_swing: { pose: 'sit', x: 0.503, y: 0.69, s: 0.38, ms: 12000, type: 'swing', pivot: [50, 24] },
   piano: { pose: 'play', x: 0.5, y: 0.8, s: 0.46, ms: 11000, fx: 'note', at: [0.5, 0.3] },
-  telescope: { pose: 'look', x: 0.2, y: 0.95, s: 0.46, ms: 10000, fx: 'spark', at: [0.85, 0.12] },
+  telescope: { pose: 'look', x: 0.148, y: 0.807, s: 0.44, flip: true, ms: 10000, fx: 'spark', at: [0.86, 0.1] },
   berry_bath: { pose: 'bath', x: 0.5, y: 0.545, s: 0.42, ms: 14000, fx: 'bubble', at: [0.5, 0.5] },
   spring: { pose: 'bath', x: 0.5, y: 0.665, s: 0.37, ms: 14000, fx: 'bubble', at: [0.5, 0.55] },
   aquarium: { pose: 'look', x: 0.8, y: 1.0, s: 0.5, ms: 10000, fx: 'bubble', at: [0.45, 0.5] },
@@ -35,7 +35,7 @@ const LAYERS = { wheel: 8, carousel: 5, swing: 2 };
 /** 要先載好的圖 */
 export const rideImgs = (k) => { const r = RIDE[k]; return [...Array.from({ length: LAYERS[r.type] ?? 0 }, (_, i) => `bl_${k}_${i + 1}`), ...[1, 2, 3].map((n) => `a_${r.pose}_${n}`)]; };
 /** 拍照：牠在房間裡的位置 */
-export const ridePhoto = (k, t, ar, img) => { const r = RIDE[k]; const top = r.y - FEET[r.pose] * r.s; const name = `a_${r.pose}_${r.pose === 'sleep' ? 2 : 1}`; return { src: img(name), hatOn: name, x: t.x + (r.x - 0.5) * t.w, y: t.y - (1 - top - r.s) * t.w * ar, w: t.w * r.s, z: t.z + 1 }; };
+export const ridePhoto = (k, t, ar, img) => { const r = RIDE[k]; const top = r.y - FEET[r.pose] * r.s; const name = `a_${r.pose}_${r.pose === 'sleep' ? 2 : 1}`; return { src: img(name), hatOn: name, x: t.x + (r.x - 0.5) * t.w, y: t.y - (1 - top - r.s) * t.w * ar, w: t.w * r.s, z: t.z + 1, flip: r.flip }; };
 
 const FX = {
   note: <path d="M7 15.500V4.500l8-1.800v10.300" fill="none" stroke="#7a5a9a" strokeWidth="1.800" strokeLinejoin="round" />,
@@ -50,7 +50,7 @@ export function Ride({ k, img, frame, style, hat }) {
   const L = (n, st) => <img key={n} className="l" src={img(`bl_${k}_${n}`)} alt="" draggable="false" style={st} />;
   const pose = `a_${r.pose}_${r.pose === 'sleep' ? 2 : frame}`;
   const me = (
-    <span key="me" className="me" style={{ left: `${(r.x - r.s / 2) * 100}%`, top: `${(r.y - FEET[r.pose] * r.s) * 100}%`, width: `${r.s * 100}%` }}>
+    <span key="me" className="me" style={{ left: `${(r.x - r.s / 2) * 100}%`, top: `${(r.y - FEET[r.pose] * r.s) * 100}%`, width: `${r.s * 100}%`, transform: r.flip ? 'scaleX(-1)' : undefined }}>
       <img src={img(pose)} alt="" decoding="sync" draggable="false" /><Hat name={pose} hat={hat} img={img} />
     </span>
   );

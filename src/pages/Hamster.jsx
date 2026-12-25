@@ -6,7 +6,7 @@ import {
   drawPool, FESTIVALS, festivalOf, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, layerStep, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -180,7 +180,8 @@ const SPOT = {
 const FOOT = {'big_flowerwheel': 0.94, 'big_starwheel': 0.94, 'big_carousel': 0.95, 'big_moon_swing': 0.88, 'big_rainbow_swing': 0.87, 'big_piano': 0.93, 'big_telescope': 0.96, 'big_berry_bath': 0.88, 'big_spring': 0.94, 'big_aquarium': 0.96, 'big_candy': 0.96, 'big_castle': 0.9, 'big_desk': 0.89, 'big_fountain': 0.94, 'big_globe': 0.96, 'big_piggy': 0.89, 'big_train': 0.9, 'big_treasure': 0.92, 'big_treehouse': 0.91, 'big_pearl': 0.9, 'big_acorn': 0.9, 'big_amber': 0.9, 'big_anniversary': 0.91, 'big_hundred': 0.93, 'house_galaxy': 0.91, 'bowl_galaxy': 0.87, 'bottle_galaxy': 0.95, 'wheel_galaxy': 0.9, 'bed_galaxy': 0.92, 'tunnel_galaxy': 0.91, 'sandbath_galaxy': 0.87, 'lamp_galaxy': 0.95, 'house_cake': 0.94, 'bowl_cake': 0.82, 'bottle_cake': 0.96, 'wheel_cake': 0.95, 'bed_cake': 0.89, 'tunnel_cake': 0.83, 'sandbath_cake': 0.79, 'lamp_cake': 0.96, 'house_shell': 0.93, 'bowl_shell': 0.8, 'bottle_shell': 0.96, 'wheel_shell': 0.95, 'bed_shell': 0.88, 'tunnel_shell': 0.82, 'sandbath_shell': 0.78, 'lamp_shell': 0.96, 'house_sakura': 0.93, 'bowl_sakura': 0.81, 'bottle_sakura': 0.96, 'wheel_sakura': 0.95, 'bed_sakura': 0.85, 'tunnel_sakura': 0.81, 'sandbath_sakura': 0.8, 'lamp_sakura': 0.96, 'house_forest': 0.92, 'bowl_forest': 0.78, 'bottle_forest': 0.96, 'wheel_forest': 0.92, 'bed_forest': 0.88, 'tunnel_forest': 0.86, 'sandbath_forest': 0.79, 'lamp_forest': 0.96, 'house_cloud': 0.88, 'bowl_cloud': 0.77, 'bottle_cloud': 0.96, 'wheel_cloud': 0.95, 'bed_cloud': 0.86, 'tunnel_cloud': 0.84, 'sandbath_cloud': 0.78, 'lamp_cloud': 0.96, 'arrow_left': 0.94, 'arrow_right': 0.94, 'badge_frame': 0.94, 'bed_1': 0.89, 'bed_2': 0.87, 'bed_3': 0.85, 'bed_acorn': 0.84, 'bed_berry': 0.85, 'bed_moon': 0.84, 'bottle_1': 0.99, 'bottle_2': 0.93, 'bottle_3': 0.96, 'bottle_acorn': 0.93, 'bottle_berry': 0.93, 'bottle_moon': 0.93, 'bowl_1': 1.0, 'bowl_2': 0.86, 'bowl_3': 0.91, 'bowl_acorn': 0.81, 'bowl_berry': 0.82, 'bowl_moon': 0.82, 'cny_envelope': 0.93, 'cny_lantern': 0.93, 'cny_orange': 0.86, 'deco_lamp': 0.96, 'deco_plant': 0.92, 'deco_rug': 0.86, 'floor_bedding': 0.78, 'floor_blocks': 0.89, 'floor_sandbath': 0.79, 'floor_seesaw': 0.82, 'floor_sofa': 0.82, 'floor_swing': 0.89, 'gift_closed': 0.94, 'gift_open': 0.89, 'halloween_hat': 0.85, 'halloween_pumpkin': 0.9, 'house_1': 0.95, 'house_2': 0.95, 'house_3': 0.94, 'house_acorn': 0.93, 'house_berry': 0.93, 'house_moon': 0.92, 'jar_1': 0.92, 'jar_2': 0.92, 'jar_3': 0.92, 'lamp_acorn': 0.93, 'lamp_berry': 0.93, 'lamp_moon': 0.93, 'moon_cake': 0.92, 'moon_lantern': 0.93, 'rare_bed': 0.85, 'rare_house': 0.93, 'rare_lamp': 0.93, 'rare_tunnel': 0.86, 'rare_wheel': 0.93, 'sandbath_acorn': 0.8, 'sandbath_berry': 0.8, 'sandbath_moon': 0.81, 'tunnel_1': 0.94, 'tunnel_2': 0.83, 'tunnel_3': 0.83, 'tunnel_acorn': 0.83, 'tunnel_berry': 0.83, 'tunnel_moon': 0.83, 'ui_button': 0.61, 'ui_panel': 0.95, 'ui_tab': 0.64, 'wall_clock': 0.93, 'wall_curtain': 0.88, 'wall_frame': 0.93, 'wall_garland': 0.69, 'wall_shelf': 0.78, 'wheel_1': 0.93, 'wheel_2': 0.99, 'wheel_3': 0.97, 'wheel_acorn': 0.93, 'wheel_berry': 0.93, 'wheel_moon': 0.93, 'xmas_stocking': 0.93, 'xmas_tree': 0.93, 'xmas_wreath': 0.89};
 /** 前後順序：照看起來的地面高度（×10 讓差一點點也分得出前後） */
 const depth = (y) => Math.round(y * 10);
-const zOfThing = (name, sp, ar) => (sp.z ?? depth(sp.y - (1 - (FOOT[name] ?? 0.97)) * sp.w * ar));
+/** 前後：照地面的位置排，牆上的和地毯固定在最後面（10～30）；再加上手動調的 */
+const zOfThing = (name, sp, ar) => Math.max(2, (sp.z ? sp.z * 10 : depth(sp.y - (1 - (FOOT[name] ?? 0.97)) * sp.w * ar)) + (sp.layer ?? 0));
 /** 床前緣（倉鼠睡進去後蓋在牠前面的那一截），從床圖的這個高度往下 */
 const BED_RIM = { bed_1: 0.53, bed_2: 0.55, bed_3: 0.56, rare_bed: 0.57 };
 const AREA = { x0: 9, x1: 91, y0: 52, y1: 84 }; // 倉鼠能走的地板
@@ -191,7 +192,7 @@ const spotOf = (s, k) => {
   const { foot, b, ...d } = SPOT[k] ?? SPOT[k.replace('rare_', '')] ?? DEFAULT_SPOT;
   if (k === 'bottle' && !s.placed?.wheel) d.x = 78; // 還沒有跑輪：水瓶擺右邊，不要整排空著半邊
   const w = d.w * (s.size?.[k] ?? 1); // 布置時可以調大小（0.6～1.6 倍）
-  return { ...d, w, y: foot + (1 - b) * w * AR0, ...(s.pos?.[k] ?? {}) };
+  return { ...d, w, y: foot + (1 - b) * w * AR0, ...(s.pos?.[k] ?? {}), layer: s.layer?.[k] ?? 0 };
 };
 
 /** 倉鼠在房間裡走來走去 */
@@ -1159,18 +1160,23 @@ function HamsterRoom({ live = true }) {
           <span className="ham-bubble" style={{ left: `${h.x + 6}%`, top: `${h.y - 16}%` }}><img src={img(bad === 'full' ? 'food_seed' : 'bottle_1')} alt="" /></span>
         ); })()}
 
-        <div className="ham-bar">
+        <div className={`ham-bar${moving && picked ? ' edit' : ''}`}>
           {moving ? (
             <>
               {picked ? (() => {
                 const k = picked; const cur = s.size?.[k] ?? 1;
                 const setSize = (v) => save({ ...latest.current, size: { ...(latest.current.size ?? {}), [k]: Math.round(Math.max(0.6, Math.min(1.6, v)) * 10) / 10 } });
+                const boxes = things.map((t) => ({ key: t.key, z: t.z, x: t.x, y: t.y, w: t.w, h: t.w * ar }));
+                const shift = (dir) => { const z = layerStep(boxes, k, dir); const me = things.find((t) => t.key === k); return z == null || z === me.z ? null : () => save({ ...latest.current, layer: { ...latest.current.layer, [k]: (latest.current.layer?.[k] ?? 0) + z - me.z } }); };
+                const back = shift(-1); const front = shift(1);
                 return (<>
+                  <button type="button" aria-label="往後一層" disabled={!back} onClick={back ?? undefined}><span className="ham-txtbtn">往後</span></button>
+                  <button type="button" aria-label="往前一層" disabled={!front} onClick={front ?? undefined}><span className="ham-txtbtn">往前</span></button>
                   <button type="button" aria-label="縮小" disabled={cur <= 0.6} onClick={() => setSize(cur - 0.1)}><span className="ham-txtbtn">－</span></button>
                   <button type="button" aria-label="放大" disabled={cur >= 1.6} onClick={() => setSize(cur + 0.1)}><span className="ham-txtbtn">＋</span></button>
                 </>);
-              })() : <button type="button" style={{ gridColumn: 'span 2' }} onClick={async () => { if (await confirm('全部家具回到預設的位置和大小？', { ok: '歸位' })) save({ ...latest.current, pos: {}, size: {} }); }}><span className="ham-txtbtn">全部歸位</span></button>}
-              <button type="button" style={{ gridColumn: 'span 2' }} onClick={() => { setMoving(false); setPicked(null); }}><span className="ham-txtbtn primary">完成</span></button>
+              })() : <button type="button" style={{ gridColumn: 'span 2' }} onClick={async () => { if (await confirm('全部家具回到預設的位置、大小和前後？', { ok: '歸位' })) save({ ...latest.current, pos: {}, size: {}, layer: {} }); }}><span className="ham-txtbtn">全部歸位</span></button>}
+              <button type="button" style={picked ? undefined : { gridColumn: 'span 2' }} onClick={() => { setMoving(false); setPicked(null); }}><span className="ham-txtbtn primary">完成</span></button>
             </>
           ) : [['feed', '餵食'], ['shop', '商店'], ['decorate', '布置'], ['tasks', '任務']].map(([k, l]) => (
             <button key={k} type="button" onClick={() => setSheet(k)}>
@@ -1979,7 +1985,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
   const nDeco = [...lamps, ...decos].some((k) => fresh.has(k));
   return (
     <Sheet title="布置" onClose={onClose}>
-      <button type="button" className="ham-linkrow" onClick={onMove}><img src={img('icon_decorate')} alt="" /><span><b>移動和縮放</b><small>拖著擺，點一下調大小</small></span><em>›</em></button>
+      <button type="button" className="ham-linkrow" onClick={onMove}><img src={img('icon_decorate')} alt="" /><span><b>移動和縮放</b><small>拖著擺，點一下調大小和前後</small></span><em>›</em></button>
       <Tabs value={tab} onChange={setTab} options={[['furniture', '家具', 'house_1', nFur], ['deco', '裝飾', 'deco_plant', nDeco], ['big', '大型', 'big_flowerwheel', nBig], ['set', '整套', 'house_berry']]} />
       {tab === 'furniture' && (
         <>

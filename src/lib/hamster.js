@@ -467,6 +467,22 @@ export function moodOf(s, now = Date.now()) {
 
 // ======================= 第一批：簽到、每日任務、成就、抽獎、限定商店 =======================
 
+/**
+ * 布置時往前（dir 1）或往後（-1）一層：跟看得到有重疊的下一件交換。
+ * list：[{ key, z, x, y, w, h }]，照畫的順序（z 一樣時後面的蓋前面）。回傳新的 z；那個方向沒有東西就是 null
+ */
+export function layerStep(list, key, dir) {
+  const i = list.findIndex((t) => t.key === key); const me = list[i];
+  if (!me) return null;
+  const hit = (t) => Math.abs(t.x - me.x) < (t.w + me.w) * 0.42 && t.y - t.h * 0.9 < me.y && me.y - me.h * 0.9 < t.y;
+  const next = list.map((t, k) => ({ z: t.z, k, t })).filter(({ t, k, z }) => k !== i && hit(t) && (dir > 0 ? z > me.z || (z === me.z && k > i) : z < me.z || (z === me.z && k < i)))
+    .sort((a, b) => dir * (a.z - b.z || a.k - b.k));
+  if (!next.length) return null;
+  const a = next[0].z; const b = next[1]?.z; // 留 10 的間隔，中間塞得下阿山在家具上的動作；再過去那件很近就停在兩件中間
+  if (b != null && Math.abs(b - a) < 20 && Math.abs(b - a) >= 2) return Math.round((a + b) / 2);
+  return Math.max(2, a + dir * 10);
+}
+
 /** 每次存檔蓋一個記號。讀回來的記號不是這台蓋的，就是別台裝置存的 */
 const mine = new Set();
 export const stamp = (s) => { const rev = Math.random().toString(36).slice(2, 11); mine.add(rev); return { ...s, rev }; };
@@ -477,7 +493,7 @@ export const fromElsewhere = (s) => !!s?.rev && !mine.has(s.rev);
 export function ensure(s) {
   return {
     ...s,
-    pos: s.pos ?? {},
+    pos: s.pos ?? {}, layer: s.layer ?? {}, // layer：手動往前、往後調了多少
     signin: s.signin ?? { last: null, day: 0, total: 0, cards: 0 },
     extra: s.extra ?? { day: null, ids: [] },
     stats: { feeds: 0, pets: 0, draws: 0, sinceRare: 0, ...(s.stats ?? {}) },

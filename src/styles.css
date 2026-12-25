@@ -776,6 +776,8 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-side em, .ham-home em { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e0602f; border: 2px solid #fff; }
 .ham-txtbtn { display: block; width: 100%; padding: 12px 0; background: #fff8ec; border: 2px solid #6b4a3a; border-radius: 14px; font-size: 15px; }
 .ham-txtbtn.primary { background: #f6cf5a; }
+.ham-bar.edit { grid-template-columns: repeat(5, 1fr); }
+.ham-bar button:disabled .ham-txtbtn { opacity: .4; }
 .ham-stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ham-stamp { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 2px; background: var(--surface); border: 2px solid transparent; border-radius: 14px; text-align: center; }
 .ham-stamp img { width: 34px; height: 34px; }
