@@ -968,7 +968,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-syncing { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%); z-index: 9000; padding: 6px 14px; border-radius: 999px; background: rgba(58, 45, 38, .78); color: #f3e6d6; font-size: 13px; pointer-events: none; }
 /* 倉鼠在小屋裡從門口探頭：遮罩是門洞的形狀 */
 .ham-door { aspect-ratio: 1; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
-.ham-door img { position: absolute; transform: translate(-50%, -93%); }
+.ham-door .in { position: absolute; display: block; isolation: isolate; transform: translate(-50%, -93%); } .ham-door .in img { display: block; width: 100%; }
 .ham-room .ham-door { pointer-events: auto; cursor: pointer; }
 .ham-room .ham-ov-tap { pointer-events: auto; }
 /* 食盆 */
@@ -1095,7 +1095,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .toast.ham > span:not([class]) { display: contents; }
 .ham-side { display: flex; align-items: flex-start; gap: 8px; z-index: 2000; }
 .ham-fold { position: relative; margin-left: -4px; width: 50px; height: 50px; padding: 0; border: 0; background: none; } .ham-fold img { width: 50px; height: 50px; display: block; filter: drop-shadow(0 2px 0 rgba(74, 51, 40, .25)); }
-.ham-menu { display: grid; grid-template-columns: repeat(4, 58px); gap: 6px 2px; padding: 8px 6px 7px; border: 2.5px solid #6b4a3a; border-radius: 20px; background: #fff8ec; box-shadow: 0 3px 0 rgba(74, 51, 40, .3); transform-origin: 0 20px; animation: ham-menu .2s cubic-bezier(.2, 1.3, .5, 1); }
+.ham-menu { display: grid; grid-template-columns: repeat(3, 62px); gap: 6px 2px; padding: 8px 6px 7px; border: 2.5px solid #6b4a3a; border-radius: 20px; background: #fff8ec; box-shadow: 0 3px 0 rgba(74, 51, 40, .3); transform-origin: 0 20px; animation: ham-menu .2s cubic-bezier(.2, 1.3, .5, 1); }
 @keyframes ham-menu { from { transform: scale(.7); opacity: 0; } }
 .ham-menu button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: #4a3328; font: inherit; font-size: 12px; font-weight: 700; }
 .ham-menu button img { width: 46px; height: 46px; } .ham-menu button:active img { transform: scale(.92); }
@@ -1244,7 +1244,7 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 /* 大型家具：倉鼠在上面玩 */
 .ham-ride { aspect-ratio: 1; }
 .ham-ride .l { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ham-ride .me { position: absolute; }
+.ham-ride .me { position: absolute; display: block; isolation: isolate; } .ham-ride .me img { display: block; width: 100%; }
 .ham-ride .spin { animation: ride-spin 16s linear infinite; } .ham-ride .unspin { animation: ride-spin 16s linear infinite reverse; }
 .ham-ride .bob { animation: ride-bob 1.5s ease-in-out infinite alternate; } .ham-ride .bob.b { animation-direction: alternate-reverse; }
 .ham-ride .sway { animation: ride-sway 1.7s ease-in-out infinite alternate; }
@@ -1258,3 +1258,31 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 @media (prefers-reduced-motion: reduce) { .ham-ride *, .ham-ride .fx { animation: none; } }
 .ham-lockbig img { filter: brightness(0); opacity: .16; } .ham-lockbig { opacity: 1; }
 .ham-furpick section { width: 100%; } .ham-furpick section .ham-h4 { margin: 6px 0; }
+
+/* 頭飾：跟著倉鼠圖的頭走 */
+.ham-body { position: relative; display: block; isolation: isolate; transform-origin: 50% 88%; }
+.ham-hat { position: absolute; aspect-ratio: 1; background: center / 100% 100% no-repeat; pointer-events: none; }
+.ham-hatbox { aspect-ratio: 1; }
+.ham-id .ham-body { width: 116px; border-radius: 14px; background: #fffcf5; } .ham-id .ham-body img { display: block; width: 100%; }
+.ham-nohat { display: grid; place-items: center; width: 62px; height: 62px; color: #c9b39a; font-size: 22px; }
+.ham-furs button .ham-new { position: absolute; top: 4px; left: 4px; right: auto; bottom: auto; width: auto; padding: 1px 5px; border-radius: 6px; background: #e4573d; color: #fff; font-size: 9px; font-style: normal; }
+/* 收藏品的框：每一級一種 */
+.ham-fr { position: relative; display: grid; place-items: center; aspect-ratio: 1; width: 100%; }
+.ham-fr::after { content: ''; position: absolute; inset: 0; background: var(--fr) center / 100% 100% no-repeat; pointer-events: none; }
+.ham-fr::before { content: ''; position: absolute; inset: 5%; border-radius: 14%; background: color-mix(in srgb, var(--tier) 14%, #fffdf7); }
+.ham-fr img { position: relative; width: 72% !important; height: 72% !important; object-fit: contain; }
+.ham-fr:has(.sc) { aspect-ratio: 2 / 3; } .ham-fr img.sc { position: absolute; inset: 6% 7%; width: 86% !important; height: 88% !important; object-fit: cover; object-position: center top; border-radius: 10%; }
+.ham-fr.big { width: 168px; margin: 4px 0 2px; } .ham-fr.big img { animation: ham-pop .45s ease-out; }
+.ham-alb { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+.ham-alb > * { display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; color: #4a3328; font: inherit; text-align: center; }
+.ham-alb b { font-size: 12px; line-height: 1.25; margin-top: 3px; } .ham-alb small { font-size: 10.5px; color: var(--tier); font-weight: 700; line-height: 1.2; }
+.ham-alb .no .ham-fr::after { opacity: .45; } .ham-alb .no .ham-fr::before { background: #f5ecdc; } .ham-alb .no .ham-fr img { filter: brightness(0); opacity: .15; } .ham-alb .no .ham-fr img.sc { filter: grayscale(1); opacity: .35; }
+.ham-alb .no b { color: #a08a76; } .ham-alb .no small { color: #a08a76; font-weight: 400; }
+.ham-alb-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; } .ham-alb-top img { width: 58px; } .ham-alb-top > div { flex: 1; } .ham-alb-top b { font-size: 24px; } .ham-alb-top b small { font-size: 13px; font-weight: 600; color: #8a6d57; } .ham-alb-top .ham-meter-line { margin: 4px 0 0; }
+.ham-alb-key { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .ham-alb-key span { padding: 1px 10px; border-radius: 999px; background: var(--tier); color: #fff; font-size: 11.5px; font-weight: 700; }
+.ham-tabs.five { gap: 5px; } .ham-tabs.five button { flex: 1; justify-content: center; padding: 2px 0; min-height: 38px; }
+.ham-h4 .n { margin-left: 6px; font-weight: 600; font-size: 12px; color: #a08a76; }
+.ham-odds { display: grid; gap: 6px; margin-top: 12px; }
+.ham-odds > div { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 14px; background: color-mix(in srgb, var(--tier) 13%, #fffdf7); }
+.ham-odds img { width: 42px; height: 42px; } .ham-odds span { flex: 1; min-width: 0; display: grid; } .ham-odds b { color: var(--tier); font-size: 15px; } .ham-odds em { margin-left: 8px; font-style: normal; font-size: 12px; color: #8a6d57; } .ham-odds small { font-size: 12px; color: #7a5d49; } .ham-odds strong { color: var(--tier); font-size: 17px; }
+.ham-cap { width: 150px; } .ham-cap.open { animation: ham-pop .4s ease-out; }

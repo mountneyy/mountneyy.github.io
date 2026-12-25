@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet as BaseSheet, back, go, useUI as useBaseUI } from '../ui/kit.jsx';
 import {
-  drawPool, TIERS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, FESTIVALS, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
-  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
+  THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, SET_FOCUS, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
@@ -14,6 +14,7 @@ import {
 } from '../lib/hamster.js';
 import { HAM_NAMES, hamImg } from '../ui/hamImg.js';
 import { RIDE, Ride, rideImgs, ridePhoto } from '../ui/Ride.jsx';
+import { Hat, drawHat, hatBox } from '../ui/Hat.jsx';
 import { useGoals } from './Goals.jsx';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
 
@@ -55,8 +56,8 @@ const OV_FIT = { wheel_galaxy: [0.012, 0, 0.86], tunnel_galaxy: [-0.045, 0.155, 
 /** 動作圖層：base 是家具圖名。回傳 { src, fit, mask }，mask 是洞口遮罩（隧道只露出洞口那塊） */
 const ovLayer = (base, act, n) => {
   const [piece, th] = base.split('_');
-  if (!THEMES[th]?.scene) return { src: img(`ov_${base}_${act}_${n}`), fit: [0, 0, 1], mask: null };
-  return { src: img(`ov_${piece}_berry_${act}_${n}`), fit: OV_FIT[base] ?? [0, 0, 1], mask: piece === 'tunnel' ? img(`door_${base}`) : null };
+  if (!THEMES[th]?.scene) return { src: img(`ov_${base}_${act}_${n}`), name: `ov_${base}_${act}_${n}`, hatMask: act === 'hide' || act === 'peek' ? img(`door_${base}`) : null, fit: [0, 0, 1], mask: null };
+  return { src: img(`ov_${piece}_berry_${act}_${n}`), name: `ov_${piece}_berry_${act}_${n}`, fit: OV_FIT[base] ?? [0, 0, 1], mask: piece === 'tunnel' ? img(`door_${base}`) : null };
 };
 const maskCss = (m) => (m ? { WebkitMaskImage: `url(${m})`, maskImage: `url(${m})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : null);
 // 沙面比別的砂盆低的（便便、尿尿的位置跟著往下）
@@ -461,7 +462,7 @@ function HamsterRoom({ live = true }) {
     tasks: questList(s).some((q) => q.done && !q.claimed),
     signin: false,
     badges: badges.some((b) => b.done && !b.claimed),
-    decorate: s.fresh.length > 0,
+    decorate: s.fresh.some((k) => !k.startsWith('hat_')), profile: s.fresh.some((k) => k.startsWith('hat_')),
     gacha: s.furPicks > 0,
   };
   const full = fullNow(s, now);
@@ -535,7 +536,8 @@ function HamsterRoom({ live = true }) {
     loop();
     return () => cancelAnimationFrame(raf);
   }, [h.walk, h.grabbed]);
-  const meSrc = (sprite = h.sprite) => (h.walk && !h.grabbed ? img(`w_${gaitAt(h.walk).frame}`) : meAct ? img(`a_${meAct}_${OV_ORDER[meStep]}`) : img(sprite));
+  const meName = (sprite = h.sprite) => (h.walk && !h.grabbed ? `w_${gaitAt(h.walk).frame}` : meAct ? `a_${meAct}_${OV_ORDER[meStep]}` : sprite);
+  const meSrc = (sprite) => img(meName(sprite));
 
   // ok：字串，或 { text, icon, sub, gain: true（自動算拿到多少） }
   const tryDo = (fn, ok) => {
@@ -909,7 +911,7 @@ function HamsterRoom({ live = true }) {
       const list = [...things.map((t) => ({ ...t, z: t.z ?? Math.round(t.y) }))];
       if (riding) list.push(ridePhoto(h.ride.slice(4), riding, ar, img));
       else if (overlay) list.push(overlay);
-      else if (!h.hidden) list.push({ src: meSrc(), x: h.x, y: h.y, w: h.inBed ? 21 : 25, z: depth(h.y), flip: h.flip });
+      else if (!h.hidden) list.push({ src: meSrc(), hatOn: meName(), x: h.x, y: h.y, w: h.inBed ? 21 : 25, z: depth(h.y), flip: h.flip });
       list.sort((a, b) => a.z - b.z);
       for (const t of list) {
         let im = await load(t.src); const w = (t.w / 100) * W;
@@ -919,7 +921,12 @@ function HamsterRoom({ live = true }) {
         }
         const x = (t.x / 100) * W; const y = (t.y / 100) * H;
         g.save(); g.translate(x, y - w);
-        if (t.flip) { g.scale(-1, 1); g.drawImage(im, -w / 2, 0, w, w); } else g.drawImage(im, -w / 2, 0, w, w);
+        if (t.flip) g.scale(-1, 1);
+        g.translate(-w / 2, 0);
+        const cap = s.hat && t.hatOn ? hatBox(t.hatOn, s.hat) : null; const capIm = cap && await load(img(`hat_${s.hat}`));
+        if (cap?.back) drawHat(g, capIm, t.hatOn, s.hat, w);
+        g.drawImage(im, 0, 0, w, w);
+        if (cap && !cap.back) drawHat(g, capIm, t.hatOn, s.hat, w);
         g.restore();
       }
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
@@ -962,8 +969,8 @@ function HamsterRoom({ live = true }) {
   const houseThing = h.inHouse && !h.grabbed ? things.find((t) => t.key === 'house') : null;
   const houseDoor = houseThing && DOORS[houseThing.name] ? { ...houseThing, d: DOORS[houseThing.name] } : null;
   useEffect(() => { if (s.placed.house) { const n = slotImg('house', s.placed.house); if (DOORS[n]) { const im = new Image(); im.src = img(`door_${n}`); } } }, [s.placed.house]); // eslint-disable-line react-hooks/exhaustive-deps
-  const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); const { src, mask, fit: [dx, dy, k1] } = ovLayer(base, ovAct, OV_ORDER[ovStep]);
-    return { src, mask, x: sp.x + (dx + k1 / 2 - 0.5) * sp.w, y: sp.y - (1 - dy - k1) * sp.w * ar, w: sp.w * k1, z: zOfThing(base, sp, ar) + 1 }; })() : null;
+  const overlay = ovAct && ovOn[ovAct] ? (() => { const [k, base] = ovOn[ovAct]; const sp = spotOf(s, k); const { src, mask, name: hatOn, hatMask, fit: [dx, dy, k1] } = ovLayer(base, ovAct, OV_ORDER[ovStep]);
+    return { src, mask, hatOn, hatMask: mask ?? hatMask, x: sp.x + (dx + k1 / 2 - 0.5) * sp.w, y: sp.y - (1 - dy - k1) * sp.w * ar, w: sp.w * k1, z: zOfThing(base, sp, ar) + 1 }; })() : null;
 
   const sc = SCENES[s.scene] ?? SCENES.room;
   const dim = false;
@@ -1000,7 +1007,7 @@ function HamsterRoom({ live = true }) {
               <img src={img(sideOpen ? 'icon_close' : 'icon_menu')} alt="" />
               {!sideOpen && Object.values(dots).some(Boolean) && <em />}
             </button>
-            {sideOpen && <div className="ham-menu">{[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'icon_games', '遊戲'], ['badges', 'icon_trophy', '成就'], ['profile', 'icon_pet', s.name.length > 3 ? '資料' : s.name], ['photo', 'icon_camera', '拍照'], ['scene', 'icon_scene', '場景']].map(([k, ic, l]) => (
+            {sideOpen && <div className="ham-menu">{[['signin', 'icon_signin', '簽到'], ['gacha', 'icon_gacha', '抽獎'], ['limited', 'icon_limited', '限定'], ['games', 'icon_games', '遊戲'], ['album', 'icon_album', '圖鑑'], ['badges', 'icon_trophy', '成就'], ['profile', 'icon_pet', s.name.length > 3 ? '資料' : s.name], ['photo', 'icon_camera', '拍照'], ['scene', 'icon_scene', '場景']].map(([k, ic, l]) => (
               <button key={k} type="button" onClick={() => { setSideOpen(false); if (k === 'photo') photo(); else setSheet(k); }}><img src={img(ic)} alt="" /><span>{l}</span>{dots[k] && <em />}</button>
             ))}</div>}
           </div>
@@ -1017,12 +1024,17 @@ function HamsterRoom({ live = true }) {
             onPointerDown={onDown(t.key)} onClick={() => guess(t.key)}
             style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, zIndex: t.z }} />
         ))}
-        {riding && <Ride k={h.ride.slice(4)} img={img} frame={OV_ORDER[rideStep]} style={{ left: `${riding.x}%`, top: `${riding.y}%`, width: `${riding.w}%`, zIndex: riding.z }} />}
+        {riding && <Ride k={h.ride.slice(4)} img={img} frame={OV_ORDER[rideStep]} hat={s.hat} style={{ left: `${riding.x}%`, top: `${riding.y}%`, width: `${riding.w}%`, zIndex: riding.z }} />}
         {!moving && !game && !holding && bigs.map((t) => (
           <button key={`t-${t.key}`} type="button" className="ham-bottle" aria-label={h.ride === t.key ? '叫牠下來' : `叫牠去玩${BIG[t.key.slice(4)].name}`} onClick={() => callRide(t.key)}
             style={{ left: `${t.x}%`, top: `${t.y - (1 - BIG_AT[t.key][1]) * t.w * ar}%`, width: `${t.w * 0.8}%`, height: `${t.w * ar * 0.8}%`, zIndex: t.z + 1 }} />
         ))}
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
+        {overlay && s.hat && (() => { // 帽子跟著家具上的動作圖層；翅膀在身體後面，所以要先畫
+          const back = hatBox(overlay.hatOn, s.hat)?.back;
+          const box = <div key="ovhat" className="ham-thing ham-hatbox" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z + (back ? 0 : 1), ...maskCss(overlay.hatMask) }}><Hat name={overlay.hatOn} hat={s.hat} img={img} /></div>;
+          return box;
+        })()}
         {overlay && <img className={`ham-thing${ovAct === 'wheel' ? ' ham-ov-tap' : ''}`} src={overlay.src} alt="" decoding="sync" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z, ...maskCss(overlay.mask) }}
           onPointerDown={ovAct === 'wheel' ? (e) => { // 跑輪上也能摸、能抓：先從跑輪下來，再照平常的摸摸／拖著走
             if (moving || game || holding) return;
@@ -1031,7 +1043,7 @@ function HamsterRoom({ live = true }) {
           } : undefined} />}
         {houseDoor && (
           <div className="ham-thing ham-door" role="button" aria-label="叫牠出來" onClick={() => { if (!moving && !game) wake(); }} style={{ left: `${houseDoor.x}%`, top: `${houseDoor.y}%`, width: `${houseDoor.w}%`, zIndex: houseDoor.z + 1, WebkitMaskImage: `url(${img(`door_${houseDoor.name}`)})`, maskImage: `url(${img(`door_${houseDoor.name}`)})` }}>
-            <img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }} />
+            <span className="in" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }}><img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" /><Hat name={h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1'} hat={s.hat} img={img} /></span>
           </div>
         )}
         {!moving && Array.from({ length: dropsNow(s, now) }, (_, i) => { const p = dropSpot('d', i, s.dropsAt); return (
@@ -1099,8 +1111,11 @@ function HamsterRoom({ live = true }) {
             left: `${h.onWheel ? wheel.x - 1 : h.walk ? gaitAt(h.walk).x : h.x}%`, top: `${h.onWheel ? wheel.y - wheel.w * ar * 0.2 : h.walk ? gaitAt(h.walk).y : h.y}%`, width: h.onWheel ? `${wheel.w * 0.5}%` : h.inBed ? '21%' : '25%',
             zIndex: h.grabbed ? 2600 : h.onWheel ? zOfThing(slotImg('wheel', s.placed.wheel), wheel, ar) + 1 : h.inBed && s.placed.bed ? bedZ + 1 : depth(h.y), transition: `left ${h.dur}ms linear, top ${h.dur}ms linear`, opacity: moving ? 0.4 : ovAct === 'rest' ? 0 : 1, visibility: h.hidden || h.onWheel ? 'hidden' : 'visible',
           }}>
-          <img src={h.anim && !h.grabbed ? img(h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length]) : meSrc()} alt="" decoding="sync" draggable="false"
-            style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none', transformOrigin: '50% 88%' }} />
+          {(() => { const n = h.anim && !h.grabbed ? h.anim[Math.min(animFrame, h.anim.length * (h.loops ?? 99) - 1) % h.anim.length] : meName(); return (
+            <span className="ham-body" style={{ transform: h.grabbed ? `rotate(${tilt}deg)` : h.flip && !h.onWheel ? 'scaleX(-1)' : 'none' }}>
+              <img src={img(n)} alt="" decoding="sync" draggable="false" /><Hat name={n} hat={s.hat} img={img} />
+            </span>
+          ); })()}
           {meAct === 'hold' && h.food && h.food !== 'seed' && !h.anim && (() => { // 兩手捧著吃：食物跟著每一格的手
             const [cx, cy, fw] = HOLD_AT[OV_ORDER[meStep] - 1]; const x = (12 + cx * 360) / 3.84; const w = (fw * 360) / 3.84;
             return <img className="ham-held-food" src={img(`food_${h.food}`)} alt="" style={{ left: `${h.flip ? 100 - x : x}%`, top: `${(46 + cy * 360) / 3.84}%`, width: `${w}%` }} />;
@@ -1187,7 +1202,8 @@ function HamsterRoom({ live = true }) {
         </Sheet>
       )}
       {sheet === 'signin' && <SignInSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
-      {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} tryDo={tryDo} onClose={() => setSheet(null)} />}
+      {sheet === 'gacha' && <GachaSheet s={s} save={save} latest={latest} tryDo={tryDo} go={(k) => setSheet(k)} onClose={() => setSheet(null)} />}
+      {sheet === 'album' && <Album s={s} tryDo={tryDo} go={(k) => setSheet(k)} onClose={() => setSheet(null)} />}
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
@@ -1288,20 +1304,21 @@ function MythPicker({ s, tryDo }) {
   const [k0, setK] = useState(null);
   const cur = left.find((x) => x.key === k0) ?? left[0];
   if (!cur) return null;
-  const infoOf = (x) => ({ scene: SCENES, fur: FURS, pair: MYTH_PAIRS, big: BIG }[x.kind][x.key]);
+  const infoOf = (x) => ({ scene: SCENES, fur: FUR_PAIRS, pair: MYTH_PAIRS, big: BIG }[x.kind][x.key]);
   const name = infoOf(cur).name;
-  const Pic = ({ x, big }) => (x.kind === 'pair' ? <span className={`duo${big ? ' big' : ''}`}>{MYTH_PAIRS[x.key].keys.map((k) => <img key={k} src={img(k)} alt="" />)}</span> : x.kind === 'big' ? <img className={big ? 'big' : ''} src={img(`big_${x.key}`)} alt="" /> : x.kind === 'scene' ? <i className={`sc${big ? ' big' : ''}`} style={{ backgroundImage: big ? bgCss(SCENES[x.key]) : `url(${img(SCENES[x.key].day)})` }} /> : <img className={big ? 'big' : ''} src={imgFur('a_idle_1', x.key)} alt="" />);
+  const newFur = cur.kind === 'fur' ? FUR_PAIRS[cur.key].keys.find((k) => !s.furs?.[k]) : null;
+  const Pic = ({ x, big }) => (x.kind === 'pair' ? <span className={`duo${big ? ' big' : ''}`}>{MYTH_PAIRS[x.key].keys.map((k) => <img key={k} src={img(k)} alt="" />)}</span> : x.kind === 'fur' ? <span className={`duo${big ? ' big' : ''}`}>{FUR_PAIRS[x.key].keys.map((k) => <img key={k} src={imgFur('a_idle_1', k)} alt="" />)}</span> : x.kind === 'big' ? <img className={big ? 'big' : ''} src={img(`big_${x.key}`)} alt="" /> : x.kind === 'scene' ? <i className={`sc${big ? ' big' : ''}`} style={{ backgroundImage: big ? bgCss(SCENES[x.key]) : `url(${img(SCENES[x.key].day)})` }} /> : <img className={big ? 'big' : ''} src={imgFur('a_idle_1', x.key)} alt="" />);
   const pick = () => (cur.kind === 'pair' ? tryDo((x) => choosePair(x, cur.key), { text: '收進布置了', icon: MYTH_PAIRS[cur.key].keys[0], sub: left.filter((x) => x.kind === 'pair').length === 1 ? `收齊月光星河！場景多了「${SCENES.galaxy.name}」` : name })
     : cur.kind === 'big' ? tryDo((x) => chooseBig(x, cur.key), { text: name, icon: `big_${cur.key}`, sub: '收在布置的「大型」裡' })
     : cur.kind === 'scene'
     ? tryDo((x) => chooseScene(x, cur.key), { text: `來到${name}`, icon: 'icon_scene' })
-    : tryDo((x) => chooseFur(x, cur.key), { text: `換上${name}`, icon: furFile('a_idle_1', cur.key), sub: isReady(cur.key) ? undefined : '正在準備，好了自動換上' }));
+    : tryDo((x) => chooseFur(x, cur.key), { text: `拿到${name}`, icon: furFile('a_idle_1', newFur), sub: isReady(newFur) ? '點名字可以換' : '正在準備，好了自動換上' }));
   return (
     <div className="ham-furpick" style={{ '--tier': TIERS.myth.color }}>
       <span className="ham-tier-tag">神話</span>
-      <b>{cur.kind === 'pair' ? '月光星河，一次選兩件' : name}{s.furPicks > 1 ? `（可以選 ${s.furPicks} 次）` : ''}</b>
+      <b>{cur.kind === 'pair' ? '月光星河，一次選兩件' : cur.kind === 'fur' ? '毛色，一次選兩種' : name}{s.furPicks > 1 ? `（可以選 ${s.furPicks} 次）` : ''}</b>
       {Pic({ x: cur, big: true })}
-      <button type="button" className="btn primary block" onClick={pick}>{cur.kind === 'pair' ? '就選這兩件' : `就選${name}`}</button>
+      <button type="button" className="btn primary block" onClick={pick}>{cur.kind === 'pair' ? '就選這兩件' : cur.kind === 'fur' ? '就選這兩種' : `就選${name}`}</button>
       {[['pair', '月光星河'], ['big', '大型家具'], ['scene', '場景'], ['fur', '毛色']].map(([kind, label]) => { const list = left.filter((x) => x.kind === kind); return list.length > 0 && (
         <section key={kind}>
           <h4 className="ham-h4">{label}</h4>
@@ -1373,12 +1390,14 @@ const HamEmpty = ({ pose, text, btn, onClick }) => <div className="ham-empty"><i
 /** 點名字：倉鼠的資料。改名、換毛色、個性、日記都在這 */
 function ProfileSheet({ s, today, tryDo, go: open, onClose }) {
   const [name, setName] = useState(s.name);
+  const fresh = useRef(new Set(s.fresh)).current;
+  useEffect(() => () => { if ([...fresh].some((k) => k.startsWith('hat_'))) tryDo((x) => ({ ...x, fresh: x.fresh.filter((k) => !k.startsWith('hat_')) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const rename = () => { const n = name.trim().slice(0, 12); if (n && n !== s.name) tryDo((x) => ({ ...x, name: n }), { text: `以後就叫${n}`, icon: 'hamster_front' }); else setName(s.name); };
   const dates = Object.keys(s.diary).sort().reverse().slice(0, 30);
   return (
     <Sheet title={`${s.name}的資料`} onClose={() => { rename(); onClose(); }}>
       <div className="ham-id">
-        <img src={s.fur ? imgFur('a_idle_1', s.fur) : rawImg('a_idle_1')} alt="" />
+        <span className="ham-body"><img src={s.fur ? imgFur('a_idle_1', s.fur) : rawImg('a_idle_1')} alt="" /><Hat name="a_idle_1" hat={s.hat} img={img} /></span>
         <div>
           <input className="ham-rename" aria-label="名字" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           <p><span>{s.trait}</span><span>最愛 {s.favKnown ? FOODS[s.fav].name : '？'}</span></p>
@@ -1390,6 +1409,21 @@ function ProfileSheet({ s, today, tryDo, go: open, onClose }) {
         <div><b>{s.run.km.toFixed(1)}</b><span>總共跑（公里）</span></div>
       </div>
       <section className="ham-ach-group">
+        <h3>頭飾<span>{Object.values(s.hats).filter(Boolean).length}／{Object.keys(HATS).length}</span></h3>
+        <div className="ham-furs">
+          {[null, ...Object.keys(HATS).sort((a, b) => !!s.hats[b] - !!s.hats[a])].map((k) => {
+            const own = !k || s.hats[k]; const on = s.hat === k;
+            return (
+              <button key={k ?? 'none'} type="button" className={`${on ? 'on' : ''}${own ? '' : ' lock'}`} aria-pressed={on}
+                onClick={() => (own ? !on && tryDo((x) => wearHat(x, k), { text: k ? `戴上${HATS[k].name}` : '拿下來了', icon: k ? `hat_${k}` : 'hamster_front' }) : open('gacha'))}>
+                {k ? <img src={img(`hat_${k}`)} alt="" /> : <span className="ham-nohat">✕</span>}<span>{k ? HATS[k].name : '不戴'}</span>{!own && <em style={{ background: TIERS[HATS[k].tier].color }}>{TIERS[HATS[k].tier].name}</em>}
+                {fresh.has(`hat_${k}`) && <i className="ham-new">NEW</i>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <section className="ham-ach-group">
         <h3>毛色<span>{Object.values(s.furs ?? {}).filter(Boolean).length}／{Object.keys(FURS).length}</span></h3>
         {s.furPicks > 0 && <MythPicker s={s} tryDo={tryDo} />}
         <div className="ham-furs">
@@ -1398,7 +1432,7 @@ function ProfileSheet({ s, today, tryDo, go: open, onClose }) {
             return (
               <button key={k ?? 'base'} type="button" className={`${on ? 'on' : ''}${own ? '' : ' lock'}`} aria-pressed={on}
                 onClick={() => (own ? !on && tryDo((x) => setFur(x, k), { text: k ? FURS[k].name : '銀狐', icon: k ? furFile('a_idle_1', k) : rawImg('a_idle_1'), sub: k && !isReady(k) ? '正在準備，好了自動換上' : undefined }) : open('gacha'))}>
-                <img src={k ? imgFur('a_idle_1', k) : rawImg('a_idle_1')} alt="" /><span>{k ? FURS[k].name : '銀狐'}</span>{!own && <em>神話</em>}
+                <img src={k ? imgFur('a_idle_1', k) : rawImg('a_idle_1')} alt="" /><span>{k ? FURS[k].name : '銀狐'}</span>{!own && <em style={{ background: TIERS.myth.color }}>神話</em>}
               </button>
             );
           })}
@@ -1437,40 +1471,35 @@ function SignInSheet({ s, today, tryDo, onClose }) {
   );
 }
 
-function GachaSheet({ s, save, latest, tryDo, onClose }) {
+function GachaSheet({ s, save, latest, tryDo, go: open, onClose }) {
   const { toast } = useHam();
   const [prize, setPrize] = useState(null);
   const [spin, setSpin] = useState(false); const [put, setPut] = useState(false);
-  const [capColor, setCapColor] = useState('red');
+  const [ball, setBall] = useState('secret'); // 先是看不出來的鎖球，再變成那一級的扭蛋
   const poolNow = useMemo(() => drawPool(s, ART), [s]);
-  const focus = focusSet(s);
-  const nextRare = poolNow.filter((p) => p.tier === 'legend').reduce((a, p) => (a && a.w >= p.w ? a : p), null);
+  const focus = focusSet(s); const counts = tierCounts(s);
+  const nextRare = poolNow.filter((p) => p.tier === 'legend' && p.kind !== 'seeds').reduce((a, p) => (a && a.w >= p.w ? a : p), null);
   const go1 = (useTicket) => {
     try {
       const r = draw(latest.current, { useTicket, availableArt: ART });
-      setCapColor(r.prize.tier === 'legend' || r.prize.tier === 'myth' ? 'gold' : r.prize.tier === 'epic' || r.prize.tier === 'rare' ? 'blue' : 'red');
+      setBall('secret'); setTimeout(() => setBall(r.prize.tier), 650);
       setSpin(true); setPrize(null); setPut(false);
-      setTimeout(() => { save(r.s); setPrize(r.prize); setSpin(false); }, 900);
+      setTimeout(() => { save(r.s); setPrize(r.prize); setSpin(false); }, 1350);
     } catch (e) { toast(e.message); }
   };
   return (
     <Sheet title="抽獎" onClose={onClose}>
       <div className={`ham-gacha${spin ? ' spin' : ''}`}>
-        {spin ? <img className="ham-cap" src={img(`capsule_${capColor}`)} alt="" /> : s.furPicks > 0 && (!prize || prize.kind === 'fur') ? <MythPicker s={s} tryDo={tryDo} /> : prize && prize.kind !== 'fur' ? (
+        {spin ? <img key={ball} className={`ham-cap${ball === 'secret' ? '' : ' open'}`} src={img(`ball_${ball}`)} alt="" /> : s.furPicks > 0 && (!prize || prize.kind === 'fur') ? <MythPicker s={s} tryDo={tryDo} /> : prize && prize.kind !== 'fur' ? (
           <div className={`ham-prize tier-${prize.tier}`} style={{ '--tier': TIERS[prize.tier]?.color }}>
             <span className="ham-tier-tag">{TIERS[prize.tier]?.name}</span>
-            <img className="ham-cap-open" src={img('capsule_open')} alt="" />
-            {prize.kind === 'seeds' && <img src={img('icon_coin')} alt="" />}
-            {prize.kind === 'food' && <img src={img(`food_${prize.key}`)} alt="" />}
-            {(prize.kind === 'deco' || prize.kind === 'rare') && <img src={img(RARES[prize.key]?.slot || RARES[prize.key] ? prize.key : decoImg(prize.key))} alt="" />}
-            {prize.kind === 'card' && <img src={img('icon_signin')} alt="" />}
-            {prize.kind === 'themed' && <img src={img(prize.key)} alt="" />}
+            <span className="ham-fr big" style={{ '--fr': `url(${img(`frame_${prize.tier}`)})` }}><img src={img(prize.kind === 'seeds' ? 'icon_coin' : prize.kind === 'food' ? `food_${prize.key}` : prize.kind === 'card' ? 'icon_signin' : prize.kind === 'hat' ? `hat_${prize.key}` : prize.kind === 'deco' ? decoImg(prize.key) : prize.key)} alt="" /></span>
             <b>{prize.label}</b>
             {prize.kind === 'rare' && setDone(s, GEM) && <span className="ham-setdone">收齊{GEM_SET.name}！</span>}
             {isLegendSet(prize.theme) && setDone(s, prize.theme) && <span className="ham-setdone">收齊{THEMES[prize.theme].name}！場景多了「{SCENES[THEMES[prize.theme].scene].name}」</span>}
-            {['deco', 'rare', 'themed'].includes(prize.kind) && (put
-              ? <span className="ham-owned">✓ 擺進房間了</span>
-              : <><span className="small muted">收進布置了</span><button type="button" className="btn small" onClick={() => { if (tryDo((x) => placePrize(x, prize))) setPut(true); }}>擺出來</button></>)}
+            {['deco', 'rare', 'themed', 'hat'].includes(prize.kind) && (put
+              ? <span className="ham-owned">{prize.kind === 'hat' ? '✓ 戴上了' : '✓ 擺進房間了'}</span>
+              : <><span className="small muted">{prize.kind === 'hat' ? '點名字可以換' : '收進布置了'}</span><button type="button" className="btn small" onClick={() => { if (tryDo((x) => placePrize(x, prize))) setPut(true); }}>{prize.kind === 'hat' ? '戴上' : '擺出來'}</button></>)}
           </div>
         ) : <img className="ham-machine" src={img('gacha_machine')} alt="" />}
       </div>
@@ -1480,7 +1509,7 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
       </div>
       <div className="ham-pities">
         {[
-          poolNow.some((p) => p.tier === 'myth') && ['myth', (() => { const x = mythLeft(s)[0]; return x.kind === 'pair' ? img(MYTH_PAIRS[x.key].keys[0]) : x.kind === 'scene' ? img('icon_scene') : x.kind === 'big' ? img(`big_${x.key}`) : imgFur('a_idle_1', x.key); })(), s.stats.sinceMyth ?? 0, MYTH_PITY],
+          poolNow.some((p) => p.kind === 'fur') && ['myth', (() => { const x = mythLeft(s)[0]; return x.kind === 'pair' ? img(MYTH_PAIRS[x.key].keys[0]) : x.kind === 'scene' ? img('icon_scene') : x.kind === 'big' ? img(`big_${x.key}`) : imgFur('a_idle_1', FUR_PAIRS[x.key].keys[0]); })(), s.stats.sinceMyth ?? 0, MYTH_PITY],
           nextRare && ['legend', img(nextRare.key), s.stats.sinceRare, PITY],
         ].filter(Boolean).map(([t, icon, n, max]) => (
           <div key={t} className="ham-pity" style={{ '--tier': TIERS[t].color, '--p': `${Math.max(2, (n / max) * 100)}%` }}>
@@ -1489,41 +1518,17 @@ function GachaSheet({ s, save, latest, tryDo, onClose }) {
           </div>
         ))}
       </div>
-      {(() => {
-        const pool = poolNow;
-        const total = pool.reduce((a, p) => a + p.w, 0);
-        const srcOf = (p) => (p.kind === 'seeds' ? 'icon_coin' : p.kind === 'food' ? `food_${p.key}` : p.kind === 'card' ? 'icon_signin' : p.kind === 'rare' || p.kind === 'themed' ? p.key : decoImg(p.key, s.seeds));
-        // 收藏品（稀有、史詩、傳說）：已經有的也列出來打勾，看得到收集進度；沒有的才在獎池裡
-        const pieces = (is) => Object.keys(THEMES).filter((th) => is(THEMES[th])).flatMap((th) => Object.keys(THEME_PRICE).filter((pc) => s.themed?.[`${pc}_${th}`]).map((pc) => ({ key: `${pc}_${th}`, src: `${pc}_${th}`, label: themedName(pc, th) })));
-        const owned = {
-          myth: pieces((t) => t.myth).concat(Object.keys(BIG).filter((k) => BIG[k].myth && s.decos[`big_${k}`]).map((k) => ({ key: k, src: `big_${k}`, label: BIG[k].name })), Object.keys(FURS).filter((k) => s.furs?.[k]).map((k) => ({ key: k, fur: k, src: 'a_idle_1', label: FURS[k].name }))).concat(MYTH_SCENES.filter((k) => s.scenes?.[k]).map((k) => ({ key: k, scene: k, label: SCENES[k].name }))),
-          legend: Object.keys(RARES).filter((k) => ART.has(k) && (RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k])).map((k) => ({ key: k, src: k, label: RARES[k].name })).concat(pieces((t) => t.legend)),
-          epic: pieces((t) => !t.scene),
-          rare: Object.keys(DECOS).filter((k) => !DECOS[k].basic && s.decos[k]).map((k) => ({ key: k, src: decoImg(k, s.seeds), label: DECOS[k].name })),
-        };
-        return Object.entries(TIERS).map(([tier, t]) => {
-          const items = pool.filter((p) => p.tier === tier);
-          const pct = (items.reduce((a, p) => a + p.w, 0) / total) * 100;
-          // 食物合成一格（16 種共用機率）
-          const shown = tier === 'myth' ? mythLeft(s).flatMap((x) => (x.kind === 'pair' ? MYTH_PAIRS[x.key].keys.filter((k) => !s.themed?.[k]).map((k) => ({ kind: 'themed', key: k, label: themedName(...k.split('_')) })) : [{ ...x, label: { scene: SCENES, fur: FURS, big: BIG }[x.kind][x.key].name }])) : items.filter((p, i) => p.kind !== 'food' || items.findIndex((q) => q.kind === 'food') === i);
-          const got = owned[tier] ?? [];
-          if (!shown.length && !got.length) return null;
-          const all = got.length + shown.length;
-          return (
-            <div key={tier} className="ham-tier" style={{ '--tier': t.color }}>
-              <div className="ham-tier-head"><b>{t.name}{tier === 'myth' ? '・抽到自選' : ''}{owned[tier] ? `　${got.length}／${all}` : ''}</b><span>{!shown.length ? '收齊了' : `${Number(pct.toFixed(1))}%`}</span></div>
-              {tier === 'myth' && shown.some((p) => p.kind === 'themed') && <p className="ham-tip">月光星河一次選兩件</p>}
-              {tier === 'legend' && focus && <p className="ham-tip">有一半機率是收最多的那套，現在是{setName(focus)}</p>}
-              <div className="ham-pool">
-                {shown.map((p, i) => (p.kind === 'food'
-                  ? <div key="food" className="ham-pool-item"><img src={img('food_strawberry')} alt="" /><span>各種食物</span></div>
-                  : <div key={i} className="ham-pool-item"><img loading="lazy" className={p.kind === 'scene' ? 'sc' : undefined} src={p.kind === 'fur' ? imgFur('a_idle_1', p.key) : p.kind === 'scene' ? img(SCENES[p.key].day) : img(p.kind === 'big' ? `big_${p.key}` : srcOf(p))} alt="" /><span>{p.label}</span></div>))}
-                {got.map((g) => <div key={`got-${g.key}`} className="ham-pool-item got"><img loading="lazy" className={g.scene ? 'sc' : undefined} src={g.fur ? imgFur(g.src, g.fur) : g.scene ? img(SCENES[g.scene].day) : img(g.src)} alt="" /><span>{g.label}</span><i className="ham-got">✓</i></div>)}
-              </div>
-            </div>
-          );
-        });
-      })()}
+      <div className="ham-odds">
+        {Object.entries(TIERS).map(([tier, t]) => { const [n, all] = counts[tier] ?? []; return (
+          <div key={tier} style={{ '--tier': t.color }}>
+            <img src={img(`ball_${tier}`)} alt="" />
+            <span><b>{t.name}{all && <em>{n}／{all}</em>}</b><small>{all && n === all ? `收齊了，改給${poolNow.find((p) => p.tier === tier)?.label ?? '瓜子福袋'}` : t.has}</small></span>
+            <strong>{RATES[tier]}%</strong>
+          </div>
+        ); })}
+      </div>
+      <p className="ham-tip" style={{ margin: '8px 4px 0', textAlign: 'left' }}>機率固定，收藏品不會重複。神話抽到自己選{focus ? `；傳說有 ${SET_FOCUS * 100}% 會出${setName(focus)}` : ''}</p>
+      <button type="button" className="ham-linkrow" style={{ marginTop: 10 }} onClick={() => open('album')}><img src={img('icon_album')} alt="" /><span><b>圖鑑</b><small>有哪些、還差哪些</small></span><em>›</em></button>
     </Sheet>
   );
 }
@@ -1710,10 +1715,50 @@ const TIER_NAME = { 1: '木頭', 2: '花園', 3: '花園豪華' };
 function Tabs({ value, onChange, options, end }) {
   return <div className="ham-tabs">{options.map(([k, l, ic, n]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}><img src={img(ic)} alt="" />{l}{n > 0 && <em />}</button>)}{end && <span className="end">{end}</span>}</div>;
 }
+/** 圖鑑：全部的收藏品，照品質用不同的框。深藍框＝抽不到、靠記帳或限時拿的 */
+function Album({ s, tryDo, go: open, onClose }) {
+  const [tab, setTab] = useState('look');
+  const T = (k) => (k === 'secret' ? MEMO : TIERS[k]);
+  const pcs = Object.keys(THEME_PRICE);
+  const setTier = (th) => (th === GEM || THEMES[th].legend ? 'legend' : THEMES[th].myth ? 'myth' : 'epic');
+  const groups = {
+    look: [
+      ['頭飾', Object.keys(HATS).map((k) => ({ key: k, tier: HATS[k].tier, src: img(`hat_${k}`), name: HATS[k].name, own: s.hats[k], how: '抽獎', use: () => tryDo((x) => wearHat(x, k), { text: `戴上${HATS[k].name}`, icon: `hat_${k}` }), on: s.hat === k }))],
+      ['毛色', Object.keys(FURS).map((k) => ({ key: k, tier: 'myth', src: imgFur('a_idle_1', k), name: FURS[k].name, own: s.furs?.[k], how: '神話自選', on: s.fur === k, use: () => tryDo((x) => setFur(x, k), { text: `換上${FURS[k].name}`, icon: furFile('a_idle_1', k) }) }))],
+    ],
+    set: [...MYTH_SETS, GEM, ...LEGEND_SETS, ...EPIC_SETS].map((th) => [setName(th), th === GEM
+      ? Object.keys(RARES).map((k) => ({ key: k, tier: 'legend', src: img(k), name: RARES[k].name, own: RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k], how: '抽獎' }))
+      : pcs.map((pc) => ({ key: `${pc}_${th}`, tier: setTier(th), src: img(`${pc}_${th}`), name: themedName(pc, th).replace(THEMES[th].name, ''), own: s.themed?.[`${pc}_${th}`], how: THEMES[th].myth ? '神話自選' : '抽獎' }))]),
+    big: [['大型家具', Object.keys(BIG).map((k) => ({ key: k, tier: BIG[k].myth ? 'myth' : BIG[k].set ? setTier(BIG[k].set) : 'secret', src: img(`big_${k}`), name: BIG[k].name, own: s.decos[`big_${k}`], how: bigHow(k) }))]],
+    deco: [
+      ['裝飾', Object.keys(DECOS).filter((k) => !DECOS[k].basic).map((k) => ({ key: k, tier: 'rare', src: img(decoImg(k, s.seeds)), name: DECOS[k].name, own: s.decos[k], how: '抽獎' }))],
+      ['節日限定', FESTIVALS.flatMap((f) => Object.keys(f.items).map((k) => ({ key: k, tier: 'secret', src: img(k), name: f.items[k].name, own: s.decos[k], how: f.name })))],
+    ],
+    scene: [['場景', Object.keys(SCENES).map((k) => ({ key: k, tier: SCENES[k].myth ? 'myth' : SCENES[k].set ? setTier(SCENES[k].set) : 'secret', sc: true, src: img(SCENES[k].day), name: SCENES[k].name, own: sceneOpen(s, k), how: SCENES[k].set ? `收齊${setName(SCENES[k].set)}` : SCENES[k].myth ? '神話自選' : `${SCENES[k].stars} 顆星星` }))]],
+  };
+  const all = Object.values(groups).flat().flatMap(([, l]) => l); const have = all.filter((x) => x.own).length;
+  return (
+    <Sheet title="圖鑑" onClose={onClose}>
+      <div className="ham-alb-top"><img src={img('icon_album')} alt="" /><div><b>{have}<small>／{all.length} 件</small></b><div className="ham-meter-line"><i style={{ width: `${(have / all.length) * 100}%` }} /></div></div></div>
+      <div className="ham-alb-key">{['myth', 'legend', 'epic', 'rare', 'secret'].map((k) => <span key={k} style={{ '--tier': T(k).color }}>{T(k).name}</span>)}</div>
+      <div className="ham-tabs five">{[['look', '造型'], ['set', '家具'], ['big', '大型'], ['deco', '裝飾'], ['scene', '場景']].map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {groups[tab].map(([title, list]) => (
+        <section key={title}>
+          <h4 className="ham-h4">{title}<span className="n">{list.filter((x) => x.own).length}／{list.length}</span></h4>
+          <div className="ham-alb">
+            {list.map((x) => { const body = <><span className="ham-fr" style={{ '--fr': `url(${img(`frame_${x.tier}`)})` }}><img loading="lazy" className={x.sc ? 'sc' : undefined} src={x.src} alt="" /></span><b>{x.name}</b><small>{x.on ? '使用中' : x.own ? T(x.tier).name : x.how}</small></>;
+              return x.use && x.own ? <button key={x.key} type="button" style={{ '--tier': T(x.tier).color }} onClick={x.use} aria-pressed={!!x.on}>{body}</button> : <div key={x.key} className={x.own ? '' : 'no'} style={{ '--tier': T(x.tier).color }}>{body}</div>; })}
+          </div>
+        </section>
+      ))}
+      <button type="button" className="ham-linkrow" style={{ marginTop: 14 }} onClick={() => open('gacha')}><img src={img('gacha_machine')} alt="" /><span><b>去抽獎</b><small>券 {s.tickets} 張、瓜子 {s.seeds}</small></span><em>›</em></button>
+    </Sheet>
+  );
+}
 function Decorate({ s, tryDo, onClose, onMove }) {
   const [tab, setTab] = useState('furniture');
   const fresh = useRef(new Set(s.fresh)).current; // 這次打開看得到 NEW，關掉就算看過
-  useEffect(() => () => { if (fresh.size) tryDo((x) => ({ ...x, fresh: [] })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if ([...fresh].some((k) => !k.startsWith('hat_'))) tryDo((x) => ({ ...x, fresh: x.fresh.filter((k) => k.startsWith('hat_')) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const themesOf = (piece) => Object.keys(THEMES).filter((th) => s.themed?.[`${piece}_${th}`]);
   const slots = Object.keys(FURNITURE).map((slot) => ({
     slot, title: FURNITURE[slot].name, off: () => tryDo((x) => place(x, slot, 0)),

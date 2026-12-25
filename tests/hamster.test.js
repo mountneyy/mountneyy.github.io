@@ -372,14 +372,14 @@ test('砂盆當家具：收起來、原本款、主題款', () => {
 });
 
 import { RARES as RARES_T, TIERS as TIERS_T } from '../src/lib/hamster.js';
-test('抽獎：品質機率固定（傳說 3.5%），上一抽是什麼都不會讓其他級變高', () => {
+test('抽獎：品質機率固定（傳說 3%），上一抽是什麼都不會讓其他級變高', () => {
   const art = new Set(Object.keys(RARES_T));
   for (const last of [null, 'seeds:10', 'food:apple']) {
     const base = { ...ensure(initHamster(0)), seeds: 1e6, stats: { ...ensure(initHamster(0)).stats, lastPrize: last } };
     const count = {}; const N = 2000;
     for (let i = 0; i < N; i++) { const t = drawG(base, { availableArt: art, rnd: (i + 0.5) / N }).prize.tier; count[t] = (count[t] ?? 0) + 1; }
-    expect(count.legend / N).toBeCloseTo(0.035, 3);
-    expect(count.epic / N).toBeCloseTo(0.07, 3); expect(count.myth / N).toBeCloseTo(0.01, 3);
+    expect(count.legend / N).toBeCloseTo(0.03, 3);
+    expect(count.epic / N).toBeCloseTo(0.09, 3); expect(count.myth / N).toBeCloseTo(0.01, 3);
     expect(Object.keys(count).every((t) => TIERS_T[t])).toBe(true);
   }
 });
@@ -409,7 +409,7 @@ test('補償：沒有的裝飾才加、直接擺出來，瓜子抽獎券加上�
   expect(f.furs).toEqual({ caramel: true });
 });
 
-test('神話毛色：1%、抽到直接換上、200 抽保底、全拿到就不出', async () => {
+test('神話毛色：1%、一次兩種、抽到直接換上、保底、全拿到就改給福袋', async () => {
   const { draw, drawPool, initHamster, ensure, setFur, chooseFur, MYTH_PITY, RARES } = await import('../src/lib/hamster.js');
   const { FURS } = await import('../src/lib/fur.js');
   const s = ensure({ ...initHamster(0), seeds: 10000 });
@@ -417,20 +417,21 @@ test('神話毛色：1%、抽到直接換上、200 抽保底、全拿到就不�
   const total = pool.reduce((a, p) => a + p.w, 0);
   const myth = pool.filter((p) => p.tier === 'myth').reduce((a, p) => a + p.w, 0);
   expect(myth / total).toBeCloseTo(0.01, 6);
-  expect(pool.filter((p) => p.tier === 'legend').reduce((a, p) => a + p.w, 0) / total).toBeCloseTo(0.035, 6); // 傳說 3.5%
+  expect(pool.filter((p) => p.tier === 'legend').reduce((a, p) => a + p.w, 0) / total).toBeCloseTo(0.03, 6); // 傳說 3%
   const near = { ...s, stats: { ...s.stats, sinceMyth: MYTH_PITY - 1 } };
   const r = draw(near, { rnd: 0.5 });
   expect(r.prize.kind).toBe('fur');
   expect(r.s.furPicks).toBe(1); expect(r.s.furs?.peach).toBeUndefined();
-  const c = chooseFur(r.s, 'peach'); // 自己選
-  expect(c.fur).toBe('peach'); expect(c.furs).toEqual({ peach: true }); expect(c.furPicks).toBe(0);
-  expect(() => chooseFur(c, 'matcha')).toThrow(); expect(() => chooseFur({ ...c, furPicks: 1 }, 'peach')).toThrow('已經有');
+  const c = chooseFur(r.s, 'brownsugar+peach'); // 自己選，一次兩種
+  expect(c.fur).toBe('brownsugar'); expect(c.furs).toEqual({ brownsugar: true, peach: true }); expect(c.furPicks).toBe(0);
+  expect(() => chooseFur(c, 'moonblue+matcha')).toThrow(); expect(() => chooseFur({ ...c, furPicks: 1 }, 'brownsugar+peach')).toThrow('已經有');
+  expect(chooseFur({ ...s, furs: { milktea: true }, furPicks: 1 }, 'caramel+milktea').fur).toBe('caramel'); // 有一種了就拿另一種
   // 剩一種又還有一次沒選：不再出
   const scenes = { train: true, festival: true }; const themed = Object.fromEntries(Ham.themedLeft(s, ['galaxy']).map((k) => [k, true])); const decos = Object.fromEntries(Object.keys(Ham.BIG).map((k) => [`big_${k}`, { placed: false }]));
-  expect(drawPool({ ...s, scenes, themed, decos, furPicks: 1, furs: Object.fromEntries(Object.keys(FURS).slice(1).map((k) => [k, true])) }, new Set()).some((p) => p.tier === 'myth')).toBe(false);
+  expect(drawPool({ ...s, scenes, themed, decos, furPicks: 1, furs: Object.fromEntries(Object.keys(FURS).slice(1).map((k) => [k, true])) }, new Set()).some((p) => p.kind === 'fur')).toBe(false);
   expect(r.s.stats.sinceMyth).toBe(0);
   const all = { ...s, scenes, themed, decos, furs: Object.fromEntries(Object.keys(FURS).map((k) => [k, true])) };
-  expect(drawPool(all, new Set()).some((p) => p.tier === 'myth')).toBe(false);
+  expect(drawPool(all, new Set()).some((p) => p.kind === 'fur')).toBe(false);
   expect(() => setFur(s, 'caramel')).toThrow();
   expect(setFur(all, null).fur).toBe(null);
 });
@@ -554,12 +555,16 @@ describe('抽獎管好看、商店管好用', async () => {
     const s = { ...base, placed: { ...base.placed, wheel: 'r' }, owned: { ...base.owned, wheel: 1 }, run: { ...base.run, km: 5, at: T } };
     expect(H.runTick(s, T + 4 * H.HOUR).run.km).toBeCloseTo(6, 3);
   });
-  test('主題家具 7%，收齊就不再出；沒有主題保底', () => {
+  test('每一級機率固定：收齊了改給瓜子福袋，加起來永遠 100', () => {
     const base = Ham.ensure(Ham.initHamster(0)); const art = new Set(Object.keys(Ham.RARES));
     const sum = (x, f) => Ham.drawPool(x, art).filter(f).reduce((a, p) => a + p.w, 0);
     const b = { ...base, signin: { ...base.signin, cards: 0 } };
-    expect(sum(b, () => true)).toBeCloseTo(100); expect(sum(b, (p) => p.tier === 'epic')).toBeCloseTo(7); expect(sum(b, (p) => p.tier === 'legend')).toBeCloseTo(3.5);
-    expect(sum({ ...b, themed: Object.fromEntries(Ham.themedLeft(b).map((k) => [k, true])) }, (p) => p.tier === 'epic')).toBe(0);
+    expect(sum(b, () => true)).toBeCloseTo(100); expect(sum(b, (p) => p.tier === 'epic')).toBeCloseTo(9); expect(sum(b, (p) => p.tier === 'legend')).toBeCloseTo(3);
+    const epicDone = { ...b, themed: Object.fromEntries(Ham.themedLeft(b).map((k) => [k, true])), hats: Object.fromEntries(Object.keys(Ham.HATS).map((k) => [k, true])) };
+    const ep = Ham.drawPool(epicDone, art).filter((p) => p.tier === 'epic'); expect(ep.length).toBe(1); expect(ep[0]).toMatchObject({ kind: 'seeds', n: Ham.BAG.epic, w: Ham.RATES.epic });
+    expect(sum(epicDone, () => true)).toBeCloseTo(100); expect(sum({ ...b, signin: { ...b.signin, cards: 3 } }, () => true)).toBeCloseTo(100);
+    expect(Object.values(Ham.RATES).reduce((a, x) => a + x, 0)).toBe(100);
+    for (const [t, v] of Object.entries(Ham.RATES)) expect(sum(b, (p) => p.tier === t)).toBeCloseTo(v, 6);
     expect(Ham.draw({ ...b, seeds: 50, stats: { ...b.stats, sinceEpic: 99 } }, { availableArt: art, rnd: 0 }).prize.tier).toBe('common');
   });
 });
@@ -576,7 +581,7 @@ test('整套特效：同一套 8 件都擺著才有，換掉一件就沒有', ()
   expect(Ham.fullTheme(Ham.ensure(Ham.initHamster(0)))).toBe(null);
 });
 
-test('傳說套：收最多的那套佔傳說一半；30 抽內必出；收齊才送場景', () => {
+test('傳說套：收最多的那套佔傳說六成；40 抽內必出；收齊才送場景', () => {
   const art = new Set(Object.keys(Ham.RARES));
   const base = { ...Ham.ensure(Ham.initHamster(0)), seeds: 1e6 };
   const w = (s, f) => Ham.drawPool(s, art).filter(f).reduce((a, p) => a + p.w, 0);
@@ -584,8 +589,8 @@ test('傳說套：收最多的那套佔傳說一半；30 抽內必出；收齊�
   expect(Ham.drawPool(base, art).filter((p) => p.tier === 'legend').length).toBe(45);
   const s = { ...base, themed: { house_shell: true, bed_shell: true, house_cake: true } };
   expect(Ham.focusSet(s)).toBe('shell');
-  expect(w(s, (p) => p.tier === 'legend')).toBeCloseTo(3.5); expect(w(s, () => true)).toBeCloseTo(100);
-  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(3.5 * (0.5 + 0.5 * (6 / 42)), 6);
+  expect(w(s, (p) => p.tier === 'legend')).toBeCloseTo(3); expect(w(s, () => true)).toBeCloseTo(100);
+  expect(w(s, (p) => p.tier === 'legend' && p.theme === 'shell')).toBeCloseTo(3 * (0.6 + 0.4 * (6 / 42)), 6);
   const r = Ham.draw({ ...s, stats: { ...s.stats, sinceRare: Ham.PITY - 1 } }, { availableArt: art, rnd: 0.99 });
   expect(r.prize.tier).toBe('legend'); expect(r.s.stats.sinceRare).toBe(0); expect(r.s.themed[r.prize.key]).toBe(true);
   // 收齊：場景開了、不再是優先套、池子裡沒有這套
@@ -597,20 +602,21 @@ test('傳說套：收最多的那套佔傳說一半；30 抽內必出；收齊�
   expect(val(full, 'themed')).toBe(0); expect(val(full, 'rare')).toBe(8); expect(val(full, 'sets')).toBe(1);
   // 全部收齊之後，機率還是加起來 100，不會再出傳說
   // 最早的 5 件是一套「璀璨珍藏」，也在傳說；裝飾才是稀有
-  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(8);
+  expect(Ham.drawPool(base, art).filter((p) => p.kind === 'rare').every((p) => p.tier === 'legend')).toBe(true); expect(w(base, (p) => p.tier === 'rare')).toBeCloseTo(16);
   const g4 = { ...base, rares: { wheel: true, house: true, bed: true, tunnel: true } };
-  expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(3.5 * (0.5 + 0.5 / 41), 6); expect(w(g4, () => true)).toBeCloseTo(100);
+  expect(Ham.focusSet(g4)).toBe('gem'); expect(w(g4, (p) => p.key === 'rare_lamp')).toBeCloseTo(3 * (0.6 + 0.4 / 41), 6); expect(w(g4, () => true)).toBeCloseTo(100);
   const g5 = { ...g4, decos: { ...g4.decos, rare_lamp: { placed: false } } };
   expect(Ham.setDone(g5, 'gem')).toBe(true); expect(Ham.focusSet(g5)).toBe(null); expect(Ham.fullTheme(g5)).toBe(null); expect(Ham.fullTheme(Ham.placeTheme(g5, 'gem'))).toBe('gem');
   expect(() => Ham.placeTheme(base, 'gem')).toThrow();
   const done = { ...base, themed: Object.fromEntries([...Ham.themedLeft(base), ...Ham.themedLeft(base, Ham.LEGEND_SETS)].map((k) => [k, true])) };
-  expect(Ham.drawPool(done, new Set()).some((p) => p.tier === 'legend')).toBe(false);
+  expect(Ham.drawPool(done, new Set()).filter((p) => p.tier === 'legend').map((p) => p.kind)).toEqual(['seeds']);
+  expect(Ham.draw({ ...done, seeds: 100, stats: { ...done.stats, sinceRare: 500 } }, { rnd: 0.1 }).prize.tier).not.toBe('legend'); // 沒東西可保底就照平常抽
 });
 test('神話也可以選場景：選了就到那裡，不能重複選', () => {
   const s = { ...Ham.ensure(Ham.initHamster(0)), furPicks: 2 };
   expect(() => Ham.setScene(s, 'train')).toThrow('神話'); expect(() => Ham.chooseScene(s, 'ocean')).toThrow();
   const a = Ham.chooseScene(s, 'train'); expect(a.scene).toBe('train'); expect(a.furPicks).toBe(1); expect(Ham.sceneOpen(a, 'train')).toBe(true);
-  expect(() => Ham.chooseScene(a, 'train')).toThrow('已經有'); expect(Ham.mythLeft(a).length).toBe(20);
+  expect(() => Ham.chooseScene(a, 'train')).toThrow('已經有'); expect(Ham.mythLeft(a).length).toBe(17);
   expect(() => Ham.chooseScene({ ...s, furPicks: 0 }, 'train')).toThrow('自選');
 });
 test('傳說套和場景的圖都在', async () => {
@@ -652,4 +658,19 @@ test('大型家具：達成就送一次、神話自選、中間只留一個、�
   const { RIDE, rideImgs } = await import('../src/ui/Ride.jsx');
   expect(Object.keys(RIDE).sort()).toEqual(Object.keys(Ham.BIG).sort());
   for (const k of Object.keys(RIDE)) for (const n of [`big_${k}`, ...rideImgs(k)]) expect(await Bun.file(new URL(`../public/hamster/${n}.webp`, import.meta.url)).exists()).toBe(true);
+});
+test('頭飾：抽到先收著、可以戴上拿下、不重複；每張圖都有頭的位置', async () => {
+  let s = { ...Ham.ensure(Ham.initHamster(0)), seeds: 1e6 };
+  expect(s.hat).toBe(null); expect(() => Ham.wearHat(s, 'crown')).toThrow('還沒有');
+  const got = [];
+  for (let i = 0; i < 4000 && Object.keys(s.hats).length < Object.keys(Ham.HATS).length; i++) { const x = Ham.draw(s, { rnd: (i * 0.6180339) % 1 }); if (x.prize.kind === 'hat') { got.push(x.prize.key); expect(x.prize.tier).toBe(Ham.HATS[x.prize.key].tier); expect(x.s.hat).toBe(null); expect(x.s.fresh).toContain(`hat_${x.prize.key}`); } s = { ...x.s, seeds: 1e6 }; }
+  expect(got.length).toBe(Object.keys(Ham.HATS).length); expect(new Set(got).size).toBe(got.length);
+  expect(Ham.placePrize(s, { kind: 'hat', key: 'crown' }).hat).toBe('crown'); expect(Ham.wearHat(Ham.wearHat(s, 'egg'), null).hat).toBe(null);
+  expect(Ham.ensure({ ...s, hat: 'nope' }).hat).toBe(null);
+  const { HAT_AT } = await import('../src/lib/hatat.js'); const { HAT_FIT, hatAt } = await import('../src/ui/Hat.jsx');
+  expect(Object.keys(HAT_FIT).sort()).toEqual(Object.keys(Ham.HATS).sort());
+  for (const n of ['w_1', 'w_16', 'a_idle_1', 'a_sleep_2', 'a_sit_3', 'a_bath_1', 'hamster_t_melt', 'ov_tunnel_berry_peek_3', 'ov_wheel_berry_wheel_1']) expect(HAT_AT[n]?.length).toBe(8);
+  expect(hatAt('f_corn_3')).toEqual(hatAt('f_shrimp_3')); expect(hatAt('a_dig_3')).toBe(null); // 頭埋在木屑裡
+  for (const k of Object.keys(Ham.HATS)) expect(await Bun.file(new URL(`../public/hamster/hat_${k}.webp`, import.meta.url)).exists()).toBe(true);
+  for (const t of [...Object.keys(Ham.TIERS), 'secret']) for (const k of ['frame', 'ball']) expect(await Bun.file(new URL(`../public/hamster/${k}_${t}.webp`, import.meta.url)).exists()).toBe(true);
 });

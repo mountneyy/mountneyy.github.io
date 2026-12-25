@@ -1,3 +1,5 @@
+import { Hat } from './Hat.jsx';
+
 // 倉鼠在大型家具上玩：摩天輪會轉、木馬上下動、鞦韆會搖，其他的是牠在上面做動作
 // 圖：big_<名字> 是整件；bl_<名字>_<層> 是拆開的零件（跟整件同一個框，照順序疊起來等於整件）
 
@@ -33,7 +35,7 @@ const LAYERS = { wheel: 8, carousel: 5, swing: 2 };
 /** 要先載好的圖 */
 export const rideImgs = (k) => { const r = RIDE[k]; return [...Array.from({ length: LAYERS[r.type] ?? 0 }, (_, i) => `bl_${k}_${i + 1}`), ...[1, 2, 3].map((n) => `a_${r.pose}_${n}`)]; };
 /** 拍照：牠在房間裡的位置 */
-export const ridePhoto = (k, t, ar, img) => { const r = RIDE[k]; const top = r.y - FEET[r.pose] * r.s; return { src: img(`a_${r.pose}_${r.pose === 'sleep' ? 2 : 1}`), x: t.x + (r.x - 0.5) * t.w, y: t.y - (1 - top - r.s) * t.w * ar, w: t.w * r.s, z: t.z + 1 }; };
+export const ridePhoto = (k, t, ar, img) => { const r = RIDE[k]; const top = r.y - FEET[r.pose] * r.s; const name = `a_${r.pose}_${r.pose === 'sleep' ? 2 : 1}`; return { src: img(name), hatOn: name, x: t.x + (r.x - 0.5) * t.w, y: t.y - (1 - top - r.s) * t.w * ar, w: t.w * r.s, z: t.z + 1 }; };
 
 const FX = {
   note: <path d="M7 15.500V4.500l8-1.800v10.300" fill="none" stroke="#7a5a9a" strokeWidth="1.800" strokeLinejoin="round" />,
@@ -43,10 +45,15 @@ const FX = {
 };
 const NOTE_HEAD = <><ellipse cx="5.200" cy="15.700" rx="2.600" ry="2" fill="#7a5a9a" /><ellipse cx="13.200" cy="13.400" rx="2.600" ry="2" fill="#7a5a9a" /></>;
 
-export function Ride({ k, img, frame, style }) {
+export function Ride({ k, img, frame, style, hat }) {
   const r = RIDE[k];
   const L = (n, st) => <img key={n} className="l" src={img(`bl_${k}_${n}`)} alt="" draggable="false" style={st} />;
-  const me = <img key="me" className="me" src={img(`a_${r.pose}_${r.pose === 'sleep' ? 2 : frame}`)} alt="" decoding="sync" draggable="false" style={{ left: `${(r.x - r.s / 2) * 100}%`, top: `${(r.y - FEET[r.pose] * r.s) * 100}%`, width: `${r.s * 100}%` }} />;
+  const pose = `a_${r.pose}_${r.pose === 'sleep' ? 2 : frame}`;
+  const me = (
+    <span key="me" className="me" style={{ left: `${(r.x - r.s / 2) * 100}%`, top: `${(r.y - FEET[r.pose] * r.s) * 100}%`, width: `${r.s * 100}%` }}>
+      <img src={img(pose)} alt="" decoding="sync" draggable="false" /><Hat name={pose} hat={hat} img={img} />
+    </span>
+  );
   let body;
   if (r.type === 'wheel') {
     const o = { transformOrigin: `${r.axis[0]}% ${r.axis[1]}%` };
