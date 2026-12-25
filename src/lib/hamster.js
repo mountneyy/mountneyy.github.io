@@ -725,13 +725,13 @@ export function claimAllBadges(s0, days) {
 // 3. 傳說 40 抽內必出、神話 120 抽內必出。神話抽到自己選。
 // 4. 傳說可以指定一個系列，抽到傳說時八成是它（WANT）。
 // 數字怎麼來的：照這份程式模擬一整年（記帳、簽到、任務、遊戲、成就、種瓜子都算，扣掉食物和升級）。
-//   天天玩：第 5 天第一件傳說、第 20 天第一個神話、第 30 天第一套傳說，全部收齊約 3 個半月。
-//   隨手玩：第 10 天第一件傳說、第 33 天第一個神話、第 69 天第一套傳說，全部收齊約 9 個月。
+//   天天玩：約 1 週第一件傳說、2～3 週第一個神話、第 27 天第一套傳說，全部收齊約 3 個多月。
+//   隨手玩：第 11 天第一件傳說、約 1 個月第一個神話、第 52 天第一套傳說，全部收齊約 7 個月。
 export const DRAW_COST = 50;
 export const PITY = 40;            // 傳說
 export const MYTH_PITY = 120;      // 神話
 export const RATES = { common: 73, rare: 12, epic: 10, legend: 4, myth: 1 };
-export const BAG = { rare: 15, epic: 30, legend: 60, myth: 150 }; // 那一級收齊之後改給幾顆瓜子
+export const BAG = { rare: 50, epic: 80, legend: 200, myth: 500 }; // 那一級收齊之後改給幾顆瓜子：一定比下一級給的多（普通最多 40）；全部收齊時平均一抽還是要小於 50，不然瓜子會越抽越多
 /** 指定一個傳說系列：抽到傳說時八成是那個系列，兩成是別的（收齊 8 件平均要 10 件傳說；只給一半的話要 15 件） */
 export const WANT = 0.8;
 /** 獎品品質：名稱和顏色（邊框、扭蛋的圖是 frame_<級>、ball_<級>） */
@@ -837,7 +837,7 @@ export function drawPool(s0, availableArt) {
   const pool = [
     { w: 19, tier: 'common', kind: 'seeds', n: 10, label: '瓜子 ×10' },
     ...foods.map((k) => ({ w: 44 / foods.length, tier: 'common', kind: 'food', key: k, n: FOODS[k].price >= 18 ? 1 : 2, label: `${FOODS[k].name} ×${FOODS[k].price >= 18 ? 1 : 2}` })),
-    { w: card ? 6 : 10, tier: 'common', kind: 'seeds', n: 60, label: '瓜子 ×60' },
+    { w: card ? 6 : 10, tier: 'common', kind: 'seeds', n: 40, label: '瓜子 ×40' },
     ...(card ? [{ w: 4, tier: 'common', kind: 'card', n: 1, label: '補簽卡' }] : []),
     ...even('rare', decos.map((k) => ({ tier: 'rare', kind: 'deco', key: k, label: DECOS[k].name }))),
     ...even('epic', [...themed.map(([p, th]) => ({ tier: 'epic', kind: 'themed', key: `${p}_${th}`, piece: p, theme: th, label: themedName(p, th) })), ...hats('epic')]),

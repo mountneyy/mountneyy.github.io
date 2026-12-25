@@ -709,3 +709,11 @@ test('往前往後一層：只跟重疊的換，沒有就不能按', () => {
   const T = [box('a', 500, 50), box('b', 500, 52)]; expect(Ham.layerStep(T, 'a', 1)).toBe(510); expect(Ham.layerStep(T, 'b', 1)).toBe(null); expect(Ham.layerStep(T, 'b', -1)).toBe(490);
   expect(Ham.ensure(Ham.initHamster(0)).layer).toEqual({});
 });
+
+test('瓜子福袋：越稀有給越多，而且不會越抽越多', () => {
+  const s = Ham.ensure(Ham.initHamster(0)); const all = { ...s, themed: Object.fromEntries(Ham.themedLeft(s).concat(Ham.themedLeft(s, Ham.LEGEND_SETS), Ham.themedLeft(s, Ham.MYTH_SETS)).map((k) => [k, true])), rares: { wheel: true, house: true, bed: true, tunnel: true }, hats: Object.fromEntries(Object.keys(Ham.HATS).map((k) => [k, true])), decos: { ...s.decos, rare_lamp: { placed: false }, ...Object.fromEntries(Object.keys(Ham.DECOS).map((k) => [k, { placed: false }])) }, signin: { ...s.signin, cards: 3 } };
+  all.furPicks = Ham.mythLeft(all).length; const pool = Ham.drawPool(all, new Set(Object.keys(Ham.RARES))); // 每一級都收齊
+  const top = (t) => Math.max(...pool.filter((p) => p.tier === t && p.kind === 'seeds').map((p) => p.n)); const five = ['common', 'rare', 'epic', 'legend', 'myth'].map(top);
+  for (let i = 1; i < 5; i++) expect(five[i]).toBeGreaterThan(five[i - 1]);
+  expect(pool.filter((p) => p.kind === 'seeds').reduce((a, p) => a + (p.w / 100) * p.n, 0)).toBeLessThan(Ham.DRAW_COST);
+});
