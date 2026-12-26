@@ -12,6 +12,7 @@ import { makeFx } from './lib/fx.js';
 import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
 import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
+import { matchRecurring, merchantKey } from './lib/cardMatch.js';
 import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
 import { CURRENCIES, round2 } from './lib/money.js';
@@ -47,6 +48,7 @@ export function LedgerProvider({ backend, user, children }) {
   const [status, setStatus] = useState({ loading: true, error: null, offline: false });
   // 這次開 app 有沒有從伺服器讀到最新資料（秒開時畫面先用上次存的快照，那份可能是舊的，不能拿來寫回去）
   const [synced, setSynced] = useState(false);
+  const [dueAt, setDueAt] = useState(0);
   const syncedRef = useRef(false);
   const tablesRef = useRef(null);
   tablesRef.current = tables;
@@ -282,6 +284,7 @@ export function LedgerProvider({ backend, user, children }) {
       try { await loadShared(t); } catch (e) { warning = `股價、匯率讀取失敗：${friendlyError(e)}`; console.error(e); }
       setStatus({ loading: false, refreshing: false, error: null, offline: false, warning, at: Date.now() }); // at：最後一次整份讀完
       await syncRecurring(t);
+      setDueAt(Date.now()); // 到期的都產生好了，才能比對刷卡通知是不是同一筆
       await syncRealized();
     } catch (e) {
       // 畫面上已經有資料（剛才用快照打開的、或開著時斷線）就接著用
@@ -639,6 +642,20 @@ export function LedgerProvider({ backend, user, children }) {
     }
 
     const skipPending = (item) => updateRow('pending_items', item.id, { status: 'skipped' });
+
+    /** 這筆刷卡就是某個固定收支：只留固定收支那筆，並記住這家店，下次自動合併 */
+    async function sameAsRecurring(item, m) {
+      let date = m.date;
+      if (!m.item) { // 比預定日早扣款：提前產生這一次，日期用刷卡那天
+        date = localDate(item.payload.at);
+        await insertRows('pending_items', [{ source: 'recurring', recurring_id: m.rule.id, occurrence_index: m.k, due_date: date, payload: {} }], { ignoreDuplicates: true, onConflict: 'recurring_id,due_date' });
+        await updateRow('recurring_rules', m.rule.id, { next_index: m.k + 1 });
+      }
+      await skipPending(item);
+      const key = merchantKey(item.payload.merchant) || `#${m.rule.id}`; // last：那一次已經併過，同店再刷就是另一筆
+      const { [key]: _old, ...rest } = T().profiles[0]?.settings?.cardRules ?? {};
+      await updateSettings({ cardRules: Object.fromEntries([...Object.entries(rest), [key, { rule: m.rule.id, last: date }]].slice(-60)) });
+    }
 
     /** 股票成交：寫成交紀錄，並在交割日產生交割戶扣款／入帳（轉帳，不算收支） */
     async function saveTrade(form, original) {
@@ -1106,7 +1123,7 @@ export function LedgerProvider({ backend, user, children }) {
       applyBrokerPending, confirmTwDividend, skipTwDividend,
       setCategoryException, pastNotException,
       saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
-      confirmRecurring, skipPending, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
+      confirmRecurring, skipPending, sameAsRecurring, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
       updateSettings, payBill, undoBill, patchBook, syncSplit, saveOwnItem, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
     };
   }, [derived, insertRows, updateRow, removeRows, load]);
@@ -1124,6 +1141,20 @@ export function LedgerProvider({ backend, user, children }) {
       }
     })();
   }, [derived, actions, backend.kind]);
+
+  // 刷卡通知就是訂閱扣款（名稱、金額、帳戶都對得上）：併進固定收支那筆，不再問一次
+  const cardTried = useRef(new Set());
+  useEffect(() => {
+    if (!dueAt || !derived || !actions || backend.pending || status.offline) return;
+    const todo = derived.pending.filter((p) => p.source === 'card' && !cardTried.current.has(p.id));
+    todo.forEach((p) => cardTried.current.add(p.id));
+    (async () => {
+      for (const p of todo) {
+        const t = tablesRef.current; const m = matchRecurring(p, { ...t, settings: t.profiles[0]?.settings });
+        if (m?.sure) { try { await actions.sameAsRecurring(p, m); } catch (e) { console.warn('刷卡併入固定收支失敗', e); } }
+      }
+    })();
+  }, [dueAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 股票頁開著時每分鐘重讀股價（排程盤中每 10 分鐘寫一次）
   const refreshPrices = useCallback(() => (tablesRef.current ? loadShared(tablesRef.current) : Promise.resolve()), [loadShared]);

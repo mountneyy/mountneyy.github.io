@@ -18,6 +18,7 @@ import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
 import { HamsterInvite, HomeHamster } from './Hamster.jsx';
 import { POLICY_DATE } from '../config.js';
+import { matchRecurring, recurringMaybeDone } from '../lib/cardMatch.js';
 import { guessInbox } from '../lib/inboxGuess.js';
 
 const VIA = { notify: '推播', applepay: 'Apple Pay', sms: '簡訊', email: 'Email', shortcut: '捷徑' };
@@ -30,7 +31,7 @@ export function PendingList() {
   const [run, busy] = useAction();
   const [divSheet, setDivSheet] = useState(null);   // 機器人送來的股息：打開股利表單確認
   const [all, setAll] = useState(false);
-  const pend = useMemo(() => data.pending.map((p) => guessInbox(p, data)), [data]);
+  const pend = useMemo(() => data.pending.map((x) => { const p = guessInbox(x, data); return { ...p, match: matchRecurring(p, data), done: recurringMaybeDone(p, data) }; }), [data]);
   const divs = data.dividendDue.due;
   if (!data.pending.length && !divs.length) return null;
   const today = todayStr();
@@ -91,6 +92,7 @@ export function PendingList() {
   // 金額、帳戶、分類都清楚的可以一次記好；可能重複的、外幣的、券商的還是要一筆一筆看
   const twdAcc = (id) => data.accById.get(id)?.currency === 'TWD';
   const easy = pend.filter((p) => {
+    if (p.match || p.done) return false;
     if (p.source === 'card') return !p.payload?.maybe_dup && Number(p.payload?.amount) > 0 && twdAcc(p.payload?.account_id) && data.tree.byId.has(p.payload?.category_id);
     const rule = p.source === 'recurring' && data.recurring_rules.find((r) => r.id === p.recurring_id);
     return rule && p.due_date <= today && twdAcc(rule.account_id) && (!rule.to_account_id || twdAcc(rule.to_account_id));
@@ -107,6 +109,8 @@ export function PendingList() {
   async function skip(p) {
     if (await confirm('跳過這次，不記帳？', { ok: '跳過' })) run(() => actions.skipPending(p), '已跳過');
   }
+
+  const same = (p) => run(() => actions.sameAsRecurring(p, p.match), '已合併，沒有多記');
 
   return (
     <Section title={`待確認（${pend.length + divs.length}）`} action={easy.length > 1 && <button type="button" className="link" disabled={busy} onClick={confirmAll}>全部記好（{easy.length}）</button>}>
@@ -146,15 +150,17 @@ export function PendingList() {
             <div key={p.id} className="item" style={{ flexWrap: 'wrap' }}>
               <div className="main">
                 <div className="title">{title}</div>
-                <div className="sub">{dayLabel(p.due_date)}{p.due_date < today ? '（已過）' : ''} · {sub}</div>
+                <div className="sub">{dayLabel(p.due_date)}{p.due_date < today ? '（已過）' : ''} · {sub}{p.done ? ' · 可能已經記過' : ''}</div>
+                {p.match && <div className="sub ask">跟固定收支「{p.match.rule.name}」同一筆嗎？{p.match.diff ? `那邊是 ${fmt(p.match.rule.amount)}` : ''}</div>}
               </div>
               {rule && <Money value={rule.split && rule.type === 'expense' ? splitMine(rule.amount, rule.split) : rule.amount} currency={acc?.currency} tone={rule.type === 'expense' ? 'expense' : rule.type === 'income' ? 'income' : ''} />}
               {inbox && <Money value={p.payload?.amount} currency={p.payload?.currency ?? 'TWD'} tone={p.payload?.type === 'income' ? 'income' : 'expense'} />}
               <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
                 <button className="btn small" onClick={() => skip(p)} disabled={busy}>跳過</button>
-                <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>{p.source === 'broker' ? '檢查後確認' : inbox ? '確認' : '改金額'}</button>
+                {p.match && <button className="btn small primary" onClick={() => same(p)} disabled={busy}>同一筆</button>}
+                <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>{p.source === 'broker' ? '檢查後確認' : p.match ? '另外記' : inbox ? '確認' : '改金額'}</button>
                 {p.source === 'recurring' && <button className="btn small primary" onClick={() => quickConfirm(p)} disabled={busy}>確認</button>}
-                {card && p.payload?.account_id && p.payload?.category_id && <button className="btn small primary" onClick={() => quickCard(p)} disabled={busy}>記好</button>}
+                {card && !p.match && p.payload?.account_id && p.payload?.category_id && <button className="btn small primary" onClick={() => quickCard(p)} disabled={busy}>記好</button>}
               </div>
             </div>
           );

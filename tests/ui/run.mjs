@@ -183,6 +183,25 @@ const suites = {
     const n = db.transactions.length; await g.reload(); await g.waitForTimeout(2500); ok(db.transactions.length === n, '重新打開不會多記');
     ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
   },
+  /** 訂閱自動記了，刷卡通知隔天才來：不能記兩次 */
+  async twice() {
+    begin('訂閱和刷卡通知不重複');
+    const g = await phone(browser, { base: trial.url }); await demo(g);
+    const put = (fn) => g.evaluate(fn); const n = (await demoDb(g)).transactions.length;
+    await put(() => { const d = JSON.parse(localStorage['ledger.demo.v1']); const t = d.tables; const now = new Date(); const y = new Date(now - 864e5); const day = (x) => x.toLocaleDateString('sv'); const card = t.accounts.find((x) => x.type === 'credit_card'); const c = t.categories.find((x) => x.name === '娛樂').id;
+      const old = t.recurring_rules[0]; const uid = card.user_id; t.pending_items = [];
+      const rule = (id, name, amount, k, date) => t.recurring_rules.push({ ...old, id, user_id: uid, name, note: '', type: 'expense', amount, account_id: card.id, to_account_id: null, category_id: c, interval_unit: 'month', interval_count: 1, start_date: date, end_date: null, next_index: k, active: true, split: null });
+      rule('aaaaaaaa-0000-4000-8000-000000000001', 'Spotify', 77, 1, day(y)); rule('aaaaaaaa-0000-4000-8000-000000000002', '健身', 555, 0, day(new Date(+now + 2 * 864e5)));
+      const base = { user_id: uid, recurring_id: null, occurrence_index: null, created_at: now.toISOString(), resolved_at: null, status: 'pending', due_date: day(now) };
+      t.pending_items.push({ ...base, id: 'bbbbbbbb-0000-4000-8000-000000000001', source: 'recurring', recurring_id: 'aaaaaaaa-0000-4000-8000-000000000001', occurrence_index: 0, due_date: day(y), status: 'confirmed', payload: {} });
+      const cd = (i, merchant, amount) => t.pending_items.push({ ...base, id: `cccccccc-0000-4000-8000-00000000000${i}`, source: 'card', dedupe_key: `x${i}`, payload: { amount, currency: 'TWD', at: now.toISOString(), merchant, vias: ['notify'], account_id: card.id } });
+      cd(1, 'PAYPAL*SPOTIFY', 77); cd(2, '某某公司', 555); localStorage['ledger.demo.v1'] = JSON.stringify(d); });
+    await g.reload(); await g.waitForTimeout(1500); await g.go('home'); const st = async (i) => (await demoDb(g)).pending_items.find((p) => p.id.startsWith('cccc') && p.id.endsWith(String(i))).status;
+    ok(await until(async () => await st(1) === 'skipped') && (await demoDb(g)).transactions.length === n, '名稱金額都對：自動合併，沒多記');
+    ok((await g.innerText('.app')).includes('跟固定收支「健身」同一筆嗎？'), '只有金額一樣：問一下'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    await g.getByRole('button', { name: '同一筆', exact: true }).click(); ok(await until(async () => { const t = await demoDb(g); return await st(2) === 'skipped' && t.recurring_rules.at(-1).next_index === 1 && t.pending_items.some((p) => p.recurring_id === t.recurring_rules.at(-1).id && p.status === 'pending'); }), '提早扣款：固定收支那次先拿出來確認');
+    ok(await until(async () => !/同一筆嗎/.test(await g.innerText('.app')) && /健身/.test(await g.innerText('.app'))), '只剩固定收支那筆'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁左右滑換週：上下滑、歪著滑、沒記到開頭的都不能換 */
   async week() {
     begin('首頁換週');
