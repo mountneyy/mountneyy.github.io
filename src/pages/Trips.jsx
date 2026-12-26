@@ -264,7 +264,7 @@ function Detail({ trip, b = null, ledger = null }) {
   );
 }
 
-/** 旅行清單的列（「跟別人的錢」頁用） */
+/** 旅行清單的列（「分帳與欠款」頁用） */
 export function useTripRows() {
   const { data } = useLedger();
   const today = todayStr();

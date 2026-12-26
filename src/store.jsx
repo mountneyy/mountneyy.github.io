@@ -861,9 +861,9 @@ export function LedgerProvider({ backend, user, children }) {
     async function saveGroup(form, original) {
       const name = form.name.trim();
       const members = [...new Set(form.members.map((m) => m.trim()).filter(Boolean))];
-      if (!name) throw new Error('請填群組名稱');
+      if (!name) throw new Error('請填分帳本名稱');
       if (members.length < 2) throw new Error('至少要有你和另一個人');
-      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已經有同名的群組');
+      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已經有同名的分帳本');
       if (original) {
         const used = new Set([...(original.expenses ?? []).flatMap((e) => [e.payer, ...Object.keys(e.shares ?? {})]), ...(original.settles ?? []).flatMap((x) => [x.from, x.to])]);
         const gone = [...used].filter((m) => !members.includes(m));
@@ -886,7 +886,7 @@ export function LedgerProvider({ backend, user, children }) {
     /** 新增／修改一筆群組花費；accountId＝我付的時候從哪個帳戶，categoryId＝我那份的分類 */
     async function saveGroupExpense(groupId, form, { accountId, categoryId }, original) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到這個群組');
+      if (!group) throw new Error('找不到這本分帳本');
       const exp = { id: original?.id ?? uid(), date: form.date, desc: form.desc.trim() || '花費', payer: form.payer, amount: round2(Number(form.amount)), shares: form.shares };
       const err = checkExpense(exp);
       if (err) throw new Error(err);
@@ -908,7 +908,7 @@ export function LedgerProvider({ backend, user, children }) {
     /** 記一筆結清（例如小華還我 400）；跟我有關才記交易 */
     async function settleGroup(groupId, { from, to, amount, date }, accountId) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到這個群組');
+      if (!group) throw new Error('找不到這本分帳本');
       const settle = { id: uid(), date: date ?? todayStr(), from, to, amount: round2(Number(amount)) };
       if (!(settle.amount > 0)) throw new Error('請填金額');
       if ((from === '我' || to === '我') && !accountId) throw new Error('請選帳戶');
@@ -934,6 +934,17 @@ export function LedgerProvider({ backend, user, children }) {
         for (const t of T().transactions.filter((x) => ids.has(x.group_id) && x.counterparty === cur.name)) await updateRow('transactions', t.id, { counterparty: next.name });
       }
       return updateSettings({ splitBooks: cur ? booksOf().map((b) => (b.token === token ? next : b)) : [...booksOf(), next] });
+    }
+    /** 分帳本從我的清單拿掉（用它的旅行也解除）；已經記進我帳本的交易不動 */
+    const removeBook = (token) => {
+      const trips = T().profiles[0]?.settings?.trips ?? [];
+      return updateSettings({ splitBooks: booksOf().filter((b) => b.token !== token),
+        ...(trips.some((t) => t.book === token) ? { trips: trips.map(({ book, ...t }) => (book && book !== token ? { ...t, book } : t)) } : {}) });
+    };
+    /** 幫沒寫對象的代墊補上是誰（連同已經扣到它的還款） */
+    async function nameFriend(txns, name) {
+      const who = name.trim().slice(0, 20); if (!who) throw new Error('請填名字');
+      for (const t of txns) if (!t.counterparty?.trim()) await updateRow('transactions', t.id, { counterparty: who });
     }
     /** 分帳本一筆 → 我帳本的交易（帳戶、匯率、手續費、例外都算好） */
     function rowsFor(p, { book, people, meId, name }) {
@@ -1124,7 +1135,7 @@ export function LedgerProvider({ backend, user, children }) {
       setCategoryException, pastNotException,
       saveTxn, saveRefund, deleteTxn, saveGroup, deleteGroup, saveGroupExpense, deleteGroupExpense, settleGroup, deleteGroupSettle, saveAccount, saveCategory, saveTemplate, useInstantTemplate, saveRecurring,
       confirmRecurring, skipPending, sameAsRecurring, saveTrade, deleteTrade, saveDividend, deleteDividend, saveManualPrice,
-      updateSettings, payBill, undoBill, patchBook, syncSplit, saveOwnItem, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
+      updateSettings, payBill, undoBill, patchBook, removeBook, nameFriend, syncSplit, saveOwnItem, bulkInsert, insertRows, updateRow, removeRows, reorder, reload: load,
     };
   }, [derived, insertRows, updateRow, removeRows, load]);
 

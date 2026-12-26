@@ -183,6 +183,22 @@ const suites = {
     const n = db.transactions.length; await g.reload(); await g.waitForTimeout(2500); ok(db.transactions.length === n, '重新打開不會多記');
     ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
   },
+  /** 分帳本刪得掉、刪了不會又跑回來；沒寫名字的代墊可以補名字 */
+  async people() {
+    begin('刪分帳本、補名字');
+    const fake = new FakeSupabase(makeDb({ txns: 0 })); const db = fake.db; const g = await phone(browser, { base: app.url, fake }); await login(g); const sheet = g.locator('.sheet'); const books = () => db.profiles[0].settings.splitBooks ?? [];
+    const make = async (name) => { await g.go('people'); await g.waitForTimeout(400); const b = g.getByRole('button', { name: '開始' }); await (await b.count() ? b : g.getByRole('button', { name: '新增' })).click(); await sheet.locator('.item', { hasText: '分帳本' }).first().click(); await g.getByLabel('名稱', { exact: true }).fill(name); await g.getByLabel('你的名字').fill('小綠'); await sheet.getByRole('button', { name: '建立' }).click(); await until(() => books().some((x) => x.name === name)); await g.waitForTimeout(900); };
+    const del = async () => { await g.getByRole('button', { name: '設定', exact: true }).click(); await sheet.getByRole('button', { name: '刪除分帳本' }).click(); await g.waitForTimeout(500); const t = await g.innerText('body'); await g.getByRole('button', { name: '刪除', exact: true }).last().click(); return t; };
+    await make('試試'); const lone = await del(); ok(await until(() => !books().length) && !lone.includes('其他人還是能'), '只有我：刪得掉'); ok(await until(() => Object.values(fake.books).every((b) => Object.values(b.rows ?? b).every((r) => r?.deleted !== false))), '雲端內容也清掉');
+    await make('室友'); const token = books()[0].token; const f = await phone(browser, { base: app.url, fake }); await f.goto(`${app.url}/index.html#split/${token}`); await f.getByPlaceholder('你的名字').fill('小明'); await f.getByRole('button', { name: '加入' }).click(); await f.waitForTimeout(700);
+    const t2 = await del(); ok(t2.includes('其他人還是能') && await until(() => !books().length), '還有別人：只拿掉我這邊的'); await g.waitForTimeout(1500); await g.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await g.waitForTimeout(1500); ok(!books().length, '不會又跑回來');
+    await f.reload(); await f.waitForTimeout(1200); ok((await f.innerText('body')).includes('室友') && (await f.innerText('body')).includes('2 人'), '朋友那邊照常能用');
+    const fo = db.accounts.find((a) => a.type === 'friends_owe').id; const from = db.accounts[0].id; const at = new Date().toISOString();
+    db.transactions.push({ id: '77777777-7777-4777-8777-777777777777', user_id: db.accounts[0].user_id, type: 'transfer', occurred_at: at, account_id: from, amount: 240, fx_rate: 1, to_account_id: fo, to_amount: 240, to_fx_rate: 1, note: '代墊', counterparty: null, category_id: null, is_exception: false, parent_id: null, group_id: null, source: 'split', pending_item_id: null, created_at: at, updated_at: at, enc: null });
+    await g.reload(); await g.waitForTimeout(1500); await g.go('people'); await g.getByRole('button', { name: '是誰？' }).click(); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', '2.png') }); await g.getByLabel('名字', { exact: true }).fill('阿華'); await sheet.getByRole('button', { name: '儲存' }).click();
+    ok(await until(() => db.transactions.at(-1).counterparty === '阿華') && await until(async () => /阿華/.test(await g.innerText('.app'))), '補上名字就歸到那個人'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
+  },
   /** 訂閱自動記了，刷卡通知隔天才來：不能記兩次 */
   async twice() {
     begin('訂閱和刷卡通知不重複');

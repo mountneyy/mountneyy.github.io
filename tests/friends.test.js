@@ -36,3 +36,9 @@ test('沒寫名字還太多：多的變成我欠（沒寫名字）', () => {
   const r = friendBalances([lend('a', '01', null, 100), back('b', '02', null, 150)], FO);
   expect(r.map((p) => [p.name, p.balance])).toEqual([['代墊 · 11/01', 0], [NO_NAME, -50]]);
 });
+
+test('凌晨記的代墊，日期用當地的那一天', () => {
+  const at = new Date(2026, 5, 20, 0, 30).toISOString();
+  const [x] = friendBalances([{ id: 'n', type: 'transfer', occurred_at: at, account_id: 'c', amount: 50, fx_rate: 1, to_account_id: 'F', to_amount: 50, to_fx_rate: 1, note: '' }], 'F');
+  expect(x.name).toBe('代墊 · 06/20');
+});

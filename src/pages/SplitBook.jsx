@@ -43,6 +43,7 @@ export function useBook(api, token) {
     }
     c.since = new Date(Date.parse(r.now) - 10000).toISOString();
     publish(book);
+    return [...c.rows.values()].filter((x) => x.rk === 'person' && !x.deleted).length;
   }, [api, token, publish]);
 
   useEffect(() => {
@@ -62,12 +63,16 @@ export function useBook(api, token) {
     ref.current.rows.set(id, deleted ? { id, rk: kind, deleted: true, at } : { ...obj, id, rk: kind, at: prev?.at ?? at });
     publish();
   }, [api, publish]);
+  /** 只剩我一個人的分帳本：雲端上的內容也清掉 */
+  const wipe = useCallback(async () => {
+    for (const r of [...ref.current.rows.values()].filter((x) => !x.deleted)) await put(r.rk, r.id, null, true);
+  }, [put]);
   const rename = useCallback(async (book) => {
     const { lookup, key } = ref.current.keys;
     await api.rename(lookup, await sealBook(key, lookup, book));
     publish(book);
   }, [api, publish]);
-  return { ...st, put, rename, reload: () => pull(true) };
+  return { ...st, put, wipe, rename, reload: () => pull(true) };
 }
 
 /** 邀請：手機跳分享，不行就複製連結 */
@@ -90,28 +95,40 @@ export async function createBook(api, { name, currency, me }) {
   return { token, me: pid };
 }
 
+/** 刪除分帳本：只有我就整本刪；還有別人就只從我這邊拿掉 */
+async function askDelete(b, name, confirm, run, onDelete) {
+  const n = b.status === 'ok' ? await b.reload().catch(() => 2) : 0; // 剛好有人加入也算進去；讀不到就當作還有別人
+  const others = n > 1;
+  const yes = await confirm(others ? `刪除「${name}」？你這邊會拿掉，其他人還是能繼續用。已經記進你帳裡的不會動。` : `刪除「${name}」？已經記進你帳裡的不會動。`, { ok: '刪除', danger: true });
+  if (yes) await run(() => onDelete(b.status === 'ok' && !others ? b.wipe : null), '已刪除');
+}
+
 /**
  * 分帳本頁。me / setMe：我是哪個成員（登入的人存在設定，訪客存在這台手機）。
  * ledger：登入才有（見 ui/useSplitLedger.jsx），可以把跟我有關的記進自己帳本。
  */
-export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, ledger, footer }) {
+export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, onDelete, listName, ledger, footer }) {
   const b = useBook(api, token);
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
   const [sheet, setSheet] = useState(null);
+  const del = onDelete && (() => askDelete(b, b.book?.name || listName || '分帳本', confirm, run, onDelete));
+  const delLink = del && <button className="link" disabled={busy} onClick={del}>刪除</button>;
   useEffect(() => { if (b.status === 'ok') onLoaded?.(b.book); }, [b.status, b.book]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (b.status === 'loading') return <Page title="分帳本" onBack={onBack}><p className="center muted">載入中…</p></Page>;
-  if (b.status === 'missing') return <Page title="分帳本" onBack={onBack}><Empty>找不到這本分帳本，連結可能貼錯了。</Empty></Page>;
+  if (b.status === 'missing') return <Page title="分帳本" onBack={onBack} right={delLink}><Empty>找不到這本分帳本，連結可能貼錯了。</Empty></Page>;
   if (b.status === 'error') return <Page title="分帳本" onBack={onBack}><Empty>讀不到分帳本，確認網路後再試一次。<div style={{ marginTop: 12 }}><button className="btn" onClick={b.reload}>重試</button></div></Empty></Page>;
   const known = b.people.some((p) => p.id === me);
   return (
-    <Page title={b.book.name} onBack={onBack} right={known ? <button className="link" onClick={() => setSheet({ type: 'book' })}>設定</button> : undefined}>
-      <BookBody b={b} token={token} me={me} setMe={setMe} ledger={ledger} footer={footer} api={api} sheet={sheet} setSheet={setSheet} />
+    <Page title={b.book.name} onBack={onBack} right={known ? <button className="link" onClick={() => setSheet({ type: 'book' })}>設定</button> : delLink}>
+      <BookBody b={b} token={token} me={me} setMe={setMe} ledger={ledger} footer={footer} api={api} sheet={sheet} setSheet={setSheet} onDelete={del} />
     </Page>
   );
 }
 
 /** 分帳本的內容（分帳本頁、旅行頁共用）。sheet 由外面管，外面的按鈕也能打開「記一筆」 */
-export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setSheet, own, sheetsOnly = false }) {
+export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setSheet, own, onDelete, sheetsOnly = false }) {
   const { toast } = useUI();
   const { book, people, items } = b;
   const cur = book.currency;
@@ -178,7 +195,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
       {sheet?.type === 'item' && <ItemSheet b={b} me={me} original={sheet.it} ledger={ledger} nameOf={nameOf} api={api} own={own} onClose={() => setSheet(null)} />}
       {sheet?.type === 'settle' && <SettleSheet b={b} nets={nets} me={me} nameOf={nameOf} ledger={ledger} onClose={() => setSheet(null)} />}
       {sheet?.type === 'members' && <MembersSheet b={b} me={me} onClose={() => setSheet(null)} />}
-      {sheet?.type === 'book' && <BookSheet b={b} onClose={() => setSheet(null)} onSwitch={() => { setSheet(null); setMe(null); }} />}
+      {sheet?.type === 'book' && <BookSheet b={b} onDelete={onDelete} onClose={() => setSheet(null)} onSwitch={() => { setSheet(null); setMe(null); }} />}
     </>
   );
 }
@@ -459,7 +476,7 @@ function MembersSheet({ b, me, onClose }) {
   );
 }
 
-function BookSheet({ b, onClose, onSwitch }) {
+function BookSheet({ b, onClose, onSwitch, onDelete }) {
   const [run, busy] = useAction();
   const [name, setName] = useState(b.book.name);
   const [currency, setCurrency] = useState(b.book.currency);
@@ -473,6 +490,7 @@ function BookSheet({ b, onClose, onSwitch }) {
         </Field>
         {currency !== b.book.currency && <p className="small muted" style={{ margin: 0 }}>改幣別後，已經記的外幣花費匯率不會自動重算。</p>}
         <button type="button" className="btn block" onClick={onSwitch}>我不是這個人（重新選）</button>
+        {onDelete && <button type="button" className="btn danger block" onClick={onDelete}>刪除分帳本</button>}
       </div>
     </Sheet>
   );

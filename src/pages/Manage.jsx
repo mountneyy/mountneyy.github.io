@@ -21,7 +21,7 @@ export function useMoreLinks() {
     ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠'],
     ['transactions', 'doc', '明細', ''],
     ['bills', 'receipt', '固定收支', due ? `${due} 筆快到期` : '帳單、訂閱、保險、稅金'],
-    ['people', 'people', '跟別人的錢', owe > 0 ? `還沒收 ${owe.toLocaleString()}` : '旅行、分帳、誰欠誰'],
+    ['people', 'people', '分帳與欠款', owe > 0 ? `還沒收 ${owe.toLocaleString()}` : '旅行、分帳、誰欠誰'],
     ['budget', 'wallet', '預算和目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月花多少、存錢'],
     ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`]]),
     ['year', 'calendar', '年度回顧', '一年花了多少'],

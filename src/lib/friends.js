@@ -1,5 +1,7 @@
 // 應收款：把「應收款」帳戶的進出按對象（counterparty）分開算
 
+import { localDate } from './dates.js';
+
 export const NO_NAME = '沒寫名字';
 
 /** 這筆對「應收款」的影響（台幣）：借出去 +、收回來 − */
@@ -43,7 +45,7 @@ export function friendBalances(txns, foId) {
   return out.sort((a, b) => (a.noName ? 1 : 0) - (b.noName ? 1 : 0) || b.balance - a.balance || a.name.localeCompare(b.name));
 }
 
-const md = (iso) => iso.slice(5, 10).replace('-', '/');
+const md = (iso) => localDate(iso).slice(5).replace('-', '/');
 
 /**
  * 沒寫名字的不混在一起：每一筆代墊自己一張。
