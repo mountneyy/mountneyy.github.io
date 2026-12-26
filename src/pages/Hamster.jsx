@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useLedger } from '../store.jsx';
 import { Icon, Page, Sheet as BaseSheet, back, go, useUI as useBaseUI } from '../ui/kit.jsx';
 import {
-  drawPool, FESTIVALS, festivalOf, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
+  drawPool, FESTIVALS, festivalOf, FEST_PRICE, FEST_SETS, festSet, buyFestPiece, sharesArt, TIERS, MEMO, MYTH_SETS, LEGEND_SETS, EPIC_SETS, RATES, HATS, wearHat, FUR_PAIRS, DECOS, DRAW_COST, FOODS, FURNITURE, PET_DAILY, PITY, RARES, SIGNIN_REWARDS, badgeList, buyFood, buyFurniture, buyLimited, bump, claim,
   applyGift, autoCollect, claimBadge, claimExtra, dayOf, draw, ensure, extraTasks, feed, fullNow, initHamster, limitedOfWeek, moodOf, pet, place, recordDays,
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
   THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, layerStep, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
@@ -52,12 +52,13 @@ const slotImg = (slot, tier) => (tier === 'r' ? `rare_${slot}` : `${slot}_${tier
 // 疊在家具上的動作圖層（跑輪、鑽隧道、滾沙）：跟家具同一個框，播 1-2-3-2
 const OV_MS = { rest: [480, 370, 820, 340], wheel: [125, 120, 125, 120], hide: [380, 250, 680, 250], peek: [460, 300, 580, 300], sandbath: [310, 260, 300, 240] };
 const OV_ORDER = [1, 2, 3, 2];
-// 傳說、神話套的版型跟草莓牛奶一樣，倉鼠的動作圖層直接共用（毛色也就不用多做）；位置有差的在這裡調：[左移, 上移, 縮放]（佔圖框的比例）
-const OV_FIT = { wheel_galaxy: [0.012, 0, 0.86], tunnel_galaxy: [-0.045, 0.155, 0.95], tunnel_cake: [0.005, 0.035, 1], tunnel_forest: [0, 0.06, 1], tunnel_cloud: [-0.01, 0.045, 1], tunnel_shell: [0, 0.015, 1], sandbath_galaxy: [0, 0.17, 1], bed_galaxy: [0, 0.035, 1], bed_cloud: [0, -0.01, 1] };
+// 傳說、神話、節日套的版型跟草莓牛奶一樣，倉鼠的動作圖層直接共用（毛色也就不用多做）；位置有差的在這裡調：[左移, 上移, 縮放]（佔圖框的比例）
+const OV_FIT = { wheel_galaxy: [0.012, 0, 0.86], tunnel_galaxy: [-0.045, 0.155, 0.95], tunnel_cake: [0.005, 0.035, 1], tunnel_forest: [0, 0.06, 1], tunnel_cloud: [-0.01, 0.045, 1], tunnel_shell: [0, 0.015, 1], sandbath_galaxy: [0, 0.17, 1], bed_galaxy: [0, 0.035, 1], bed_cloud: [0, -0.01, 1],
+  tunnel_xmas: [-0.017, 0.093, 0.9], tunnel_cny: [-0.017, 0.087, 0.9], tunnel_mooncake: [-0.008, 0.109, 0.86], tunnel_halloween: [-0.034, 0.11, 0.9], sandbath_xmas: [0, -0.02, 1], sandbath_mooncake: [0, -0.015, 1], sandbath_halloween: [0, -0.012, 1] };
 /** 動作圖層：base 是家具圖名。回傳 { src, fit, mask }，mask 是洞口遮罩（隧道只露出洞口那塊） */
 const ovLayer = (base, act, n) => {
   const [piece, th] = base.split('_');
-  if (!THEMES[th]?.scene) return { src: img(`ov_${base}_${act}_${n}`), name: `ov_${base}_${act}_${n}`, hatMask: act === 'hide' || act === 'peek' ? img(`door_${base}`) : null, fit: [0, 0, 1], mask: null };
+  if (!sharesArt(th)) return { src: img(`ov_${base}_${act}_${n}`), name: `ov_${base}_${act}_${n}`, hatMask: act === 'hide' || act === 'peek' ? img(`door_${base}`) : null, fit: [0, 0, 1], mask: null };
   return { src: img(`ov_${piece}_berry_${act}_${n}`), name: `ov_${piece}_berry_${act}_${n}`, fit: OV_FIT[base] ?? [0, 0, 1], mask: piece === 'tunnel' ? img(`door_${base}`) : null };
 };
 const maskCss = (m) => (m ? { WebkitMaskImage: `url(${m})`, maskImage: `url(${m})`, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' } : null);
@@ -66,7 +67,7 @@ const SAND_LOW = { galaxy: 0.19 };
 /** 場景的底圖；會動的場景上面再疊 LiveScene（關掉動態效果的人只看底圖） */
 const bgCss = (sc) => `url(${img(sc.day)})`;
 // 小屋門洞在圖裡的位置（x0, y0, x1, y1，0–1）；door_<小屋>.webp 是門洞形狀的遮罩，倉鼠趴在裡面只露出門洞那塊
-const DOORS = {'house_galaxy': [0.275, 0.5, 0.699, 0.854], 'house_cake': [0.311, 0.639, 0.67, 0.936], 'house_shell': [0.318, 0.596, 0.674, 0.906], 'house_sakura': [0.316, 0.545, 0.66, 0.922], 'house_forest': [0.355, 0.613, 0.664, 0.91], 'house_cloud': [0.334, 0.561, 0.658, 0.848], 'house_1': [0.24, 0.521, 0.669, 0.857], 'house_2': [0.258, 0.568, 0.628, 0.885], 'house_3': [0.229, 0.539, 0.589, 0.88], 'rare_house': [0.289, 0.599, 0.599, 0.919], 'house_berry': [0.268, 0.568, 0.669, 0.919], 'house_moon': [0.268, 0.568, 0.648, 0.914], 'house_acorn': [0.268, 0.578, 0.659, 0.922]};
+const DOORS = {'house_xmas': [0.322, 0.57, 0.674, 0.904], 'house_cny': [0.305, 0.617, 0.68, 0.955], 'house_mooncake': [0.299, 0.623, 0.688, 0.959], 'house_halloween': [0.312, 0.631, 0.678, 0.959], 'house_galaxy': [0.275, 0.5, 0.699, 0.854], 'house_cake': [0.311, 0.639, 0.67, 0.936], 'house_shell': [0.318, 0.596, 0.674, 0.906], 'house_sakura': [0.316, 0.545, 0.66, 0.922], 'house_forest': [0.355, 0.613, 0.664, 0.91], 'house_cloud': [0.334, 0.561, 0.658, 0.848], 'house_1': [0.24, 0.521, 0.669, 0.857], 'house_2': [0.258, 0.568, 0.628, 0.885], 'house_3': [0.229, 0.539, 0.589, 0.88], 'rare_house': [0.289, 0.599, 0.599, 0.919], 'house_berry': [0.268, 0.568, 0.669, 0.919], 'house_moon': [0.268, 0.568, 0.648, 0.914], 'house_acorn': [0.268, 0.578, 0.659, 0.922]};
 /** 吃東西：每種食物一段逐格（f_<食物>_<格>），照順序和毫秒播一次，最後一格是吃完的待機 */
 const FEED = {seed: [[1, 2, 3, 2, 3, 4], [390, 225, 315, 215, 330, 360]], apple: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], carrot: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], corn: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], mealworm: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], strawberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], blueberry: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], pear: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], broccoli: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], cucumber: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], pumpkin: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]], walnut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], peanut: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 375, 215, 345, 215, 350, 145, 340]], oat: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], shrimp: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], egg: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 295, 215, 265, 215, 270, 145, 340]], chicken: [[1, 2, 3, 4, 5, 6, 7, 8, 9], [390, 170, 335, 215, 305, 215, 310, 145, 340]]};
 const feedAnim = (key) => { const [order, ms] = FEED[key] ?? FEED.seed; return { anim: order.map((i) => `f_${FEED[key] ? key : 'seed'}_${i}`), animDurs: ms, loops: 1 }; };
@@ -177,7 +178,7 @@ const SPOT = {
   halloween_pumpkin: { x: 10, foot: 73, w: 15, b: 0.9 },
 };
 /** 每張家具圖底下留白多少（圖的不透明部分到哪裡）：前後順序要照「看起來的地面」排，不然倉鼠站在床前面會被床蓋住 */
-const FOOT = {'big_flowerwheel': 0.94, 'big_starwheel': 0.94, 'big_carousel': 0.95, 'big_moon_swing': 0.88, 'big_rainbow_swing': 0.87, 'big_piano': 0.93, 'big_telescope': 0.96, 'big_berry_bath': 0.88, 'big_spring': 0.94, 'big_aquarium': 0.96, 'big_candy': 0.96, 'big_castle': 0.9, 'big_desk': 0.89, 'big_fountain': 0.94, 'big_globe': 0.96, 'big_piggy': 0.89, 'big_train': 0.9, 'big_treasure': 0.92, 'big_treehouse': 0.91, 'big_pearl': 0.9, 'big_acorn': 0.9, 'big_amber': 0.9, 'big_anniversary': 0.91, 'big_hundred': 0.93, 'house_galaxy': 0.91, 'bowl_galaxy': 0.87, 'bottle_galaxy': 0.95, 'wheel_galaxy': 0.9, 'bed_galaxy': 0.92, 'tunnel_galaxy': 0.91, 'sandbath_galaxy': 0.87, 'lamp_galaxy': 0.95, 'house_cake': 0.94, 'bowl_cake': 0.82, 'bottle_cake': 0.96, 'wheel_cake': 0.95, 'bed_cake': 0.89, 'tunnel_cake': 0.83, 'sandbath_cake': 0.79, 'lamp_cake': 0.96, 'house_shell': 0.93, 'bowl_shell': 0.8, 'bottle_shell': 0.96, 'wheel_shell': 0.95, 'bed_shell': 0.88, 'tunnel_shell': 0.82, 'sandbath_shell': 0.78, 'lamp_shell': 0.96, 'house_sakura': 0.93, 'bowl_sakura': 0.81, 'bottle_sakura': 0.96, 'wheel_sakura': 0.95, 'bed_sakura': 0.85, 'tunnel_sakura': 0.81, 'sandbath_sakura': 0.8, 'lamp_sakura': 0.96, 'house_forest': 0.92, 'bowl_forest': 0.78, 'bottle_forest': 0.96, 'wheel_forest': 0.92, 'bed_forest': 0.88, 'tunnel_forest': 0.86, 'sandbath_forest': 0.79, 'lamp_forest': 0.96, 'house_cloud': 0.88, 'bowl_cloud': 0.77, 'bottle_cloud': 0.96, 'wheel_cloud': 0.95, 'bed_cloud': 0.86, 'tunnel_cloud': 0.84, 'sandbath_cloud': 0.78, 'lamp_cloud': 0.96, 'arrow_left': 0.94, 'arrow_right': 0.94, 'badge_frame': 0.94, 'bed_1': 0.89, 'bed_2': 0.87, 'bed_3': 0.85, 'bed_acorn': 0.84, 'bed_berry': 0.85, 'bed_moon': 0.84, 'bottle_1': 0.99, 'bottle_2': 0.93, 'bottle_3': 0.96, 'bottle_acorn': 0.93, 'bottle_berry': 0.93, 'bottle_moon': 0.93, 'bowl_1': 1.0, 'bowl_2': 0.86, 'bowl_3': 0.91, 'bowl_acorn': 0.81, 'bowl_berry': 0.82, 'bowl_moon': 0.82, 'cny_envelope': 0.93, 'cny_lantern': 0.93, 'cny_orange': 0.86, 'deco_lamp': 0.96, 'deco_plant': 0.92, 'deco_rug': 0.86, 'floor_bedding': 0.78, 'floor_blocks': 0.89, 'floor_sandbath': 0.79, 'floor_seesaw': 0.82, 'floor_sofa': 0.82, 'floor_swing': 0.89, 'gift_closed': 0.94, 'gift_open': 0.89, 'halloween_hat': 0.85, 'halloween_pumpkin': 0.9, 'house_1': 0.95, 'house_2': 0.95, 'house_3': 0.94, 'house_acorn': 0.93, 'house_berry': 0.93, 'house_moon': 0.92, 'jar_1': 0.92, 'jar_2': 0.92, 'jar_3': 0.92, 'lamp_acorn': 0.93, 'lamp_berry': 0.93, 'lamp_moon': 0.93, 'moon_cake': 0.92, 'moon_lantern': 0.93, 'rare_bed': 0.85, 'rare_house': 0.93, 'rare_lamp': 0.93, 'rare_tunnel': 0.86, 'rare_wheel': 0.93, 'sandbath_acorn': 0.8, 'sandbath_berry': 0.8, 'sandbath_moon': 0.81, 'tunnel_1': 0.94, 'tunnel_2': 0.83, 'tunnel_3': 0.83, 'tunnel_acorn': 0.83, 'tunnel_berry': 0.83, 'tunnel_moon': 0.83, 'ui_button': 0.61, 'ui_panel': 0.95, 'ui_tab': 0.64, 'wall_clock': 0.93, 'wall_curtain': 0.88, 'wall_frame': 0.93, 'wall_garland': 0.69, 'wall_shelf': 0.78, 'wheel_1': 0.93, 'wheel_2': 0.99, 'wheel_3': 0.97, 'wheel_acorn': 0.93, 'wheel_berry': 0.93, 'wheel_moon': 0.93, 'xmas_stocking': 0.93, 'xmas_tree': 0.93, 'xmas_wreath': 0.89};
+const FOOT = {'house_xmas': 0.91, 'bowl_xmas': 0.83, 'bottle_xmas': 0.96, 'wheel_xmas': 0.96, 'bed_xmas': 0.88, 'tunnel_xmas': 0.83, 'sandbath_xmas': 0.78, 'lamp_xmas': 0.96, 'house_cny': 0.96, 'bowl_cny': 0.79, 'bottle_cny': 0.96, 'wheel_cny': 0.96, 'bed_cny': 0.86, 'tunnel_cny': 0.84, 'sandbath_cny': 0.77, 'lamp_cny': 0.96, 'house_mooncake': 0.96, 'bowl_mooncake': 0.82, 'bottle_mooncake': 0.96, 'wheel_mooncake': 0.96, 'bed_mooncake': 0.89, 'tunnel_mooncake': 0.83, 'sandbath_mooncake': 0.74, 'lamp_mooncake': 0.96, 'house_halloween': 0.96, 'bowl_halloween': 0.83, 'bottle_halloween': 0.96, 'wheel_halloween': 0.96, 'bed_halloween': 0.84, 'tunnel_halloween': 0.85, 'sandbath_halloween': 0.77, 'lamp_halloween': 0.96, 'big_flowerwheel': 0.94, 'big_starwheel': 0.94, 'big_carousel': 0.95, 'big_moon_swing': 0.88, 'big_rainbow_swing': 0.87, 'big_piano': 0.93, 'big_telescope': 0.96, 'big_berry_bath': 0.88, 'big_spring': 0.94, 'big_aquarium': 0.96, 'big_candy': 0.96, 'big_castle': 0.9, 'big_desk': 0.89, 'big_fountain': 0.94, 'big_globe': 0.96, 'big_piggy': 0.89, 'big_train': 0.9, 'big_treasure': 0.92, 'big_treehouse': 0.91, 'big_pearl': 0.9, 'big_acorn': 0.9, 'big_amber': 0.9, 'big_anniversary': 0.91, 'big_hundred': 0.93, 'house_galaxy': 0.91, 'bowl_galaxy': 0.87, 'bottle_galaxy': 0.95, 'wheel_galaxy': 0.9, 'bed_galaxy': 0.92, 'tunnel_galaxy': 0.91, 'sandbath_galaxy': 0.87, 'lamp_galaxy': 0.95, 'house_cake': 0.94, 'bowl_cake': 0.82, 'bottle_cake': 0.96, 'wheel_cake': 0.95, 'bed_cake': 0.89, 'tunnel_cake': 0.83, 'sandbath_cake': 0.79, 'lamp_cake': 0.96, 'house_shell': 0.93, 'bowl_shell': 0.8, 'bottle_shell': 0.96, 'wheel_shell': 0.95, 'bed_shell': 0.88, 'tunnel_shell': 0.82, 'sandbath_shell': 0.78, 'lamp_shell': 0.96, 'house_sakura': 0.93, 'bowl_sakura': 0.81, 'bottle_sakura': 0.96, 'wheel_sakura': 0.95, 'bed_sakura': 0.85, 'tunnel_sakura': 0.81, 'sandbath_sakura': 0.8, 'lamp_sakura': 0.96, 'house_forest': 0.92, 'bowl_forest': 0.78, 'bottle_forest': 0.96, 'wheel_forest': 0.92, 'bed_forest': 0.88, 'tunnel_forest': 0.86, 'sandbath_forest': 0.79, 'lamp_forest': 0.96, 'house_cloud': 0.88, 'bowl_cloud': 0.77, 'bottle_cloud': 0.96, 'wheel_cloud': 0.95, 'bed_cloud': 0.86, 'tunnel_cloud': 0.84, 'sandbath_cloud': 0.78, 'lamp_cloud': 0.96, 'arrow_left': 0.94, 'arrow_right': 0.94, 'badge_frame': 0.94, 'bed_1': 0.89, 'bed_2': 0.87, 'bed_3': 0.85, 'bed_acorn': 0.84, 'bed_berry': 0.85, 'bed_moon': 0.84, 'bottle_1': 0.99, 'bottle_2': 0.93, 'bottle_3': 0.96, 'bottle_acorn': 0.93, 'bottle_berry': 0.93, 'bottle_moon': 0.93, 'bowl_1': 1.0, 'bowl_2': 0.86, 'bowl_3': 0.91, 'bowl_acorn': 0.81, 'bowl_berry': 0.82, 'bowl_moon': 0.82, 'cny_envelope': 0.93, 'cny_lantern': 0.93, 'cny_orange': 0.86, 'deco_lamp': 0.96, 'deco_plant': 0.92, 'deco_rug': 0.86, 'floor_bedding': 0.78, 'floor_blocks': 0.89, 'floor_sandbath': 0.79, 'floor_seesaw': 0.82, 'floor_sofa': 0.82, 'floor_swing': 0.89, 'gift_closed': 0.94, 'gift_open': 0.89, 'halloween_hat': 0.85, 'halloween_pumpkin': 0.9, 'house_1': 0.95, 'house_2': 0.95, 'house_3': 0.94, 'house_acorn': 0.93, 'house_berry': 0.93, 'house_moon': 0.92, 'jar_1': 0.92, 'jar_2': 0.92, 'jar_3': 0.92, 'lamp_acorn': 0.93, 'lamp_berry': 0.93, 'lamp_moon': 0.93, 'moon_cake': 0.92, 'moon_lantern': 0.93, 'rare_bed': 0.85, 'rare_house': 0.93, 'rare_lamp': 0.93, 'rare_tunnel': 0.86, 'rare_wheel': 0.93, 'sandbath_acorn': 0.8, 'sandbath_berry': 0.8, 'sandbath_moon': 0.81, 'tunnel_1': 0.94, 'tunnel_2': 0.83, 'tunnel_3': 0.83, 'tunnel_acorn': 0.83, 'tunnel_berry': 0.83, 'tunnel_moon': 0.83, 'ui_button': 0.61, 'ui_panel': 0.95, 'ui_tab': 0.64, 'wall_clock': 0.93, 'wall_curtain': 0.88, 'wall_frame': 0.93, 'wall_garland': 0.69, 'wall_shelf': 0.78, 'wheel_1': 0.93, 'wheel_2': 0.99, 'wheel_3': 0.97, 'wheel_acorn': 0.93, 'wheel_berry': 0.93, 'wheel_moon': 0.93, 'xmas_stocking': 0.93, 'xmas_tree': 0.93, 'xmas_wreath': 0.89};
 /** 前後順序：照看起來的地面高度（×10 讓差一點點也分得出前後） */
 const depth = (y) => Math.round(y * 10);
 /** 前後：照地面的位置排，牆上的和地毯固定在最後面（10～30）；再加上手動調的 */
@@ -1380,6 +1381,12 @@ const FX_SHAPE = {
   forest: <><circle cx="10" cy="10" r="8.500" fill="#fff2a0" fillOpacity=".35" /><circle cx="10" cy="10" r="4" fill="#fff6bf" stroke="#d9b63e" strokeWidth="1" /></>,
   cloud: <path d="M5 15.500a3.700 3.700 0 0 1-.3-7.400A5 5 0 0 1 14 6.700a4.500 4.500 0 0 1 1.200 8.800Z" fill="#fff" stroke="#9fbfe4" strokeWidth="1.200" strokeLinejoin="round" />,
 };
+Object.assign(FX_SHAPE, {
+  xmas: <g fill="none" stroke="#fff" strokeWidth="1.900" strokeLinecap="round"><g stroke="#8fb9dc" strokeWidth="3.200"><path d="M10 2v16M3.100 6l13.800 8M16.900 6 3.100 14" /></g><path d="M10 2v16M3.100 6l13.800 8M16.900 6 3.100 14M8 3.600l2 1.800 2-1.800M8 16.400l2-1.800 2 1.800" /></g>,
+  cny: <path d="M4 5.500 13 2l4 8.500L8 18Z" fill="#ffd257" stroke="#c4841d" strokeWidth="1.200" strokeLinejoin="round" />,
+  mooncake: <><g fill="#ffcf4a" stroke="#cf8f1f" strokeWidth="1"><ellipse cx="10" cy="5.200" rx="2.900" ry="3.700" /><ellipse cx="10" cy="14.800" rx="2.900" ry="3.700" /><ellipse cx="5.200" cy="10" rx="3.700" ry="2.900" /><ellipse cx="14.800" cy="10" rx="3.700" ry="2.900" /></g><circle cx="10" cy="10" r="2" fill="#fff0b3" stroke="#cf8f1f" strokeWidth=".8" /></>,
+  halloween: <path d="M10 7.200c.5-1 .8-1.600 1.200-2.200l.9 1.500c2.500-1.700 5-1.700 7.400.2-1.500.6-2.200 1.900-2.200 3.700-1.500-.7-2.900-.4-3.900.8-1-.6-2.400.1-3.400 2.500-1-2.400-2.400-3.100-3.400-2.500-1-1.200-2.400-1.500-3.900-.8 0-1.800-.7-3.100-2.200-3.700 2.400-1.900 4.900-1.900 7.400-.2L8.800 5c.4.600.7 1.200 1.200 2.200Z" fill="#7a5a9e" stroke="#4a3566" strokeWidth=".9" strokeLinejoin="round" />,
+});
 const FX_TWINKLE = new Set(['moon', 'galaxy', 'forest', 'gem']); // 原地一閃一閃，其他的往下飄（泡泡往上）
 const FX_AT = [[6, 0, 13], [18, 5.5, 16], [29, 9, 14], [41, 2.5, 17], [52, 11, 15], [63, 7, 13], [74, 1.2, 16], [85, 8.2, 14], [94, 4, 17]];
 const FX_STAR = [[8, 22], [22, 31], [35, 16], [50, 27], [64, 36], [90, 19], [14, 58], [46, 50], [83, 62], [60, 74]];
@@ -1601,13 +1608,26 @@ function GachaSheet({ s: live, save, latest, tryDo, go: open, onClose }) {
 
 const daysLeft = (today, end) => Math.max(1, Math.round((Date.parse(`${end}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 864e5) + 1);
 function LimitedSheet({ s, today, tryDo, onClose }) {
-  const { ends, items, week, festival, festEnds } = limitedOfWeek(today);
+  const { ends, items, week, festival, festEnds } = limitedOfWeek(today); const set = festSet(festival);
   const bought = s.limited.week === week ? s.limited.bought : [];
   return (
     <Sheet title="限定商店" onClose={onClose}>
       {festival ? (
         <>
           <div className="ham-sec">{festival.name}<span className="ham-timer">還有 {daysLeft(today, festEnds)} 天</span></div>
+          {set && (
+            <div className="ham-festset">
+              <div className="top"><b>{THEMES[set].name}</b><span>{setCount(s, set)}／{Object.keys(FEST_PRICE).length} 件，擺齊會{THEMES[set].fx}</span></div>
+              <div className="ham-grid four">
+                {Object.entries(FEST_PRICE).map(([p, price]) => { const k = `${p}_${set}`; const own = !!s.themed?.[k]; const name = themedName(p, set); return (
+                  <button key={k} type="button" className={own ? 'own' : ''} disabled={own} onClick={() => tryDo((x) => buyFestPiece(x, p, today), { text: name, icon: k, sub: setCount(s, set) === 7 ? '整套收齊了！到「布置 › 整套」換上' : '收進布置了' })}>
+                    <img src={img(k)} alt="" /><b>{name.replace(THEMES[set].name, '')}</b>
+                    {own ? <span className="ham-owned">✓ 有了</span> : <span className="ham-price"><img src={img('icon_coin')} alt="" />{price}</span>}
+                  </button>
+                ); })}
+              </div>
+            </div>
+          )}
           <div className="ham-grid three" style={{ marginBottom: 14 }}>
             {Object.entries(festival.items).map(([k, it]) => {
               const own = !!s.decos[k];
@@ -1791,16 +1811,16 @@ const ONE_OF = ['look', 'set', 'big', 'deco', 'scene'];
 /** 全部收藏品。draw＝抽獎哪一級會出（null＝不是抽的）；tier＝框的樣子；kind、k 給預覽和說明用 */
 function catalogOf(s) {
   const pcs = Object.keys(THEME_PRICE);
-  const setTier = (th) => (th === GEM || THEMES[th].legend ? 'legend' : THEMES[th].myth ? 'myth' : 'epic');
+  const setTier = (th) => (th === GEM || THEMES[th].legend ? 'legend' : THEMES[th].myth ? 'myth' : THEMES[th].fest ? 'secret' : 'epic'); const festOf = (th) => FESTIVALS.find((f) => f.id === THEMES[th]?.fest);
   const slotOn = (slot, v) => (slot === 'lamp' ? !!s.decos[v === 'r' ? 'rare_lamp' : `lamp_${v}`]?.placed : slot === 'sandbath' ? !!s.decos.sandbath?.placed && s.skins?.sandbath === v : s.placed[slot] === v);
   return {
     look: [
       { id: 'hat', title: '頭飾', list: Object.keys(HATS).map((k) => ({ kind: 'hat', k, tier: HATS[k].tier, draw: HATS[k].tier, src: img(`hat_${k}`), name: HATS[k].name, own: !!s.hats[k], on: s.hat === k })) },
       { id: 'fur', title: '毛色', list: Object.keys(FURS).map((k) => ({ kind: 'fur', k, tier: 'myth', draw: 'myth', src: imgFur('a_idle_1', k), name: FURS[k].name, own: !!s.furs?.[k], on: s.fur === k })) },
     ],
-    set: [...MYTH_SETS, GEM, ...LEGEND_SETS, ...EPIC_SETS].map((th) => ({ id: th, th, title: setName(th), list: th === GEM
+    set: [...MYTH_SETS, GEM, ...LEGEND_SETS, ...EPIC_SETS, ...FEST_SETS].map((th) => ({ id: th, th, title: setName(th), list: th === GEM
       ? Object.keys(RARES).map((k) => ({ kind: 'piece', k, th, slot: k.slice(5), tier: 'legend', draw: 'legend', src: img(k), name: RARES[k].name, own: !!(RARES[k].slot ? s.rares?.[RARES[k].slot] : s.decos[k]), on: slotOn(k.slice(5), 'r'), play: PLAY[k.slice(5)] }))
-      : pcs.map((pc) => ({ kind: 'piece', k: `${pc}_${th}`, th, slot: pc, tier: setTier(th), draw: setTier(th), src: img(`${pc}_${th}`), name: themedName(pc, th).replace(THEMES[th].name, ''), full: themedName(pc, th), own: !!s.themed?.[`${pc}_${th}`], on: slotOn(pc, th), play: PLAY[pc] })) })),
+      : pcs.map((pc) => ({ kind: 'piece', k: `${pc}_${th}`, th, slot: pc, tier: setTier(th), draw: festOf(th) ? null : setTier(th), fest: festOf(th), how: festOf(th)?.name, src: img(`${pc}_${th}`), name: themedName(pc, th).replace(THEMES[th].name, ''), full: themedName(pc, th), own: !!s.themed?.[`${pc}_${th}`], on: slotOn(pc, th), play: PLAY[pc] })) })),
     big: [{ id: 'big', title: '大型家具', list: Object.keys(BIG).map((k) => ({ kind: 'big', k, tier: BIG[k].myth ? 'myth' : BIG[k].set ? setTier(BIG[k].set) : 'secret', draw: BIG[k].myth ? 'myth' : null, src: img(`big_${k}`), name: BIG[k].name, own: !!s.decos[`big_${k}`], on: !!s.decos[`big_${k}`]?.placed, play: PLAY[k], how: BIG[k].myth ? null : bigHow(k) })) }],
     deco: [
       { id: 'deco', title: '裝飾', list: Object.keys(DECOS).filter((k) => !DECOS[k].basic).map((k) => ({ kind: 'deco', k, tier: 'rare', draw: 'rare', src: img(decoImg(k, s.seeds)), name: DECOS[k].name, own: !!s.decos[k], on: !!s.decos[k]?.placed })) },
@@ -1870,7 +1890,7 @@ function Demo({ x, s, still }) {
   if (x.kind === 'piece') return <PieceDemo name={x.k} slot={x.slot} hat={s.hat} />;
   if (x.kind === 'big') return <RideDemo k={x.k} hat={s.hat} />;
   if (x.kind === 'scene') return <i className="view" style={{ backgroundImage: bgCss(SCENES[x.k]) }}><LiveScene scene={x.k} img={img} py={9} /></i>;
-  if (x.kind === 'set') { const b = bigKeyOf(x.th); return <><i className="view" style={{ backgroundImage: bgCss(SCENES[THEMES[x.th]?.scene] ?? SCENES.room) }} />{b ? <div className="ride"><RideDemo k={b} hat={s.hat} /></div> : <div className="trio">{['bed', 'house', 'wheel'].map((p) => <img key={p} className="l" src={img(`${p}_${x.th}`)} alt="" />)}</div>}<ThemeFx theme={x.th} /></>; }
+  if (x.kind === 'set') { const b = bigKeyOf(x.th); return <><i className="view" style={{ backgroundImage: bgCss(SCENES[THEMES[x.th]?.scene ?? THEMES[x.th]?.view] ?? SCENES.room) }} />{b ? <div className="ride"><RideDemo k={b} hat={s.hat} /></div> : <div className="trio">{['bed', 'house', 'wheel'].map((p) => <img key={p} className="l" src={img(`${p}_${x.th}`)} alt="" />)}</div>}<ThemeFx theme={x.th} /></>; }
   return <img className="it" src={x.src} alt="" />;
 }
 const md = (d) => d.split('-').map(Number).join('/');
@@ -1878,7 +1898,7 @@ const pctText = (w) => `${w >= 1 ? +w.toFixed(1) : +w.toFixed(2)}%`;
 /** 怎麼拿：{ text, sub, bar: [現在, 目標] } */
 function howTo(x, s, prog) {
   const left = (n, max) => (max - n > 1 ? `再 ${max - n} 抽必出` : '下一抽必出');
-  if (x.kind === 'set') return { text: `收齊 ${x.list.length} 件`, sub: `會有${setGifts(x.th).join('、')}`, bar: [x.list.filter((y) => y.own).length, x.list.length] };
+  if (x.kind === 'set') return { text: `收齊 ${x.list.length} 件`, sub: `會有${setGifts(x.th).join('、')}${THEMES[x.th]?.fest ? `。${FESTIVALS.find((f) => f.id === THEMES[x.th].fest).name}的限定商店買得到` : ''}`, bar: [x.list.filter((y) => y.own).length, x.list.length] };
   if (x.draw === 'myth') {
     const pair = x.kind === 'piece' ? Object.values(MYTH_PAIRS).find((p) => p.keys.includes(x.k)) : x.kind === 'fur' ? Object.values(FUR_PAIRS).find((p) => p.keys.includes(x.k)) : null;
     const mate = pair?.keys.find((k) => k !== x.k);
@@ -1888,7 +1908,7 @@ function howTo(x, s, prog) {
     const p = x.own ? null : drawPool(s, ART).find((y) => y.tier === x.draw && y.key === x.k);
     return { text: `抽獎抽到「${TIERS[x.draw].name}」`, sub: [p && `現在每抽 ${pctText(p.w)} 會是它`, x.draw === 'legend' && !x.own && `傳說${left(s.stats.sinceRare, PITY)}一件`].filter(Boolean).join('，') };
   }
-  if (x.fest) return { text: `${x.fest.name}的「限定」商店`, sub: `每年 ${md(x.fest.from)}–${md(x.fest.to)}，${x.fest.items[x.k].price} 瓜子` };
+  if (x.fest) return { text: `${x.fest.name}的「限定」商店`, sub: `每年 ${md(x.fest.from)}–${md(x.fest.to)}，${x.kind === 'piece' ? FEST_PRICE[x.slot] : x.fest.items[x.k].price} 瓜子` };
   const c = x.kind === 'big' ? BIG[x.k] : SCENES[x.k];
   if (c.set) return { text: `收齊「${setName(c.set)}」就送`, bar: [setCount(s, c.set), c.set === GEM ? Object.keys(RARES).length : Object.keys(THEME_PRICE).length] };
   if (x.kind === 'scene') return c.stars ? { text: `集滿 ${c.stars} 顆星星`, sub: '每天記帳就有星星', bar: [s.stars, c.stars] } : { text: '一開始就有' };
@@ -2009,7 +2029,7 @@ function Decorate({ s, tryDo, onClose, onMove }) {
       {tab === 'set' && (() => {
         const row = ({ th, t, have }) => (
         <div key={th} className={`ham-set${have.length ? '' : ' none'}${t.myth ? ' myth' : ''}`}>
-          <div className="top"><b>{t.name}{t.myth && <em className="ham-mythtag">神話</em>}</b><span>{have.length}／{Object.keys(THEME_PRICE).length} 件<small>擺齊會{t.fx}{t.scene ? `，收齊送「${SCENES[t.scene].name}」和${bigOf(th)}` : ''}</small></span><button type="button" className="btn small primary" disabled={!have.length} onClick={() => tryDo((x) => placeTheme(x, th), { text: `換上${t.name}`, icon: `house_${th}`, sub: `${have.length} 件都擺好了` })}>整套換上</button></div>
+          <div className="top"><b>{t.name}{t.myth && <em className="ham-mythtag">神話</em>}{t.fest && <em className="ham-mythtag fest">節日</em>}</b><span>{have.length}／{Object.keys(THEME_PRICE).length} 件<small>擺齊會{t.fx}{t.scene ? `，收齊送「${SCENES[t.scene].name}」和${bigOf(th)}` : ''}</small></span><button type="button" className="btn small primary" disabled={!have.length} onClick={() => tryDo((x) => placeTheme(x, th), { text: `換上${t.name}`, icon: `house_${th}`, sub: `${have.length} 件都擺好了` })}>整套換上</button></div>
           <div className="pcs">{Object.keys(THEME_PRICE).map((p) => <span key={p} className={have.includes(p) ? '' : 'no'}><img loading="lazy" src={img(`${p}_${th}`)} alt={themedName(p, th)} /></span>)}</div>
         </div>
       );
@@ -2331,7 +2351,7 @@ async function warmRoom(s) {
   for (const k of Object.keys(s.decos)) if (s.decos[k]?.placed) names.add(decoImg(k, s.seeds, s.skins));
   for (const a of ['idle', 'sleep', 'walk', 'wash', 'dig', 'push', 'stand']) for (const n of [1, 2, 3]) names.add(`a_${a}_${n}`);
   for (let n = 1; n <= 16; n++) names.add(`w_${n}`);
-  const ov = (base, act) => { const [piece, th] = base.split('_'); const own = THEMES[th]?.scene; if (own && piece === 'tunnel') names.add(`door_${base}`); return [1, 2, 3].forEach((n) => names.add(`ov_${own ? `${piece}_berry` : base}_${act}_${n}`)); };
+  const ov = (base, act) => { const [piece, th] = base.split('_'); const own = sharesArt(th); if (own && piece === 'tunnel') names.add(`door_${base}`); return [1, 2, 3].forEach((n) => names.add(`ov_${own ? `${piece}_berry` : base}_${act}_${n}`)); };
   if (s.placed.wheel) ov(slotImg('wheel', s.placed.wheel), 'wheel');
   if (s.placed.tunnel) { ov(slotImg('tunnel', s.placed.tunnel), 'hide'); ov(slotImg('tunnel', s.placed.tunnel), 'peek'); }
   if (s.decos.sandbath?.placed) ov(s.skins?.sandbath ? `sandbath_${s.skins.sandbath}` : 'floor_sandbath', 'sandbath');

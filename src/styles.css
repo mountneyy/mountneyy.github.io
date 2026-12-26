@@ -1355,3 +1355,9 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 .ham-room.moving .ham-live * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ham-live { display: none; } }
 @supports not (container-type: size) { .ham-live { display: none; } }
+
+/* 限定商店：節日整套 */
+.ham-festset { margin-bottom: 12px; padding: 10px; border-radius: 18px; background: #fff3d6; } .ham-festset .top { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 8px; } .ham-festset .top b { font-size: 16px; } .ham-festset .top span { font-size: 12px; color: #8b6f5c; }
+.ham-mythtag.fest { background: #6470b0; }
+.ham-grid.four { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ham-grid.four > button { min-width: 0; padding: 8px 3px; } .ham-grid.four > button > img { width: 100%; max-width: 60px; height: auto; aspect-ratio: 1; margin-inline: auto; } .ham-grid.four > button b { font-size: 13px; }

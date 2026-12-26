@@ -635,8 +635,8 @@ test('神話也可以選場景：選了就到那裡，不能重複選', () => {
 });
 test('傳說套和場景的圖都在', async () => {
   const has = (n) => Bun.file(new URL(`../public/hamster/${n}.webp`, import.meta.url)).exists();
-  for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS]) for (const p of Object.keys(Ham.THEME_PRICE)) expect(await has(`${p}_${th}`)).toBe(true);
-  for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS]) for (const p of ['house', 'tunnel']) expect(await has(`door_${p}_${th}`)).toBe(true);
+  for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS, ...Ham.FEST_SETS]) for (const p of Object.keys(Ham.THEME_PRICE)) expect(await has(`${p}_${th}`)).toBe(true);
+  for (const th of [...Ham.LEGEND_SETS, ...Ham.MYTH_SETS, ...Ham.FEST_SETS]) for (const p of ['house', 'tunnel']) expect(await has(`door_${p}_${th}`)).toBe(true);
   for (const c of Object.values(Ham.SCENES)) expect(await has(c.day)).toBe(true);
   for (const n of ['train', 'sky', 'clouds', 'hills', 'trees', 'near', 'petals', 'strap', 'festival', 'fw_gold', 'fw_pink', 'fw_violet']) expect(await has(`lv_${n}`)).toBe(true); // 會動的場景
 });
@@ -723,4 +723,18 @@ test('抽獎機率：每高一級都少一半以上；稀有裡裝飾收齊、�
   const s = Ham.ensure(Ham.initHamster(0)); const rare = (x) => Ham.drawPool(x, new Set()).filter((p) => p.tier === 'rare'); const sum = (l) => l.reduce((a, p) => a + p.w, 0);
   const full = { ...s, signin: { ...s.signin, cards: 3 }, decos: { ...s.decos, ...Object.fromEntries(Object.keys(Ham.DECOS).map((k) => [k, { placed: false }])) } };
   expect(sum(rare(s))).toBeCloseTo(25, 6); expect(sum(rare(full))).toBeCloseTo(25, 6); expect(rare(full).some((p) => p.kind === 'card' || p.kind === 'deco')).toBe(false);
+});
+
+test('節日套：只在那個節日賣、不進抽獎；聖誕節跨年到 1/6', () => {
+  const s = { ...Ham.ensure(Ham.initHamster(0)), seeds: 2000 };
+  for (const [d, id] of [['2026-12-26', 'xmas'], ['2027-01-06', 'xmas'], ['2027-01-09', undefined], ['2027-01-10', 'cny'], ['2026-09-25', 'moon'], ['2026-10-31', 'halloween'], ['2026-07-01', undefined]]) expect(Ham.festivalOf(d)?.id).toBe(id);
+  expect(Ham.limitedOfWeek('2026-12-26').festEnds).toBe('2027-01-06'); expect(Ham.limitedOfWeek('2027-01-03').festEnds).toBe('2027-01-06'); expect(Ham.limitedOfWeek('2027-02-01').festEnds).toBe('2027-02-28');
+  for (const f of Ham.FESTIVALS) expect(Ham.THEMES[Ham.festSet(f)].fest).toBe(f.id);
+  const pool = Ham.drawPool(s, new Set(Object.keys(Ham.RARES))); expect(pool.some((p) => Ham.FEST_SETS.includes(p.theme))).toBe(false); expect(Ham.EPIC_SETS).toEqual(['berry', 'moon', 'acorn']);
+  let x = Ham.buyFestPiece(s, 'wheel', '2026-12-26'); expect(x.themed.wheel_xmas).toBe(true); expect(x.seeds).toBe(1820); expect(x.placed.wheel).toBe(s.placed.wheel); expect(x.fresh).toContain('wheel_xmas');
+  expect(() => Ham.buyFestPiece(x, 'wheel', '2026-12-26')).toThrow('已經'); expect(() => Ham.buyFestPiece(s, 'wheel', '2026-07-01')).toThrow(); expect(() => Ham.buyFestPiece({ ...s, seeds: 10 }, 'wheel', '2026-12-26')).toThrow('還差');
+  expect(Ham.wantOf(x)).toBe(null); // 節日套不能指定，也不會被當成在收的傳說
+  for (const p of Object.keys(Ham.FEST_PRICE)) if (p !== 'wheel') x = Ham.buyFestPiece(x, p, '2026-12-26');
+  expect(Ham.setDone(x, 'xmas')).toBe(true); expect(Object.keys(Ham.FEST_PRICE).sort()).toEqual(Object.keys(Ham.THEME_PRICE).sort());
+  const full = Ham.placeTheme(x, 'xmas'); expect(Ham.fullTheme(full)).toBe('xmas');
 });

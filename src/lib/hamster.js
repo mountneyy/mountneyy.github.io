@@ -48,9 +48,17 @@ export const THEMES = {
   sakura: { name: '櫻花和菓子', fx: '飄櫻花', legend: true, scene: 'yard' },
   forest: { name: '森林精靈', fx: '飛螢火蟲', legend: true, scene: 'forest' },
   cloud: { name: '雲朵夢境', fx: '飄雲朵', legend: true, scene: 'clouds' },
+  // 節日套：只在那個節日的限定商店賣，不進抽獎。view＝預覽時的背景
+  xmas: { name: '糖霜薑餅', fx: '飄雪花', fest: 'xmas', view: 'snow' },
+  cny: { name: '金橘迎春', fx: '灑金箔', fest: 'cny', view: 'yard' },
+  mooncake: { name: '桂花月餅', fx: '飄桂花', fest: 'moon', view: 'observatory' },
+  halloween: { name: '南瓜魔法', fx: '飛蝙蝠', fest: 'halloween', view: 'maple' },
 };
 export const isLegendSet = (th) => !!THEMES[th]?.legend;
-export const EPIC_SETS = Object.keys(THEMES).filter((th) => !THEMES[th].scene);
+export const EPIC_SETS = Object.keys(THEMES).filter((th) => !THEMES[th].scene && !THEMES[th].fest);
+export const FEST_SETS = Object.keys(THEMES).filter((th) => THEMES[th].fest);
+/** 傳說、神話、節日套的版型都跟草莓牛奶一樣，倉鼠的動作圖層共用 */
+export const sharesArt = (th) => !!(THEMES[th]?.scene || THEMES[th]?.fest);
 export const MYTH_SETS = Object.keys(THEMES).filter((th) => THEMES[th].myth);
 export const LEGEND_SETS = Object.keys(THEMES).filter(isLegendSet);
 /** 璀璨珍藏：最早的 5 件傳說（RARES，存檔欄位跟別套不一樣，所以另外處理） */
@@ -181,13 +189,16 @@ export function chooseBig(s0, key) {
 }
 /** 節日限定：只有那段時間的限定商店買得到，買了就永遠是你的 */
 export const FESTIVALS = [
-  { id: 'xmas', name: '聖誕節', from: '12-01', to: '12-31', items: { xmas_tree: { name: '聖誕樹', price: 180 }, xmas_wreath: { name: '花圈', price: 120, wall: true }, xmas_stocking: { name: '聖誕襪', price: 100, wall: true } } },
+  { id: 'xmas', name: '聖誕節', from: '12-01', to: '01-06', items: { xmas_tree: { name: '聖誕樹', price: 180 }, xmas_wreath: { name: '花圈', price: 120, wall: true }, xmas_stocking: { name: '聖誕襪', price: 100, wall: true } } },
   { id: 'cny', name: '過年', from: '01-10', to: '02-28', items: { cny_lantern: { name: '紅燈籠', price: 150, wall: true }, cny_orange: { name: '一盤橘子', price: 100 }, cny_envelope: { name: '紅包', price: 88 } } },
   { id: 'moon', name: '中秋', from: '09-01', to: '10-10', items: { moon_cake: { name: '月餅', price: 100 }, moon_lantern: { name: '兔子燈籠', price: 150 } } },
   { id: 'halloween', name: '萬聖節', from: '10-11', to: '11-05', items: { halloween_pumpkin: { name: '南瓜燈', price: 150 } } },
 ];
 export const FESTIVAL_ITEMS = Object.fromEntries(FESTIVALS.flatMap((f) => Object.entries(f.items)));
-export const festivalOf = (today) => FESTIVALS.find((f) => today.slice(5) >= f.from && today.slice(5) <= f.to) ?? null;
+export const festivalOf = (today) => { const d = today.slice(5); return FESTIVALS.find((f) => (f.from <= f.to ? d >= f.from && d <= f.to : d >= f.from || d <= f.to)) ?? null; }; // 聖誕節跨年
+/** 節日套家具的價錢 */
+export const FEST_PRICE = { house: 160, wheel: 180, bed: 150, tunnel: 130, bowl: 100, bottle: 90, lamp: 90, sandbath: 80 };
+export const festSet = (f) => FEST_SETS.find((th) => THEMES[th].fest === f?.id) ?? null;
 /** 場景：星星夠了就能切換 */
 // 星星主要靠記帳（每天約 3 顆，連續、累積記帳另外加）：大約每 1–2 週開一個。
 // 以後新增的場景接在後面，每個比上一個多 35–40 顆就好，不要越拉越遠
@@ -672,6 +683,8 @@ export const BADGE_SERIES = [
     goals: [[1, S(100, 2), 'fur1'], [3, S(200, 3), 'fur3'], [Object.keys(FURS).length, S(500, 5, 20), 'furAll']] },
   { key: 'fest', group: 'collect', name: '節日限定', icon: 'gift_closed', unit: '件', text: '節日裝飾', val: (s) => Object.keys(FESTIVAL_ITEMS).filter((k) => s.decos[k]).length,
     goals: [[1, S(40), 'fest1'], [4, S(120, 1), 'fest4'], [8, S(250, 3), 'fest8']] },
+  { key: 'festset', group: 'collect', name: '過節要整套', icon: 'house_xmas', unit: '套', text: '收齊的節日家具', val: (s) => FEST_SETS.filter((th) => setDone(s, th)).length,
+    goals: [[1, S(150, 2, 3), 'fs1'], [FEST_SETS.length, S(500, 5, 10), 'fsAll']] },
   { key: 'scene', group: 'collect', name: '到處走走', icon: 'icon_camera', unit: '個', text: '解鎖的場景', val: (s) => Object.keys(SCENES).filter((k) => sceneOpen(s, k)).length,
     goals: [[3, S(60), 'sc3'], [6, S(150, 1), 'sc6'], [9, S(250, 3), 'sc9'], [15, S(300, 4), 'sc15'], [Object.keys(SCENES).length, S(500, 5, 10), 'sc21']] },
   { key: 'draw', group: 'play', name: '手氣', icon: 'gacha_machine', unit: '次', text: '抽獎', val: (s) => s.stats.draws,
@@ -921,7 +934,7 @@ export function limitedOfWeek(today) {
   const w = weekOf(today);
   const idx = LIMITED_POOL.map((p, i) => [hash(`${w}:${p.id}`), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, i]) => i);
   const fest = festivalOf(today);
-  return { week: w, ends: addDays(w, 6), items: idx.map((i) => LIMITED_POOL[i]), festival: fest, festEnds: fest ? `${today.slice(0, 4)}-${fest.to}` : null };
+  return { week: w, ends: addDays(w, 6), items: idx.map((i) => LIMITED_POOL[i]), festival: fest, festEnds: fest ? `${+today.slice(0, 4) + (fest.from > fest.to && today.slice(5) >= fest.from ? 1 : 0)}-${fest.to}` : null };
 }
 /** 買節日限定裝飾 */
 export function buyFestival(s0, key, today) {
@@ -932,6 +945,14 @@ export function buyFestival(s0, key, today) {
   if (s.decos[key]) throw new Error('已經有了');
   needSeeds(s, it.price);
   return { ...s, seeds: s.seeds - it.price, decos: { ...s.decos, [key]: { placed: true } } };
+}
+/** 買節日套的家具：先收著，要擺到布置 */
+export function buyFestPiece(s0, piece, today) {
+  const s = ensure(s0); const th = festSet(festivalOf(today)); const k = `${piece}_${th}`;
+  if (!th || !FEST_PRICE[piece]) throw new Error('現在沒有賣這個');
+  if (s.themed[k]) throw new Error('已經有了');
+  needSeeds(s, FEST_PRICE[piece]);
+  return { ...s, seeds: s.seeds - FEST_PRICE[piece], themed: { ...s.themed, [k]: true }, fresh: [...new Set([...(s.fresh ?? []), k])] };
 }
 export function buyLimited(s0, id, today) {
   const s = ensure(s0);

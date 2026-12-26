@@ -228,6 +228,14 @@ const suites = {
     ok(await until(async () => (await demoDb(g)).profiles[0].settings.hamster.layer?.plant > 0), '前後有存起來');
     ok(await g.locator('.ham-bar').evaluate((e) => [...e.children].every((b) => b.getBoundingClientRect().right <= innerWidth)), '小螢幕按鈕放得下');
     await g.getByRole('button', { name: '往後一層' }).click(); ok(await zi('plant') < bz, '按往後就回去');
+    // 節日整套：那個節日的限定商店才有（不是節日就跳過）
+    const fest = H.festSet(H.festivalOf(H.dayOf(new Date())));
+    if (fest) {
+      await demo(g, { hamster: { ...s0, intro: true, seeds: 500 } }); await g.go('hamster'); await g.waitForTimeout(1500); await menu('限定');
+      const cells = g.locator('.ham-festset .ham-grid button'); ok(await cells.count() === 8, '節日套 8 件都在架上');
+      ok(await cells.evaluateAll((l) => l.every((b) => { const i = b.querySelector('img').getBoundingClientRect(); const r = b.getBoundingClientRect(); return i.left >= r.left - 1 && i.right <= r.right + 1; })), '小螢幕圖片沒有超出格子');
+      await cells.first().click(); ok(await until(async () => { const h = (await demoDb(g)).profiles[0].settings.hamster; return h.themed?.[`house_${fest}`] && h.placed.house !== fest; }), '買了先收著，不會自己擺出來');
+    }
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
 };
