@@ -330,6 +330,11 @@ export function HomeNotices() {
 
 const WD = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 /** 這天所在那一週（週一開始）的 7 天 */
+/** 左右滑換週：要明顯是橫的、夠快，而且頁面沒有跟著捲動；上下滑到底回彈時手指會歪，不能算 */
+export function swipeDir(dx, dy, scrolled, ms) {
+  if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) / 2 || Math.abs(scrolled) > 8 || ms > 800) return 0;
+  return dx < 0 ? 1 : -1;
+}
 function weekOf(day) {
   const d = parseYmd(day);
   const back = (d.getDay() + 6) % 7;
@@ -380,8 +385,9 @@ export default function Home() {
       <HamsterInvite />
       {homeShowWorth && <WorthCard />}
       <div className="card" style={{ padding: '10px 8px 14px', display: 'grid', gap: 12 }}
-        onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-        onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 50) shiftWeek(dx < 0 ? 1 : -1); touch.current = null; }}>
+        onTouchStart={(e) => { const t = e.touches[0]; touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, top: window.scrollY, at: Date.now() } : null; }}
+        onTouchCancel={() => { touch.current = null; }}
+        onTouchEnd={(e) => { const a = touch.current; touch.current = null; const t = e.changedTouches[0]; const n = a ? swipeDir(t.clientX - a.x, t.clientY - a.y, window.scrollY - a.top, Date.now() - a.at) : 0; if (n) shiftWeek(n); }}>
         <div className="week">
           <button className="iconbtn" aria-label="上一週" onClick={() => shiftWeek(-1)}><Icon name="back" /></button>
           {week.map((d, i) => (

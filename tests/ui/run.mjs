@@ -183,6 +183,17 @@ const suites = {
     const n = db.transactions.length; await g.reload(); await g.waitForTimeout(2500); ok(db.transactions.length === n, '重新打開不會多記');
     ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
   },
+  /** 首頁左右滑換週：上下滑、歪著滑、沒記到開頭的都不能換 */
+  async week() {
+    begin('首頁換週');
+    const g = await phone(browser, { base: trial.url }); await demo(g, {}); await g.go('home'); await g.locator('.week').waitFor();
+    const day = () => g.locator('.week .day[aria-pressed="true"]').getAttribute('aria-label'); const d0 = await day();
+    const swipe = (dx, dy, start = true) => g.evaluate(([dx, dy, start]) => { const el = document.querySelector('.week'); const t = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); const a = t(200, 300); const b = t(200 + dx, 300 + dy);
+      if (start) el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [a], changedTouches: [a] })); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [b] })); }, [dx, dy, start]);
+    for (const [dx, dy, st, why] of [[70, -400, true, '往上滑歪了'], [-60, 300, true, '往下滑歪了'], [80, 60, true, '斜的'], [0, 0, false, '沒記到開頭']]) { await swipe(dx, dy, st); await g.waitForTimeout(80); ok(await day() === d0, `${why}不會換週`); }
+    await swipe(90, 12); ok(await until(async () => (await day()) !== d0), '往右滑到上一週'); await swipe(-90, -8); ok(await until(async () => (await day()) === d0), '往左滑回來');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 倉鼠的抽獎和圖鑑：看得到還缺什麼、每一件點開都有預覽和怎麼拿 */
   async collect() {
     begin('抽獎和圖鑑');
