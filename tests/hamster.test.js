@@ -685,6 +685,10 @@ test('頭飾：抽到先收著、可以戴上拿下、不重複；每張圖都�
   const { HAT_AT } = await import('../src/lib/hatat.js'); const { HAT_FIT, hatAt } = await import('../src/ui/Hat.jsx');
   expect(Object.keys(HAT_FIT).sort()).toEqual(Object.keys(Ham.HATS).sort());
   for (const n of ['w_1', 'w_16', 'a_idle_1', 'a_sleep_2', 'a_sit_3', 'a_bath_1', 'hamster_t_melt', 'ov_tunnel_berry_peek_3', 'ov_wheel_berry_wheel_1']) expect(HAT_AT[n]?.length).toBe(8);
+  const { hatParts } = await import('../src/ui/Hat.jsx'); const bee = (n) => hatParts(n, 'bee'); // 翅膀：正面在身體後面、背面在前面、側面一前一後；每個動作都要有兩片翅膀和觸角
+  for (const n of Object.keys(HAT_AT)) { const b = bee(n); expect(b.filter((x) => x.img === 'bee_wing').length).toBe(2); expect(b.filter((x) => x.img === 'bee_ant').length).toBe(1); expect(b.every((x) => [x.x, x.y, x.w, x.rot].every(Number.isFinite) && x.w > 0)).toBe(true); }
+  const behind = (n) => bee(n).filter((x) => x.img === 'bee_wing' && x.back).length; expect([behind('a_sit_1'), behind('w_3'), behind('a_play_1')]).toEqual([2, 1, 0]);
+  for (const k of ['bee_wing', 'bee_ant', 'bee_flower']) expect(await Bun.file(new URL(`../public/hamster/${k}.webp`, import.meta.url)).exists()).toBe(true);
   expect(hatAt('f_corn_3')).toEqual(hatAt('f_shrimp_3')); expect(hatAt('a_dig_3')).toBe(null); // 頭埋在木屑裡
   for (const k of Object.keys(Ham.HATS)) expect(await Bun.file(new URL(`../public/hamster/hat_${k}.webp`, import.meta.url)).exists()).toBe(true);
   for (const t of [...Object.keys(Ham.TIERS), 'secret']) for (const k of ['frame', 'ball']) expect(await Bun.file(new URL(`../public/hamster/${k}_${t}.webp`, import.meta.url)).exists()).toBe(true);

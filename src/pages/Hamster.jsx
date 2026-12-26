@@ -14,7 +14,7 @@ import {
 } from '../lib/hamster.js';
 import { HAM_NAMES, hamImg } from '../ui/hamImg.js';
 import { RIDE, Ride, rideImgs, ridePhoto } from '../ui/Ride.jsx';
-import { Hat, drawHat, hatBox } from '../ui/Hat.jsx';
+import { Hat, drawHat, hatParts } from '../ui/Hat.jsx';
 import { LiveScene } from '../ui/LiveScene.jsx';
 import { useGoals } from './Goals.jsx';
 import { FURS, furFile, furTick, furUrl, isReady, subscribeFur, warmFur } from '../lib/fur.js';
@@ -946,10 +946,10 @@ function HamsterRoom({ live = true }) {
         g.save(); g.translate(x, y - w);
         if (t.flip) g.scale(-1, 1);
         g.translate(-w / 2, 0);
-        const cap = s.hat && t.hatOn ? hatBox(t.hatOn, s.hat) : null; const capIm = cap && await load(img(`hat_${s.hat}`));
-        if (cap?.back) drawHat(g, capIm, t.hatOn, s.hat, w);
+        const cap = s.hat && t.hatOn ? hatParts(t.hatOn, s.hat) : []; const capIm = {}; for (const b of cap) capIm[b.img] ??= await load(img(b.img));
+        drawHat(g, capIm, cap.filter((b) => b.back), w);
         g.drawImage(im, 0, 0, w, w);
-        if (cap && !cap.back) drawHat(g, capIm, t.hatOn, s.hat, w);
+        drawHat(g, capIm, cap.filter((b) => !b.back), w);
         g.restore();
       }
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
@@ -1054,11 +1054,9 @@ function HamsterRoom({ live = true }) {
             style={{ left: `${t.x}%`, top: `${t.y - (1 - BIG_AT[t.key][1]) * t.w * ar}%`, width: `${t.w * 0.8}%`, height: `${t.w * ar * 0.8}%`, zIndex: t.z + 1 }} />
         ))}
         {bedRim && <img className="ham-thing" src={bedRim.src} alt="" draggable="false" style={{ left: `${bedRim.x}%`, top: `${bedRim.y}%`, width: `${bedRim.w}%`, zIndex: bedZ + 2, clipPath: `inset(${BED_RIM[bedRim.name] * 100}% 0 0 0)`, pointerEvents: 'none' }} />}
-        {overlay && s.hat && (() => { // 帽子跟著家具上的動作圖層；翅膀在身體後面，所以要先畫
-          const back = hatBox(overlay.hatOn, s.hat)?.back;
-          const box = <div key="ovhat" className="ham-thing ham-hatbox" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z + (back ? 0 : 1), ...maskCss(overlay.hatMask) }}><Hat name={overlay.hatOn} hat={s.hat} img={img} /></div>;
-          return box;
-        })()}
+        {overlay && s.hat && ['back', 'front'].map((only) => ( // 帽子跟著家具上的動作圖層；翅膀有一部分在身體後面，所以分兩層
+          <div key={`ovhat-${only}`} className="ham-thing ham-hatbox" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z + (only === 'back' ? 0 : 1), ...maskCss(overlay.hatMask) }}><Hat name={overlay.hatOn} hat={s.hat} img={img} only={only} /></div>
+        ))}
         {overlay && <img className={`ham-thing${ovAct === 'wheel' ? ' ham-ov-tap' : ''}`} src={overlay.src} alt="" decoding="sync" draggable="false" style={{ left: `${overlay.x}%`, top: `${overlay.y}%`, width: `${overlay.w}%`, zIndex: overlay.z, ...maskCss(overlay.mask) }}
           onPointerDown={ovAct === 'wheel' ? (e) => { // 跑輪上也能摸、能抓：先從跑輪下來，再照平常的摸摸／拖著走
             if (moving || game || holding) return;
@@ -1871,9 +1869,8 @@ function PieceDemo({ name, slot, hat }) {
   if (name === 'rare_bed') return <>{base}<span className="ham-body onbed"><img src={img('a_sleep_2')} alt="" /><Hat name="a_sleep_2" hat={hat} img={img} /></span><img className="it rim" src={img(name)} alt="" style={{ clipPath: `inset(${BED_RIM[name] * 100}% 0 0 0)` }} /></>;
   if (!act) return base;
   const l = ovLayer(name, act, OV_ORDER[step]); const at = { left: `${l.fit[0] * 100}%`, top: `${l.fit[1] * 100}%`, width: `${l.fit[2] * 100}%` };
-  const cap = hat && <div key="h" className="ov" style={{ ...at, ...maskCss(l.mask ?? l.hatMask) }}><Hat name={l.name} hat={hat} img={img} /></div>;
-  const back = hat && hatBox(l.name, hat)?.back;
-  return <>{base}{back && cap}<img className="ov" src={l.src} alt="" decoding="sync" style={{ ...at, ...maskCss(l.mask) }} />{!back && cap}</>;
+  const cap = (only) => hat && <div key={only} className="ov" style={{ ...at, ...maskCss(l.mask ?? l.hatMask) }}><Hat name={l.name} hat={hat} img={img} only={only} /></div>;
+  return <>{base}{cap('back')}<img className="ov" src={l.src} alt="" decoding="sync" style={{ ...at, ...maskCss(l.mask) }} />{cap('front')}</>;
 }
 function RideDemo({ k, hat, style }) {
   const step = useLoop(RIDE[k].pose);

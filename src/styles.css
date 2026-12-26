@@ -1265,7 +1265,12 @@ button.split-notice { width: 100%; border: 0; font: inherit; font-size: 14px; te
 
 /* 頭飾：跟著倉鼠圖的頭走 */
 .ham-body { position: relative; display: block; isolation: isolate; transform-origin: 50% 88%; }
-.ham-hat { position: absolute; aspect-ratio: 1; background: center / 100% 100% no-repeat; pointer-events: none; }
+.ham-hat { position: absolute; aspect-ratio: 1; pointer-events: none; }
+.ham-hat b { position: absolute; inset: 0; background: center / 100% 100% no-repeat; }
+.ham-hat .flap { animation: ham-flap 4.2s ease-in-out infinite; } .ham-hat .ant { animation: ham-ant 2.1s ease-in-out infinite; }
+@keyframes ham-flap { 0%, 30%, 62%, 100% { transform: none; } 15% { transform: rotate(-5deg) scaleX(.96); } 46% { transform: rotate(-4deg) scaleX(.97); } 68%, 76%, 84%, 92% { transform: rotate(-13deg) scaleX(.84); } 72%, 80%, 88%, 96% { transform: rotate(4deg); } }
+@keyframes ham-ant { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(3deg) scaleY(.96); } }
+@media (prefers-reduced-motion: reduce) { .ham-hat b { animation: none !important; } }
 .ham-hatbox { aspect-ratio: 1; }
 .ham-id .ham-body { width: 116px; border-radius: 14px; background: #fffcf5; } .ham-id .ham-body img { display: block; width: 100%; }
 .ham-nohat { display: grid; place-items: center; width: 62px; height: 62px; color: #c9b39a; font-size: 22px; }
