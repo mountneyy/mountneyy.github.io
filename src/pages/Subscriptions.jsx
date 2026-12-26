@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Field, Section, Seg, Sheet, Toggle, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
+import { SplitFields, SplitRow, normSplit, splitError } from '../ui/SplitRule.jsx';
 import { subscriptionStatus, prepaidEnd, renewedEnd, monthlyOf } from '../lib/subscriptions.js';
 import { describe, splitMine } from '../lib/recurring.js';
 import { dayLabel, todayStr } from '../lib/dates.js';
@@ -16,8 +17,8 @@ export function SubSheet({ original, onClose }) {
   const [run, busy] = useAction();
   const lastAcc = data.subscriptions.at(-1)?.account_id ?? null;
   const [f, setF] = useState(() => (original
-    ? { ...original, amount: String(Number(original.amount)), period_months: String(original.period_months) }
-    : { name: '', billing: 'monthly', amount: '', period_months: '3', account_id: lastAcc, category_id: null, start_date: todayStr(), note: '', record: true }));
+    ? { ...original, amount: String(Number(original.amount)), period_months: String(original.period_months), split: data.recurring_rules.find((r) => r.id === original.recurring_id)?.split ?? null }
+    : { name: '', billing: 'monthly', amount: '', period_months: '3', account_id: lastAcc, category_id: null, start_date: todayStr(), note: '', record: true, split: null }));
   const [err, setErr] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
   const prepaid = f.billing === 'prepaid';
@@ -28,7 +29,8 @@ export function SubSheet({ original, onClose }) {
     if (prepaid && !(Number(f.period_months) >= 1)) return setErr('請輸入幾個月');
     if (!f.account_id) return setErr('請選擇付款帳戶');
     if (!f.category_id) return setErr('請選擇分類');
-    if (await run(() => actions.saveSubscription(f, original), '已儲存')) onClose();
+    if (!prepaid && splitError(f.split, f.amount)) return setErr(splitError(f.split, f.amount));
+    if (await run(() => actions.saveSubscription({ ...f, split: prepaid ? null : normSplit(f.split) }, original), '已儲存')) onClose();
   }
   async function remove() {
     if (!(await confirm(`刪除「${original.name}」？已經記好的帳不會被刪。`, { ok: '刪除', danger: true }))) return;
@@ -50,10 +52,12 @@ export function SubSheet({ original, onClose }) {
         <div className="formlist">
           <div className="frow"><span className="lbl">付款帳戶</span><div className="ctrl"><AccountSelect className="" value={f.account_id} onChange={set('account_id')} /></div></div>
           <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={f.category_id} onChange={set('category_id')} /></div></div>
+          {!prepaid && <SplitRow value={f.split} onChange={set('split')} />}
           {prepaid && !original && (
             <div className="frow"><span className="lbl">記一筆支出</span><span className="grow small muted">已經自己記過就關掉</span><Toggle label="記一筆支出" checked={f.record} onChange={set('record')} /></div>
           )}
         </div>
+        {!prepaid && <SplitFields value={f.split} amount={f.amount} onChange={set('split')} />}
         {prepaid && Number(f.amount) > 0 && Number(f.period_months) >= 1 && (
           <p className="small muted" style={{ margin: 0 }}>
             到期日 {prepaidEnd(f.start_date, Number(f.period_months))}；報表每月算 {fmt(Number(f.amount) / Number(f.period_months))}

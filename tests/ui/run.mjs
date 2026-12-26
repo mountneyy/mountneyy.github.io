@@ -199,6 +199,19 @@ const suites = {
     ok(await until(() => db.transactions.at(-1).counterparty === '阿華') && await until(async () => /阿華/.test(await g.innerText('.app'))), '補上名字就歸到那個人'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
     ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
   },
+  /** 訂閱的分帳可以直接改 */
+  async subsplit() {
+    begin('訂閱改分帳');
+    const g = await phone(browser, { base: trial.url }); await demo(g); const sheet = g.locator('.sheet'); const rule = async () => (await demoDb(g)).recurring_rules.find((r) => r.name === '測試訂閱'); const save = () => sheet.getByRole('button', { name: '儲存' }).click();
+    await g.evaluate(() => { const d = JSON.parse(localStorage['ledger.demo.v1']); const t = d.tables; const r = t.recurring_rules.find((x) => x.type === 'expense'); const day = new Date(Date.now() + 6 * 864e5).toLocaleDateString('sv');
+      t.recurring_rules.push({ ...r, id: 'dddddddd-0000-4000-8000-000000000001', name: '測試訂閱', amount: 600, start_date: day, end_date: null, next_index: 0, active: true, split: { mode: 'fixed', mine: 200, who: '' } }); t.subscriptions.push({ id: 'dddddddd-0000-4000-8000-000000000002', user_id: r.user_id, name: '測試訂閱', billing: 'monthly', amount: 600, period_months: 1, account_id: r.account_id, category_id: r.category_id, recurring_id: 'dddddddd-0000-4000-8000-000000000001', start_date: day, end_date: null, note: '', created_at: new Date().toISOString() }); localStorage['ledger.demo.v1'] = JSON.stringify(d); });
+    await g.reload(); await g.waitForTimeout(900); await g.go('bills/bill'); const open = async () => { await g.locator('.item .main', { hasText: '測試訂閱' }).first().click(); await g.waitForTimeout(300); };
+    await open(); ok(await g.getByLabel('我出').inputValue() === '200', '打開看得到現在怎麼分'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    await g.getByLabel('我出').fill('700'); await save(); ok(/不能比總額多/.test(await sheet.innerText()), '填超過會擋'); await g.getByLabel('我出').fill('250'); await g.getByLabel('跟誰').fill('阿華'); await save();
+    ok(await until(async () => { const s = (await rule()).split; return s.mine === 250 && s.who === '阿華'; }) && await until(async () => /我出 \$250/.test(await g.innerText('.app'))), '改我出多少、跟誰');
+    await open(); await g.getByRole('button', { name: '幾人平分' }).click(); await g.getByLabel('人數（含自己）').fill('3'); await save(); ok(await until(async () => (await rule()).split.people === 3) && await until(async () => /我出 \$200/.test(await g.innerText('.app'))), '改成平分');
+    await open(); await sheet.getByLabel('分帳', { exact: true }).click(); await save(); ok(await until(async () => (await rule()).split === null), '關掉分帳'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 訂閱自動記了，刷卡通知隔天才來：不能記兩次 */
   async twice() {
     begin('訂閱和刷卡通知不重複');

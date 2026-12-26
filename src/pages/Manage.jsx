@@ -4,6 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useUI, Tile, categoryIcon, IconPicker } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { exceptionSource, parentOptions, validateCategory } from '../lib/categories.js';
+import { SplitFields, SplitRow, normSplit, splitError } from '../ui/SplitRule.jsx';
 import { describe, nextDate, splitMine, UNIT_LABEL } from '../lib/recurring.js';
 import { currentBill, dueBills, readBills, shortDate } from '../lib/bills.js';
 import { TXN_LABEL } from '../lib/ledger.js';
@@ -152,11 +153,6 @@ export function Templates() {
 // ---------------------------------------------------------------------
 // 固定收支
 // ---------------------------------------------------------------------
-/** 表單裡的分帳設定 → 存進資料庫的格式 */
-const normSplit = (s) => (s ? (s.mode === 'equal'
-  ? { mode: 'equal', people: Math.max(2, Math.round(Number(s.people) || 2)), who: (s.who ?? '').trim() }
-  : { mode: 'fixed', mine: Number(s.mine) || 0, who: (s.who ?? '').trim() }) : null);
-
 export function RecurringSheet({ original, draft, onClose }) {
   const { data, actions } = useLedger();
   const { confirm } = useUI();
@@ -166,7 +162,6 @@ export function RecurringSheet({ original, draft, onClose }) {
     : { name: '', type: 'expense', account_id: null, to_account_id: null, category_id: null, amount: '', note: '', interval_unit: 'month', interval_count: 1, start_date: todayStr(), end_date: '', active: true, ...draft });
   const [err, setErr] = useState('');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
-  const setSplitField = (k, v) => setF((x) => ({ ...x, split: { ...x.split, [k]: v } }));
   async function save() {
     if (!f.name.trim()) return setErr('請輸入名稱');
     if (!(Number(f.amount) >= 0) || f.amount === '') return setErr('請輸入金額');
@@ -174,8 +169,7 @@ export function RecurringSheet({ original, draft, onClose }) {
     if (f.type === 'transfer' ? !f.to_account_id || f.to_account_id === f.account_id : !f.category_id) return setErr(f.type === 'transfer' ? '請選不同的轉入帳戶' : '請選擇分類');
     if (!(Number(f.interval_count) >= 1)) return setErr('週期至少是 1');
     if (f.end_date && f.end_date < f.start_date) return setErr('結束日不能早於起始日');
-    if (f.split && f.split.mode === 'fixed' && !(Number(f.split.mine) >= 0)) return setErr('請輸入自己出多少');
-    if (f.split && f.split.mode === 'equal' && !(Number(f.split.people) >= 2)) return setErr('平分至少 2 人');
+    if (f.type === 'expense' && splitError(f.split, f.amount)) return setErr(splitError(f.split, f.amount));
     if (await run(() => actions.saveRecurring({ ...f, split: f.type === 'expense' ? normSplit(f.split) : null, subscription: f.type === 'expense' ? !!f.subscription : false }, original), '已儲存')) onClose();
   }
   async function remove() {
@@ -198,23 +192,9 @@ export function RecurringSheet({ original, draft, onClose }) {
             <div className="frow"><span className="lbl">訂閱</span><span className="grow small muted">列在訂閱那一段</span>
               <Toggle label="訂閱" checked={!!f.subscription} onChange={(v) => setF((x) => ({ ...x, subscription: v }))} /></div>
           )}
-          {f.type === 'expense' && (
-            <div className="frow"><span className="lbl">分帳</span><span className="grow small muted">別人的部分記到「應收款」</span>
-              <Toggle label="分帳" checked={!!f.split} onChange={(v) => setF((x) => ({ ...x, split: v ? { mode: 'equal', people: 2, mine: '', who: '' } : null }))} /></div>
-          )}
+          {f.type === 'expense' && <SplitRow value={f.split} onChange={set('split')} />}
         </div>
-        {f.type === 'expense' && f.split && (
-          <div className="form" style={{ gap: 10 }}>
-            <Seg value={f.split.mode} onChange={(m) => setSplitField('mode', m)} options={[{ value: 'equal', label: '幾人平分' }, { value: 'fixed', label: '我出固定金額' }]} />
-            <div className="grid2">
-              {f.split.mode === 'equal'
-                ? <Field label="人數（含自己）"><input className="input num" inputMode="numeric" value={f.split.people ?? ''} onChange={(e) => setSplitField('people', e.target.value)} /></Field>
-                : <Field label="我出"><input className="input num" inputMode="decimal" value={f.split.mine ?? ''} onChange={(e) => setSplitField('mine', e.target.value)} /></Field>}
-              <Field label="跟誰" hint="選填"><input className="input" value={f.split.who ?? ''} onChange={(e) => setSplitField('who', e.target.value)} placeholder="例如：小明" /></Field>
-            </div>
-            {Number(f.amount) > 0 && <p className="small muted" style={{ margin: 0 }}>每期支出 {fmt(splitMine(f.amount, normSplit(f.split)))}，{fmt(Number(f.amount) - splitMine(f.amount, normSplit(f.split)))} 記到「應收款」</p>}
-          </div>
-        )}
+        {f.type === 'expense' && <SplitFields value={f.split} amount={f.amount} onChange={set('split')} />}
         <Field label="週期">
           <div className="row-flex">
             <span>每</span>

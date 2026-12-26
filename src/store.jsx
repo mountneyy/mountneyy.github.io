@@ -1066,14 +1066,14 @@ export function LedgerProvider({ backend, user, children }) {
         // 每月扣款：金額、帳戶、分類同步到固定收支（之後的扣款才會用新的）
         if (original.recurring_id && row.billing === 'monthly') {
           const rule = T().recurring_rules.find((r) => r.id === original.recurring_id);
-          if (rule) await updateRow('recurring_rules', rule.id, { name: row.name, amount: row.amount, account_id: row.account_id, category_id: row.category_id });
+          if (rule) await updateRow('recurring_rules', rule.id, { name: row.name, amount: row.amount, account_id: row.account_id, category_id: row.category_id, split: form.split ?? null });
         }
         return updateRow('subscriptions', original.id, { ...row, start_date: original.start_date });
       }
       if (row.billing === 'monthly') {
         const rule = await saveRecurring({
           name: row.name, type: 'expense', account_id: row.account_id, category_id: row.category_id, amount: row.amount,
-          note: '訂閱', interval_unit: 'month', interval_count: 1, start_date: row.start_date, end_date: '', active: true,
+          note: '訂閱', interval_unit: 'month', interval_count: 1, start_date: row.start_date, end_date: '', active: true, split: form.split ?? null,
         });
         return (await insertRows('subscriptions', [{ ...row, recurring_id: rule.id, end_date: null }]))[0];
       }
