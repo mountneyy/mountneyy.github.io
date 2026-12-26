@@ -212,6 +212,22 @@ const suites = {
     await open(); await g.getByRole('button', { name: '幾人平分' }).click(); await g.getByLabel('人數（含自己）').fill('3'); await save(); ok(await until(async () => (await rule()).split.people === 3) && await until(async () => /我出 \$200/.test(await g.innerText('.app'))), '改成平分');
     await open(); await sheet.getByLabel('分帳', { exact: true }).click(); await save(); ok(await until(async () => (await rule()).split === null), '關掉分帳'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 記好的分帳：點任何一筆都是打開整筆，總額、自己的部分、跟誰分都能改 */
+  async editsplit() {
+    begin('改已經記好的分帳');
+    const fake = new FakeSupabase(makeDb({ txns: 0 })); const db = fake.db; const from = db.accounts.find((a) => a.name === '銀行').id; const fo = db.accounts.find((a) => a.type === 'friends_owe').id; const cat = db.categories.find((c) => c.name === '午餐').id;
+    const at = new Date().toISOString(); const G = '66666666-6666-4666-8666-666666666666'; const row = (n, o) => ({ id: `66666666-6666-4666-8666-66666666666${n}`, user_id: db.accounts[0].user_id, occurred_at: at, account_id: from, fx_rate: 1, to_account_id: null, to_amount: null, to_fx_rate: null, category_id: null, note: '火鍋', counterparty: null, is_exception: false, parent_id: null, group_id: G, source: 'split', pending_item_id: null, spread_months: null, refund_of: null, orig_currency: null, orig_amount: null, created_at: at, updated_at: at, enc: null, ...o });
+    db.transactions.push(row(1, { type: 'expense', amount: 100, category_id: cat }), row(2, { type: 'transfer', amount: 200, to_account_id: fo, to_amount: 200, to_fx_rate: 1, note: '火鍋（代墊）' }));
+    const g = await phone(browser, { base: app.url, fake }); await login(g); const sheet = g.locator('.sheet'); const mine = () => db.transactions.filter((t) => t.group_id === G || t.id.startsWith('66666666')); const sum = () => mine().map((t) => `${t.type === 'expense' ? '我' : t.counterparty ?? '？'}${Number(t.amount)}`).sort().join();
+    const open = async () => { await g.go('people'); await g.waitForTimeout(400); const h = g.locator('.friend-head').first(); if (await h.getAttribute('aria-expanded') === 'false') await h.click(); await g.locator('.friend .list .item').first().click(); await g.waitForTimeout(400); };
+    const type = async (n) => { await sheet.locator('[data-k=C]').click(); for (const c of String(n)) await sheet.locator(`[data-k="${c}"]`).click(); await sheet.getByRole('button', { name: '收起鍵盤' }).click(); };
+    const save = async () => { await sheet.getByRole('button', { name: '儲存', exact: true }).first().click(); await g.waitForTimeout(700); };
+    await open(); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT }); ok(/300/.test(await sheet.innerText()) && await sheet.getByLabel('朋友的名字').count() === 1, '打開是整筆：總額和跟誰分都在');
+    await sheet.getByLabel('自己的部分').click(); await type(150); await sheet.getByLabel('朋友的名字').fill('阿華'); await save(); ok(await until(() => sum() === '我150,阿華150'), `改自己的部分和名字（${sum()}）`);
+    await open(); await sheet.getByRole('button', { name: /再加一個人/ }).click(); await sheet.getByLabel('朋友的名字').nth(1).fill('小明'); await save(); ok(await until(() => sum() === '小明75,我150,阿華75'), `多一個人分（${sum()}）`);
+    await open(); await sheet.getByLabel('分帳', { exact: true }).click(); await save(); ok(await until(() => sum() === '我300' && mine()[0].group_id === null && mine()[0].category_id === cat), `關掉分帳：變回一筆（${sum()}）`);
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 訂閱自動記了，刷卡通知隔天才來：不能記兩次 */
   async twice() {
     begin('訂閱和刷卡通知不重複');

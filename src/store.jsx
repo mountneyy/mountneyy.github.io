@@ -9,7 +9,7 @@ import { SNAP_VERSION, hasSnapshot, readSnapshot, writeSnapshot } from './data/s
 import { keepSame, mergeShared, sharedPlan } from './data/sync.js';
 import { buildTree, exceptionSource } from './lib/categories.js';
 import { makeFx } from './lib/fx.js';
-import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
+import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, splitGroupOf, regroup, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
 import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
 import { matchRecurring, merchantKey } from './lib/cardMatch.js';
@@ -459,6 +459,30 @@ export function LedgerProvider({ backend, user, children }) {
         if (bc && base.category_id && (d.settings.bankCatMap ?? {})[bc] !== base.category_id) {
           await updateSettings({ bankCatMap: { ...(d.settings.bankCatMap ?? {}), [bc]: base.category_id } });
         }
+      } else if (form.whole_split) {
+        // 整筆分帳一起改（total、自己的部分、跟誰分），或關掉分帳變回一般的一筆
+        const g = splitGroupOf(original, T().transactions, d.friendsOwe?.id);
+        if (!g) throw new Error('這筆分帳剛剛被改過，請重新打開');
+        const refunds = g.expense ? T().transactions.filter((t) => t.refund_of === g.expense.id) : [];
+        const mine = form.type !== 'expense' ? 0 : form.split ? Number(form.split.mine) : base.amount;
+        if (refunds.length && refundedOf({ ...g.expense, account_id: base.account_id, fx_rate: base.fx_rate }, refunds) > mine + 0.005) throw new Error('這筆退過款，自己的部分不能比退款少');
+        let plan;
+        if (form.split && form.type === 'expense') {
+          const rows = buildSplit({
+            accountId: base.account_id, total: base.amount, mine, categoryId: base.category_id,
+            occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
+            counterparty: base.counterparty, people: form.split.people ?? null,
+          });
+          rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months ?? null; });
+          plan = regroup(g.rows, rows, original.group_id);
+        } else {
+          const main = g.expense ?? g.rows[0];
+          plan = { update: [[main.id, { ...base, group_id: null, source: 'manual' }]], insert: [], remove: g.rows.filter((r) => r.id !== main.id).map((r) => r.id) };
+        }
+        for (const [id, f] of plan.update) await updateRow('transactions', id, f);
+        if (plan.insert.length) await insertRows('transactions', plan.insert);
+        if (plan.remove.length) await removeRows('transactions', plan.remove);
+        for (const r of refunds) if (r.category_id !== base.category_id) await updateRow('transactions', r.id, { category_id: base.category_id });
       } else if (form.split && form.type === 'expense' && !original.group_id && !original.parent_id) {
         // 已經記好的一般支出，後來改成分帳：原本那筆變成「我的部分」，另外加代墊的轉帳
         if (T().transactions.some((t) => t.refund_of === original.id)) throw new Error('這筆有退款，不能改成分帳');

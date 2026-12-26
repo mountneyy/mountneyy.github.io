@@ -6,10 +6,10 @@ import { AccountSelect, CategoryPicker } from './pickers.jsx';
 import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
 import { addDays, fromInputDateTime, toInputDateTime, todayStr } from '../lib/dates.js';
-import { activeTrip } from '../lib/trips.js';
+import { activeTrip, readTrips } from '../lib/trips.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
-import { costRate, foreignFeeOf, foreignToTwd, splitShares } from '../lib/ledger.js';
+import { costRate, foreignFeeOf, foreignToTwd, splitGroupOf, splitShares } from '../lib/ledger.js';
 
 const CUR_NAMES = { TWD: '台幣', JPY: '日圓', USD: '美元', KRW: '韓元', EUR: '歐元', THB: '泰銖', HKD: '港幣', CNY: '人民幣', SGD: '新幣', GBP: '英鎊', AUD: '澳幣', CAD: '加幣', CHF: '瑞郎', NZD: '紐幣' };
 
@@ -51,7 +51,24 @@ function MiniAmount({ label, expr, active, onFocus, currency, placeholder = '0' 
   );
 }
 
-export default function EntrySheet({ original, initial = {}, onClose, onSaved }) {
+/** 點到分帳的其中一筆，打開的是整筆分帳；分帳本裡的要回分帳本改 */
+export default function EntrySheet(props) {
+  const { data } = useLedger();
+  const [opened] = useState(() => {
+    const t = props.original; const st = data.settings;
+    if (!t?.group_id) return {};
+    const trips = readTrips(st);
+    const book = (st.splitBooks ?? []).find((b) => (b.rec ?? []).includes(t.group_id) || b.sig?.[t.group_id]);
+    const local = (st.splitGroups ?? []).find((g) => [...(g.expenses ?? []), ...(g.settles ?? [])].some((e) => e.id === t.group_id));
+    if (book) { const trip = trips.find((x) => x.book === book.token); return { home: { name: book.name, to: trip ? ['trips', trip.id] : ['split', book.token] } }; }
+    if (local) return { home: { name: local.name, to: ['group', local.id] } };
+    const whole = splitGroupOf(t, data.transactions, data.friendsOwe?.id);
+    return whole ? { whole } : {};
+  });
+  return <EntryForm {...props} original={opened.whole?.original ?? props.original} whole={opened.whole} home={opened.home} />;
+}
+
+function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const { data, actions } = useLedger();
   const { confirm, toast, openEntry, prompt } = useUI();
   const [run, busy] = useAction();
@@ -80,13 +97,15 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
 
   const src = original ?? initial;
   const [type, setType] = useState(src.type ?? 'expense');
-  const [ex, setEx] = useState({
+  const [ex, setEx] = useState(() => ({
+    // 每個人分多少：平分的留空（改總額會跟著重分），不一樣的帶原本的金額，最後一個留空補差額
+    ...(whole && whole.mates.length > 1 && new Set(whole.mates.map((m) => m.amount)).size > 1 ? Object.fromEntries(whole.mates.slice(0, -1).map((m, i) => [`p_${i + 1}`, String(m.amount)])) : {}),
     amount: original?.orig_currency ? String(Number(original.orig_amount)) : src.amount != null ? String(Number(src.amount)) : '',
     twd: original?.orig_currency ? String(Number(original.amount)) : '',
     mine: src.split_mine != null ? String(src.split_mine) : '',
     fee: feeChild ? String(Number(feeChild.amount)) : '',
     to_amount: original?.to_amount != null ? String(Number(original.to_amount)) : '',
-  });
+  }));
   const [active, setActive] = useState(original || !settings.keypadOnOpen ? null : 'amount');
   const [accountId, setAccountId] = useState(firstAccount);
   const [toAccountId, setToAccountId] = useState(src.to_account_id ?? null);
@@ -100,7 +119,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   const [spread, setSpread] = useState(src.spread_months ? String(src.spread_months) : '');
   const [who, setWho] = useState(src.counterparty ?? '');
   // 分帳幫好幾個人代墊：每個人一列（名字＋金額；金額沒填就平分）。金額放在 ex[`p_${id}`]，跟計算機共用
-  const [mates, setMates] = useState(() => [{ id: 1, name: src.counterparty ?? '' }]);
+  const [mates, setMates] = useState(() => (whole ? whole.mates.map((m, i) => ({ id: i + 1, name: m.name })) : [{ id: 1, name: src.counterparty ?? '' }]));
   const [fxRate, setFxRate] = useState(original ? String(Number(original.fx_rate)) : '');
   const [toFxRate, setToFxRate] = useState(original?.to_fx_rate ? String(Number(original.to_fx_rate)) : '');
   const [manual, setManual] = useState({ fx: !!original, toFx: !!original, toAmount: !!original, twd: !!original?.orig_currency });
@@ -209,7 +228,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   function buildForm() {
     if (!(amount > 0)) throw new Error(split ? '請輸入總額' : '請輸入金額');
     if (!acc) throw new Error('請選擇帳戶');
-    if (type !== 'transfer' && !categoryId) throw new Error('請選擇分類');
+    if (type !== 'transfer' && !categoryId && !(split && evaluate(ex.mine) === 0)) throw new Error('請選擇分類');
     if (type === 'transfer') {
       if (!toAcc) throw new Error('請選擇轉入帳戶');
       if (toAcc.id === acc.id) throw new Error('轉出和轉入不能是同一個帳戶');
@@ -228,6 +247,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
       spread_months: type !== 'transfer' && Number(spread) >= 2 ? Number(spread) : null,
     };
     if (foreignPay) Object.assign(form, { amount: twdAmount, fx_rate: 1, orig_currency: foreignPay, orig_amount: amount });
+    if (whole) form.whole_split = true;
     if (split) {
       const mine = evaluate(ex.mine);
       if (mine == null || mine < 0) throw new Error('請輸入自己的部分（沒吃就填 0）');
@@ -288,9 +308,9 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   }
 
   // 原本那筆支出才能退款（退款本身、分帳轉進應收款的那筆不行）
-  const canRefund = original && original.type === 'expense' && type === 'expense' && !original.refund_of;
+  const canRefund = original && (!whole || whole.expense) && original.type === 'expense' && type === 'expense' && !original.refund_of;
   const refunded = canRefund ? data.transactions.filter((t) => t.refund_of === original.id) : [];
-  function openRefund() { onClose(); openEntry({ refundFor: original }); }
+  function openRefund() { onClose(); openEntry({ refundFor: whole?.expense ?? original }); }
   const refundBtn = canRefund && (
     <button type="button" className="adv-toggle" onClick={openRefund}>
       <span>退款{refunded.length ? `（已退 ${refunded.length} 筆）` : ''}</span><Icon name="chev" className="chev" />
@@ -420,7 +440,7 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
   );
   const advRows = (
     <>
-      {type === 'expense' && (!original || (!original.group_id && !original.parent_id && !original.refund_of)) && (
+      {type === 'expense' && (!original || whole || (!original.group_id && !original.parent_id && !original.refund_of)) && (
         <div className="frow"><span className="lbl">分帳</span><span className="grow small muted">代墊，朋友之後還款</span><Toggle label="分帳" checked={split} onChange={(v) => { setSplit(v); if (v) setActive('mine'); else setActive((a) => (a === 'mine' ? null : a)); }} /></div>
       )}
       {type !== 'transfer' && (
@@ -488,7 +508,11 @@ export default function EntrySheet({ original, initial = {}, onClose, onSaved })
 
   // 旅行中、有跟別人分帳：一起花的直接去那趟記，不用自己算
   const trip = !original && !initial.pending_item_id && !initial.repeat && type === 'expense' ? activeTrip(settings, todayStr()) : null;
-  const tripRow = trip?.book && (
+  const tripRow = home ? (
+    <button type="button" className="notice row-flex split-notice" onClick={() => { onClose(false); go(...home.to); }}>
+      <span className="grow">這筆在「{home.name}」裡分</span><b>去改</b><Icon name="chev" className="chev" />
+    </button>
+  ) : trip?.book && (
     <button type="button" className="notice row-flex split-notice" onClick={() => { addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
       <span className="grow">{trip.name}一起花的？</span><b>大家一起分</b><Icon name="chev" className="chev" />
     </button>

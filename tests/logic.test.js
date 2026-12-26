@@ -450,3 +450,19 @@ describe('股價更新時間', () => {
     expect(priceFreshness(old)).toEqual({ date: '2026-11-20', at: null });
   });
 });
+
+test('分帳：點其中一筆還原成整筆，改完對回原本的幾筆', async () => {
+  const { buildSplit, regroup, splitGroupOf } = await import('../src/lib/ledger.js');
+  const base = { accountId: 'card', categoryId: 'food', occurredAt: '2026-06-01T04:00:00Z', note: '火鍋', friendsOweId: 'F' };
+  const rows = buildSplit({ ...base, total: 900, mine: 300, people: [{ name: '甲', amount: 400 }, { name: '乙', amount: 200 }] });
+  const g = splitGroupOf(rows[2], rows, 'F');
+  expect(g.original).toMatchObject({ id: rows[0].id, type: 'expense', amount: 900, split_mine: 300, note: '火鍋', category_id: 'food' }); expect(g.mates).toEqual([{ name: '甲', amount: 400 }, { name: '乙', amount: 200 }]);
+  expect(splitGroupOf(rows[2], rows, 'F', new Set([rows[0].group_id]))).toBe(null); // 分帳本的
+  expect(splitGroupOf({ ...rows[0], group_id: null }, rows, 'F')).toBe(null);
+  expect(splitGroupOf(rows[0], [rows[0], { ...rows[1], account_id: 'F', to_account_id: 'card' }], 'F')).toBe(null); // 還款不是代墊
+  const made = buildSplit({ ...base, total: 1000, mine: 250, people: [{ name: '乙', amount: 500 }, { name: '丙', amount: 250 }] });
+  const p = regroup(rows, made, rows[0].group_id);
+  expect(p.remove).toEqual([]); expect(p.insert).toEqual([]); expect(Object.fromEntries(p.update.map(([id, f]) => [id, [f.counterparty, f.amount]]))).toEqual({ [rows[0].id]: [undefined, 250], [rows[2].id]: ['乙', 500], [rows[1].id]: ['丙', 250] });
+  const q = regroup(rows, buildSplit({ ...base, total: 100, mine: 0, counterparty: '甲' }), 'G'); expect(q.remove.sort()).toEqual([rows[0].id, rows[2].id].sort()); expect(q.update.length).toBe(1);
+  const lone = buildSplit({ ...base, note: '', total: 80, mine: 0 }); expect(splitGroupOf(lone[0], lone, 'F').original).toMatchObject({ amount: 80, split_mine: 0, note: '', counterparty: null });
+});

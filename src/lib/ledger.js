@@ -323,3 +323,35 @@ export function expandSpread(txns) {
   }
   return out;
 }
+
+/**
+ * 點到分帳的其中一筆 → 還原成整筆（總額、自己的部分、每個人多少），才能整筆一起改。
+ * 只認「記一筆 › 分帳」產生的：最多一筆支出，其他都是從同一個帳戶轉進應收款。不是就回傳 null
+ */
+export function splitGroupOf(t, txns, foId, owned = new Set()) {
+  if (!t?.group_id || !foId || owned.has(t.group_id)) return null;
+  const rows = txns.filter((x) => x.group_id === t.group_id);
+  const lends = rows.filter((x) => x.type === 'transfer' && x.to_account_id === foId && x.account_id !== foId);
+  const exps = rows.filter((x) => x.type === 'expense' && x.account_id !== foId);
+  if (!lends.length || exps.length > 1 || lends.length + exps.length !== rows.length || new Set(rows.map((x) => x.account_id)).size > 1) return null;
+  const expense = exps[0] ?? null; const main = expense ?? lends[0];
+  const total = round2(rows.reduce((a, x) => a + Number(x.amount), 0));
+  const note = expense ? expense.note ?? '' : (lends[0].note ?? '').replace(/（代墊）$/, '').replace(/^代墊$/, '');
+  const mates = lends.map((x) => ({ name: x.counterparty ?? '', amount: Number(x.amount) }));
+  return {
+    rows, expense, mates,
+    original: { ...main, type: 'expense', amount: total, split_mine: Number(expense?.amount ?? 0), category_id: expense?.category_id ?? null, note, to_account_id: null, to_amount: null, to_fx_rate: null, counterparty: mates.length === 1 ? mates[0].name || null : null },
+  };
+}
+
+/** 改分帳：新算好的幾筆對回原本的幾筆（同名優先），回傳要改的、要加的、要刪的。refund 之類的連結才不會斷 */
+export function regroup(old, made, groupId) {
+  const left = [...old]; const update = []; const insert = []; const wait = [];
+  const take = (i) => left.splice(i, 1)[0];
+  for (const m of made) {
+    const i = left.findIndex((o) => o.type === m.type && (m.type === 'expense' || (o.counterparty ?? '') === (m.counterparty ?? '')));
+    if (i >= 0) update.push([take(i).id, m]); else wait.push(m);
+  }
+  for (const m of wait) { const i = left.findIndex((o) => o.type === m.type); if (i >= 0) update.push([take(i).id, m]); else insert.push({ ...m, group_id: groupId }); }
+  return { update: update.map(([id, { id: _i, source: _s, group_id: _g, ...f }]) => [id, f]), insert, remove: left.map((o) => o.id) };
+}
