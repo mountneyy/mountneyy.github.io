@@ -3,7 +3,7 @@ import { DeviceCards } from '../ui/Local.jsx';
 import { BudgetCard } from './Budget.jsx';
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
-import { Empty, EyeButton, Icon, Money, Page, Section, Tile, go, useAction, useBal, useUI } from '../ui/kit.jsx';
+import { Empty, EyeButton, Icon, Money, Page, Section, Tile, go, useAction, useBal, useHideBalance, useUI } from '../ui/kit.jsx';
 import { TxnRow } from '../ui/TxnList.jsx';
 import { counts, summarize, twdOf } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
@@ -284,6 +284,7 @@ function DueBills() {
 /** 旅行中：第幾天、花了多少 */
 function TripNow() {
   const { data } = useLedger();
+  const bal = useBal();
   const today = todayStr();
   const trip = activeTrip(data.settings, today);
   const s = useMemo(() => (trip ? tripSummary(trip, data.transactions, data.tree, today, { links: tripLinks(data.settings, trip) }) : null), [trip, data.settings, data.transactions, data.tree, today]);
@@ -292,8 +293,8 @@ function TripNow() {
     <div className="list">
       <button type="button" className="item" onClick={() => go('trips', trip.id)}>
         <Tile name="plane" size={34} />
-        <div className="main"><div className="title">{trip.name}</div><div className="sub">第 {tripState(trip, today).n}/{tripDays(trip)} 天{s.leftPerDay ? ` · 每日可用 ${fmt(s.leftPerDay)}` : ''}</div></div>
-        <span className="num">{fmt(s.total)}</span><Icon name="chev" className="chev" />
+        <div className="main"><div className="title">{trip.name}</div><div className="sub">第 {tripState(trip, today).n}/{tripDays(trip)} 天{s.leftPerDay ? ` · 每日可用 ${bal(fmt(s.leftPerDay))}` : ''}</div></div>
+        <span className="num">{bal(fmt(s.total))}</span><Icon name="chev" className="chev" />
       </button>
     </div>
   );
@@ -377,6 +378,7 @@ export default function Home() {
     if (t.refund_of) dayExp -= twdOf(t);
     else if (t.type === 'expense') dayExp += twdOf(t); else dayInc += twdOf(t);
   }
+  const bal = useBal(); const [hidden] = useHideBalance();
   const shiftWeek = (n) => setDay(addDays(day, 7 * n));
   const [y, m] = month.split('-').map(Number);
 
@@ -389,13 +391,14 @@ export default function Home() {
         <Icon name="calendar" />
         <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', minWidth: 0, opacity: 0, WebkitAppearance: 'none', appearance: 'none' }} aria-label="選日期" />
       </label>
+      <EyeButton />
       <button className="iconbtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
     </>}>
       <DeviceCards />
       <HomeNotices />
       <PendingList />
       <HamsterInvite />
-      {homeShowWorth && <WorthCard />}
+      {homeShowWorth && <WorthCard eye={false} />}
       <div className="card" style={{ padding: '10px 8px 14px', display: 'grid', gap: 12 }}
         onTouchStart={(e) => { const t = e.touches[0]; touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, top: window.scrollY, at: Date.now() } : null; }}
         onTouchCancel={() => { touch.current = null; }}
@@ -421,9 +424,9 @@ export default function Home() {
           )}
         </div>
         <div className="stats" style={{ padding: '0 8px' }}>
-          <div className="stat"><Tile name="arrowDown" tone="solid income" round size={26} /><span className="label small muted">{m} 月收入</span><b className="num income">{fmt(s.income)}</b></div>
-          <div className="stat"><Tile name="arrowUp" tone="solid expense" round size={26} /><span className="label small muted">{m} 月支出</span><b className="num expense">{fmt(s.expense)}</b></div>
-          <div className="stat"><Tile name="wallet" tone="solid" round size={26} /><span className="label small muted">結餘</span><b className={`num ${s.net < 0 ? 'expense' : ''}`}>{fmt(s.net)}</b></div>
+          <div className="stat"><Tile name="arrowDown" tone="solid income" round size={26} /><span className="label small muted">{m} 月收入</span><b className="num income">{bal(fmt(s.income))}</b></div>
+          <div className="stat"><Tile name="arrowUp" tone="solid expense" round size={26} /><span className="label small muted">{m} 月支出</span><b className="num expense">{bal(fmt(s.expense))}</b></div>
+          <div className="stat"><Tile name="wallet" tone="solid" round size={26} /><span className="label small muted">結餘</span><b className={`num ${s.net < 0 && !hidden ? 'expense' : ''}`}>{bal(fmt(s.net))}</b></div>
         </div>
         </>}
         {day !== today && <button className="link" style={{ justifySelf: 'center', padding: 0 }} onClick={() => setDay(today)}>回到今天</button>}

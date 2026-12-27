@@ -267,6 +267,18 @@ const suites = {
     await g.getByRole('button', { name: '合併', exact: true }).click(); ok(await until(async () => { const t = await demoDb(g); return await st(2) === 'skipped' && t.recurring_rules.at(-1).next_index === 1 && t.pending_items.some((p) => p.recurring_id === t.recurring_rules.at(-1).id && p.status === 'pending'); }), '提早扣款：固定收支那次先拿出來確認');
     ok(await until(async () => !/是否為同一筆/.test(await g.innerText('.app')) && /健身/.test(await g.innerText('.app'))), '只剩固定收支那筆'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
+  async hide() {
+    begin('隱藏金額');
+    for (const [name, theme, w] of [['經典', {}, 320], ['少女風', { theme: 'pink' }, 390]]) {
+      const g = await phone(browser, { base: trial.url, width: w }); await demo(g, { ...SETTINGS, ...theme, hamster: { name: '湯圓', born: D(-9), seeds: 5 } }); await g.waitForTimeout(500); if (theme.theme) await g.getByRole('button', { name: '日曆' }).click();
+      const sum = theme.theme ? ['.pk-net', '.pk-io', '.pk-totals'] : ['.stats']; const read = async () => (await Promise.all([...sum, '.hero', '.meter'].map((q) => g.locator(q).first().innerText()))).join(' '); const row = () => g.locator('.list .item').last().innerText();
+      ok((read && /\$[\d,]+/.test(await read())), `${name}：平常看得到`); await g.getByRole('button', { name: '隱藏金額' }).click(); await g.waitForTimeout(200); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}${w}.png` });
+      const t = await read(); ok(!/\$\s?-?[\d,]+/.test(t) && /＊＊＊＊/.test(t), `${name}：月收支、淨資產、預算都藏起來 ${t.match(/\$\s?[\d,]+/)?.[0] ?? ''}`); if (!theme.theme) ok(/\d/.test(await row()), '單筆紀錄還看得到'); if (theme.theme) ok(!/\d{3,}/.test((await g.locator('.pk-cal').innerText()).replace(/＊/g, '')), '日曆上每天的金額也藏');
+      ok(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.topbar .iconbtn, .topbar h1')].every((e) => e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().height < 60)), `${name}：上面的按鈕放得下`);
+      await g.reload(); await g.waitForTimeout(1000); ok(/＊＊＊＊/.test(await read()), `${name}：重開還是藏著`); await g.getByRole('button', { name: '顯示金額' }).click(); await g.waitForTimeout(200); ok(!/＊/.test(await read()), `${name}：再按一次就回來`); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+    }
+  },
   /** 首頁左右滑換週：上下滑、歪著滑、沒記到開頭的都不能換 */
   async week() {
     begin('首頁換週');

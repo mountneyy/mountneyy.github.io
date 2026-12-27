@@ -1,30 +1,30 @@
 // 預算：一般支出每月一個額度、例外一年一個額度；主分類可以另外設
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Icon, Item, Page, Section, Tile, categoryIcon, go, useAction } from '../ui/kit.jsx';
+import { Icon, Item, Page, Section, Tile, categoryIcon, go, useAction, useBal } from '../ui/kit.jsx';
 import { fmt } from '../lib/money.js';
 import { lastMonths, monthLabel, monthRange, thisMonth, todayStr } from '../lib/dates.js';
 import { PeriodNav } from '../ui/PeriodPicker.jsx';
 import { daysLeft, meter, monthsLeft, readBudget, spending } from '../lib/budget.js';
 
 /** 一條預算進度：已花／額度、進度條、剩多少；per＝{ n, text } 平均下來每天／每月可花 */
-export function Meter({ label, m, per, compact = false, onClick }) {
+export function Meter({ label, m, per, compact = false, onClick, mask = (x) => x }) {
   if (!m) return null;
   const pct = Math.min(100, Math.round(m.ratio * 100));
   const body = (
     <>
       <div className="row-flex" style={{ gap: 8 }}>
         <span className="grow" style={{ fontWeight: compact ? 500 : 600 }}>{label}</span>
-        <span className="num small"><b>{fmt(m.spent)}</b><span className="muted"> / {fmt(m.limit)}</span></span>
+        <span className="num small"><b>{mask(fmt(m.spent))}</b><span className="muted"> / {mask(fmt(m.limit))}</span></span>
       </div>
       <div className={`bar ${m.level}`} role="progressbar" aria-label={`${label}已用 ${pct}%`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <span style={{ width: `${pct}%` }} />
       </div>
       <div className="small row-flex" style={{ gap: 8 }}>
         {m.over
-          ? <span className="grow" style={{ color: 'var(--expense)', fontWeight: 600 }}>超支 {fmt(-m.left)}</span>
-          : <span className="grow muted">剩餘 <b className="num" style={{ color: m.level === 'warn' ? 'var(--warn)' : 'var(--ink)' }}>{fmt(m.left)}</b></span>}
-        {!m.over && per?.n ? <span className="muted">{per.text} <b className="num" style={{ color: 'var(--ink)' }}>{fmt(Math.floor(m.left / per.n))}</b></span> : null}
+          ? <span className="grow" style={{ color: 'var(--expense)', fontWeight: 600 }}>超支 {mask(fmt(-m.left))}</span>
+          : <span className="grow muted">剩餘 <b className="num" style={{ color: m.level === 'warn' ? 'var(--warn)' : 'var(--ink)' }}>{mask(fmt(m.left))}</b></span>}
+        {!m.over && per?.n ? <span className="muted">{per.text} <b className="num" style={{ color: 'var(--ink)' }}>{mask(fmt(Math.floor(m.left / per.n)))}</b></span> : null}
         {!per?.n && <span className="muted">{Math.round(m.ratio * 100)}%</span>}
       </div>
     </>
@@ -56,6 +56,7 @@ function useBudgetNumbers(month) {
 export function BudgetCard({ month }) {
   const { data } = useLedger();
   const { mt, me, perDay, perMonth, year } = useBudgetNumbers(month);
+  const mask = useBal(); // 首頁按了眼睛就藏起來；預算頁自己的不藏
   if (!mt && !me) {
     return (
       <button type="button" className="card row-flex" style={{ border: 0, textAlign: 'left', gap: 12 }} onClick={() => go('budget')}>
@@ -66,8 +67,8 @@ export function BudgetCard({ month }) {
   }
   return (
     <div className="card" style={{ display: 'grid', gap: 14 }}>
-      <Meter label={`${Number(month.slice(5))} 月預算`} m={mt} per={perDay} onClick={() => go('budget')} />
-      {data.useExc && <Meter label={`${year} 年例外預算`} m={me} per={perMonth} compact onClick={() => go('budget')} />}
+      <Meter label={`${Number(month.slice(5))} 月預算`} m={mt} per={perDay} mask={mask} onClick={() => go('budget')} />
+      {data.useExc && <Meter label={`${year} 年例外預算`} m={me} per={perMonth} mask={mask} compact onClick={() => go('budget')} />}
     </div>
   );
 }

@@ -283,7 +283,7 @@ export function Money({ value, currency = 'TWD', tone, sign, className = '', bal
   return <span className={`num ${cls} ${className}`}>{fmt(value, currency, { sign })}</span>;
 }
 
-// ---------- 隱藏餘額（眼睛按鈕）：存在這台裝置，所有頁面一起切換 ----------
+// ---------- 隱藏金額（眼睛按鈕）：餘額、淨資產、首頁的月收支和預算。存在這台裝置，所有頁面一起切換；單筆紀錄不藏 ----------
 const HIDE_KEY = 'ledger.hideBalance';
 const hideSubs = new Set();
 let hideNow = (() => { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch { return false; } })();
@@ -307,7 +307,7 @@ export function useBal() {
 export function EyeButton({ className = 'iconbtn' }) {
   const [hide, toggle] = useHideBalance();
   return (
-    <button type="button" className={className} aria-pressed={hide} aria-label={hide ? '顯示餘額' : '隱藏餘額'} onClick={toggle}>
+    <button type="button" className={className} aria-pressed={hide} aria-label={hide ? '顯示金額' : '隱藏金額'} onClick={toggle}>
       <Icon name={hide ? 'eyeOff' : 'eye'} />
     </button>
   );

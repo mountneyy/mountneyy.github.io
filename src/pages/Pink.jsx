@@ -61,7 +61,7 @@ function Spark({ month, daily }) {
 
 const WEEK = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
-function MonthCalendar({ month, day, setDay, daily, show }) {
+function MonthCalendar({ month, day, setDay, daily, show, hide }) {
   const [y, m] = month.split('-').map(Number);
   const n = daysInMonth(y, m - 1);
   const lead = parseYmd(`${month}-01`).getDay();
@@ -78,7 +78,7 @@ function MonthCalendar({ month, day, setDay, daily, show }) {
         return (
           <button key={d} type="button" className={`cd ${wd === 0 || wd === 6 ? 'we' : ''} ${d === today ? 'today' : ''}`} aria-pressed={d === day} onClick={() => setDay(d)}>
             <b className="num">{Number(d.slice(8))}</b>
-            <span className={`num amt ${show === 'exp' || v < 0 ? 'expense' : 'income'}`}>{v ? short(v) : ''}</span>
+            <span className={`num amt ${hide ? 'muted' : show === 'exp' || v < 0 ? 'expense' : 'income'}`}>{v ? hide ? '＊＊' : short(v) : ''}</span>
           </button>
         );
       })}
@@ -100,6 +100,7 @@ export function PinkHome() {
   const incExc = !data.useExc || data.settings.includeExceptions !== false;
   const [hideBal, toggleHide] = useHideBalance();
   const daily = useDaily(month, incExc);
+  const bal = useBal();
   const { homeShowWorth, homeShowBudget } = data.settings;
 
   let income = 0; let expense = 0;
@@ -144,20 +145,20 @@ export function PinkHome() {
               <Cute name="mail" />{waiting(data) > 0 && <i className="pk-dot">{waiting(data)}</i>}
             </button>
             <span className="pk-vsep" />
-            <button type="button" className="pk-ibtn2" aria-pressed={hideBal} aria-label={hideBal ? '顯示餘額' : '隱藏餘額'} onClick={toggleHide}>
+            <button type="button" className="pk-ibtn2" aria-pressed={hideBal} aria-label={hideBal ? '顯示金額' : '隱藏金額'} onClick={toggleHide}>
               <Cute name={hideBal ? 'eyeOff' : 'eye'} />
             </button>
           </div>
           {data.settings.homeShowMonth !== false && <>
           <div className="pk-netrow">
-            <button type="button" className={`pk-net num ${net < 0 ? 'expense' : 'income'}`} onClick={() => go('reports')}>
-              {net < 0 ? '-' : ''}${short(net)}<Icon name="chev" className="chev" />
+            <button type="button" className={`pk-net num ${hideBal ? '' : net < 0 ? 'expense' : 'income'}`} onClick={() => go('reports')}>
+              {bal(`${net < 0 ? '-' : ''}$${short(net)}`)}<Icon name="chev" className="chev" />
             </button>
             <Spark month={month} daily={daily} />
           </div>
           <div className="pk-io">
-            <button type="button" onClick={() => go('reports')}><span>支出</span><b className="num expense">${short(expense)}</b><Icon name="chev" className="chev" /></button>
-            <button type="button" onClick={() => go('reports')}><span>收入</span><b className="num income">${short(income)}</b><Icon name="chev" className="chev" /></button>
+            <button type="button" onClick={() => go('reports')}><span>支出</span><b className="num expense">{bal(`$${short(expense)}`)}</b><Icon name="chev" className="chev" /></button>
+            <button type="button" onClick={() => go('reports')}><span>收入</span><b className="num income">{bal(`$${short(income)}`)}</b><Icon name="chev" className="chev" /></button>
           </div>
           {data.useExc && !incExc && <div className="small muted pk-note">不含例外</div>}
           </>}
@@ -173,14 +174,14 @@ export function PinkHome() {
         {mode === 'cal' ? (
           <>
             <section className="pk-card pk-calcard">
-              <MonthCalendar month={month} day={day} setDay={setDay} daily={daily} show={show} />
+              <MonthCalendar month={month} day={day} setDay={setDay} daily={daily} show={show} hide={hideBal} />
               <div className="pk-seg" role="group" aria-label="日曆顯示">
                 {[['exp', '支出'], ['inc', '收入'], ['net', '總額']].map(([v, l]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>{l}</button>)}
               </div>
               <div className="pk-totals">
-                <div><b className={`num ${net < 0 ? 'expense' : 'income'}`}>{net < 0 ? '-' : ''}${short(net)}</b><span>總額</span></div>
-                <div><b className="num income">${short(income)}</b><span>收入</span></div>
-                <div><b className="num expense">${short(expense)}</b><span>支出</span></div>
+                <div><b className={`num ${hideBal ? '' : net < 0 ? 'expense' : 'income'}`}>{bal(`${net < 0 ? '-' : ''}$${short(net)}`)}</b><span>總額</span></div>
+                <div><b className="num income">{bal(`$${short(income)}`)}</b><span>收入</span></div>
+                <div><b className="num expense">{bal(`$${short(expense)}`)}</b><span>支出</span></div>
               </div>
             </section>
             {dayTxns.length ? <TxnList txns={dayTxns} /> : <PinkEmpty text={day === today ? '今日尚無紀錄' : '當日無紀錄'} />}
@@ -245,7 +246,7 @@ export function PinkAccounts() {
         <div className="pk-toprow">
           <button className="pk-ibtn" aria-label="淨資產走勢" onClick={() => go('worth')}><Icon name="book" /></button>
           <span className="grow" />
-          <button className="pk-ibtn" aria-pressed={hideBal} aria-label={hideBal ? '顯示餘額' : '隱藏餘額'} onClick={toggleHide}><Icon name={hideBal ? 'eyeOff' : 'eye'} /></button>
+          <button className="pk-ibtn" aria-pressed={hideBal} aria-label={hideBal ? '顯示金額' : '隱藏金額'} onClick={toggleHide}><Icon name={hideBal ? 'eyeOff' : 'eye'} /></button>
           <button className={`pk-ibtn ${inc ? 'on' : ''}`} aria-pressed={!!inc} aria-label={inc ? '淨資產（含股票），點選切換' : '淨資產（不含股票），點選切換'}
             onClick={() => run(() => actions.updateSettings({ worthIncludeStocks: !inc }))}><Icon name="stock" /></button>
           <button className="pk-ibtn" aria-label={sorting ? '完成排序' : '排序'} onClick={() => setSorting(!sorting)}>{sorting ? <Icon name="check" /> : <Icon name="list" />}</button>
