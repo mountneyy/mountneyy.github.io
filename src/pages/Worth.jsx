@@ -65,9 +65,9 @@ export default function Worth() {
         </div>
         <div className="big num">{fmt(now)}</div>
         <div className="stats" style={{ marginTop: 6 }}>
-          <Delta label="比上個月底" value={diff(now, prevMonth)} />
+          <Delta label="較上月底" value={diff(now, prevMonth)} />
           <Delta label="今年以來" value={diff(now, lastYearEnd)} />
-          <Delta label="比一年前" value={diff(now, yearAgo)} />
+          <Delta label="較一年前" value={diff(now, yearAgo)} />
         </div>
       </div>
 
@@ -89,7 +89,7 @@ export default function Worth() {
         </div>
       </Section>
 
-      <Section title="每月月底">
+      <Section title="月底淨資產">
         <div className="list">
           {months.map((m) => (
             <div key={m.month} className="item">

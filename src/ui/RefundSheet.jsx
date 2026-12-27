@@ -22,7 +22,7 @@ export default function RefundSheet({ originalId, refundId, onClose }) {
   const [note, setNote] = useState(refund?.note ?? '');
   const [error, setError] = useState('');
 
-  if (!original) return <Sheet title="退款" onClose={onClose}><p className="muted">找不到原本那筆支出</p></Sheet>;
+  if (!original) return <Sheet title="退款" onClose={onClose}><p className="muted">查無原始支出</p></Sheet>;
   const oAcc = data.accById.get(original.account_id);
   const acc = data.accById.get(accountId);
   const path = data.tree.path(original.category_id);
@@ -35,17 +35,17 @@ export default function RefundSheet({ originalId, refundId, onClose }) {
     onClose(true);
   }
   async function remove() {
-    if (!(await confirm('刪除這筆退款？', { ok: '刪除', danger: true }))) return;
+    if (!(await confirm('刪除此筆退款？', { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.deleteTxn(refund), '已刪除')) onClose(true);
   }
 
   return (
-    <Sheet title={refund ? '修改退款' : '退款'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={refund ? '編輯退款' : '退款'} onClose={onClose} onSave={save} saving={busy}>
       <div className="card refund-src">
-        <div className="small muted">原本的支出</div>
+        <div className="small muted">原始支出</div>
         <div className="row-flex"><b className="grow">{path}</b><b className="num">{fmt(Number(original.amount), oAcc?.currency ?? 'TWD', { exact: true })}</b></div>
         <div className="small muted">{original.occurred_at.slice(0, 10)} · {oAcc?.name}{original.note ? ` · ${original.note}` : ''}</div>
-        {done > 0 && <div className="small muted">已經退了 {fmt(done, oAcc?.currency ?? 'TWD', { exact: true })}</div>}
+        {done > 0 && <div className="small muted">已退款 {fmt(done, oAcc?.currency ?? 'TWD', { exact: true })}</div>}
       </div>
       <Field label={`退款金額${acc && acc.currency !== 'TWD' ? `（${acc.currency}）` : ''}`}>
         <input className="input num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />

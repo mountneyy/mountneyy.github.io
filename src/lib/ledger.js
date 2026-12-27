@@ -208,7 +208,7 @@ export function shareOut(total, mine, mates, currency = 'TWD') {
 export function buildSplit({ accountId, total, mine, categoryId, occurredAt, note = '', friendsOweId, fxRate = 1, isException = false, counterparty = null, people = null, paid = false, paidTo = null }) {
   const others = round2(Number(total) - Number(mine));
   if (!(Number(total) > 0)) throw new Error('請輸入總額');
-  if (Number(mine) < 0 || others < 0) throw new Error('自己的部分不能大於總額');
+  if (Number(mine) < 0 || others < 0) throw new Error('我的分攤金額不可超過總額');
   const group = uid();
   const rows = [];
   if (Number(mine) > 0) {
@@ -220,7 +220,7 @@ export function buildSplit({ accountId, total, mine, categoryId, occurredAt, not
   // 幫好幾個人代墊：每個人一筆轉進應收款（應收款頁面按人分）
   const list = people?.length ? people : [{ name: counterparty, amount: others, paid }];
   if (people?.length && Math.abs(round2(people.reduce((a, p) => a + Number(p.amount), 0)) - others) > 0.005) {
-    throw new Error('每個人的金額加起來要等於總額減掉自己的部分');
+    throw new Error('分攤金額合計需等於總額');
   }
   const backs = []; // 當場就給錢的：同時記一筆從應收款收回來
   for (const p of list) {

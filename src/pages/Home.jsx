@@ -87,7 +87,7 @@ export function PendingList() {
     const x = p.payload ?? {};
     const acc = data.accById.get(x.account_id);
     if (!acc || acc.currency !== 'TWD' || !data.tree.byId.get(x.category_id)) { openFromPending(p); return; }
-    await run(() => saveCard(p), '已記好');
+    await run(() => saveCard(p), '已記帳');
   }
   // 金額、帳戶、分類都清楚的可以一次記好；可能重複的、外幣的、券商的還是要一筆一筆看
   const twdAcc = (id) => data.accById.get(id)?.currency === 'TWD';
@@ -98,8 +98,8 @@ export function PendingList() {
     return rule && p.due_date <= today && twdAcc(rule.account_id) && (!rule.to_account_id || twdAcc(rule.to_account_id));
   });
   async function confirmAll() {
-    if (!(await confirm(`把 ${easy.length} 筆都記好？金額、帳戶、分類照清單上的。`, { ok: '全部記好' }))) return;
-    await run(async () => { for (const p of easy) { if (p.source === 'card') await saveCard(p); else await actions.confirmRecurring(p); } }, `記好 ${easy.length} 筆`);
+    if (!(await confirm(`確認全部 ${easy.length} 筆？將依清單上的金額、帳戶與分類記帳。`, { ok: '全部確認' }))) return;
+    await run(async () => { for (const p of easy) { if (p.source === 'card') await saveCard(p); else await actions.confirmRecurring(p); } }, `已記帳 ${easy.length} 筆`);
   }
   const saveCard = (p) => actions.saveTxn({
     type: 'expense', amount: p.payload.amount, account_id: p.payload.account_id, category_id: p.payload.category_id, occurred_at: p.payload.at, note: p.payload.merchant ?? '',
@@ -107,13 +107,13 @@ export function PendingList() {
   });
   const LIMIT = 3; const rest = all ? 0 : Math.max(0, pend.length - LIMIT);
   async function skip(p) {
-    if (await confirm('跳過這次，不記帳？', { ok: '跳過' })) run(() => actions.skipPending(p), '已跳過');
+    if (await confirm('略過此筆？略過後不會記帳。', { ok: '略過' })) run(() => actions.skipPending(p), '已略過');
   }
 
-  const same = (p) => run(() => actions.sameAsRecurring(p, p.match), '已合併，沒有多記');
+  const same = (p) => run(() => actions.sameAsRecurring(p, p.match), '已合併為同一筆');
 
   return (
-    <Section title={`待確認（${pend.length + divs.length}）`} action={easy.length > 1 && <button type="button" className="link" disabled={busy} onClick={confirmAll}>全部記好（{easy.length}）</button>}>
+    <Section title={`待確認（${pend.length + divs.length}）`} action={easy.length > 1 && <button type="button" className="link" disabled={busy} onClick={confirmAll}>全部確認（{easy.length}）</button>}>
       <div className="list">
         {divs.map((x) => (
           <div key={x.key} className="item" style={{ flexWrap: 'wrap' }}>
@@ -123,9 +123,9 @@ export function PendingList() {
             </div>
             <Money value={x.net} tone="income" />
             <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
-              <button className="btn small" disabled={busy} onClick={async () => { if (await confirm('這次股利不記？', { ok: '跳過' })) run(() => actions.skipTwDividend(x), '已跳過'); }}>跳過</button>
-              <button className="btn small" disabled={busy} onClick={() => openDiv(x)}>修改</button>
-              <button className="btn small primary" disabled={busy} onClick={() => (x.deposit_account_id ? run(() => actions.confirmTwDividend(x), '已記好') : openDiv(x))}>記好</button>
+              <button className="btn small" disabled={busy} onClick={async () => { if (await confirm('略過此次股利？略過後不會記帳。', { ok: '略過' })) run(() => actions.skipTwDividend(x), '已略過'); }}>略過</button>
+              <button className="btn small" disabled={busy} onClick={() => openDiv(x)}>編輯</button>
+              <button className="btn small primary" disabled={busy} onClick={() => (x.deposit_account_id ? run(() => actions.confirmTwDividend(x), '已記帳') : openDiv(x))}>確認</button>
             </div>
           </div>
         ))}
@@ -140,38 +140,38 @@ export function PendingList() {
             : p.source === 'broker' && p.payload?.kind === 'dividend' ? `${p.payload.symbol} 股息`
             : p.source === 'broker'
             ? `${p.payload?.side === 'sell' ? '賣出' : '買進'} ${p.payload?.symbol ?? ''} ${p.payload?.name ?? ''}`
-            : p.source === 'shortcut' ? (p.payload?.note || p.payload?.category || '捷徑記的一筆')
+            : p.source === 'shortcut' ? (p.payload?.note || p.payload?.category || '捷徑記帳')
               : rule?.name ?? '固定收支';
-          const sub = card ? `${cardVia(p.payload)} · ${timeOf(p.payload?.at)} · ${cardAcc?.name ?? (p.payload?.last4 ? `末四碼 ${p.payload.last4}` : p.payload?.card || '帳戶未知')}${p.payload?.maybe_dup ? ' · 可能已經記過' : ''}`
+          const sub = card ? `${cardVia(p.payload)} · ${timeOf(p.payload?.at)} · ${cardAcc?.name ?? (p.payload?.last4 ? `末四碼 ${p.payload.last4}` : p.payload?.card || '未指定帳戶')}${p.payload?.maybe_dup ? ' · 可能重複' : ''}`
             : p.source === 'broker' && p.payload?.kind === 'dividend' ? `實拿 ${p.payload.net} ${p.payload.currency}（稅前 ${p.payload.gross}）`
             : p.source === 'broker' ? `券商成交 · ${p.payload?.shares ?? '?'} 股 @ ${p.payload?.price ?? '?'}`
-            : p.source === 'shortcut' ? `捷徑${p.payload?.category && !p.payload?.category_id ? ` · ${p.payload.category}（找不到這個分類）` : ''}${p.payload?.maybe_dup ? ' · 可能已經記過' : ''}`
+            : p.source === 'shortcut' ? `捷徑${p.payload?.category && !p.payload?.category_id ? ` · ${p.payload.category}（無此分類）` : ''}${p.payload?.maybe_dup ? ' · 可能重複' : ''}`
               : `${describe(rule)}${rule?.split ? ` · 分帳 · 總額 ${fmt(rule.amount)}` : ''} · ${acc?.name ?? ''}`;
           return (
             <div key={p.id} className="item" style={{ flexWrap: 'wrap' }}>
               <div className="main">
                 <div className="title">{title}</div>
-                <div className="sub">{dayLabel(p.due_date)}{p.due_date < today ? '（已過）' : ''} · {sub}{p.done ? ' · 可能已經記過' : ''}</div>
-                {p.match && <div className="sub ask">跟固定收支「{p.match.rule.name}」同一筆嗎？{p.match.diff ? `那邊是 ${fmt(p.match.rule.amount)}` : ''}</div>}
+                <div className="sub">{dayLabel(p.due_date)} · {sub}{p.done ? ' · 可能重複' : ''}</div>
+                {p.match && <div className="sub ask">與固定收支「{p.match.rule.name}」{p.match.diff ? `（${fmt(p.match.rule.amount)}）` : ''}是否為同一筆？</div>}
               </div>
               {rule && <Money value={rule.split && rule.type === 'expense' ? splitMine(rule.amount, rule.split) : rule.amount} currency={acc?.currency} tone={rule.type === 'expense' ? 'expense' : rule.type === 'income' ? 'income' : ''} />}
               {inbox && <Money value={p.payload?.amount} currency={p.payload?.currency ?? 'TWD'} tone={p.payload?.type === 'income' ? 'income' : 'expense'} />}
               <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
                 {p.match ? <>
-                  <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>不是，另外記</button>
-                  <button className="btn small primary" onClick={() => same(p)} disabled={busy}>同一筆</button>
+                  <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>分開記帳</button>
+                  <button className="btn small primary" onClick={() => same(p)} disabled={busy}>合併</button>
                 </> : <>
-                  <button className="btn small" onClick={() => skip(p)} disabled={busy}>跳過</button>
+                  <button className="btn small" onClick={() => skip(p)} disabled={busy}>略過</button>
                   {quick
-                    ? <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>修改</button>
-                    : <button className="btn small primary" onClick={() => openFromPending(p)} disabled={busy}>{!inbox ? '看一下再記' : !p.payload?.account_id ? '選帳戶' : !p.payload?.category_id ? '選分類' : '看一下再記'}</button>}
-                  {quick && <button className="btn small primary" onClick={quick} disabled={busy}>記好</button>}
+                    ? <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>編輯</button>
+                    : <button className="btn small primary" onClick={() => openFromPending(p)} disabled={busy}>{!inbox ? '檢視' : !p.payload?.account_id ? '選擇帳戶' : !p.payload?.category_id ? '選擇分類' : '檢視'}</button>}
+                  {quick && <button className="btn small primary" onClick={quick} disabled={busy}>確認</button>}
                 </>}
               </div>
             </div>
           );
         })}
-        {rest > 0 && <button type="button" className="item small muted" onClick={() => setAll(true)}><span className="grow">還有 {rest} 筆</span><Icon name="chev" className="chev" /></button>}
+        {rest > 0 && <button type="button" className="item small muted" onClick={() => setAll(true)}><span className="grow">顯示其他 {rest} 筆</span><Icon name="chev" className="chev" /></button>}
       </div>
       {divSheet && <DividendSheet initial={divSheet} onClose={() => setDivSheet(null)} />}
     </Section>
@@ -186,7 +186,7 @@ export function useTemplates() {
   const sorted = [...data.templates].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'zh-Hant'));
   async function use(t) {
     if (t.mode === 'instant') {
-      if (!(await confirm(`直接記一筆「${t.name}」${fmt(t.amount, data.accById.get(t.account_id)?.currency)}？`, { ok: '記帳' }))) return;
+      if (!(await confirm(`以範本「${t.name}」記帳 ${fmt(t.amount, data.accById.get(t.account_id)?.currency)}？`, { ok: '記帳' }))) return;
       run(() => actions.useInstantTemplate(t), `已記帳：${t.name}`);
     } else {
       openEntry({ initial: { type: t.type, amount: t.amount, account_id: t.account_id, to_account_id: t.to_account_id, category_id: t.category_id, note: t.note, is_exception: t.is_exception, source: 'template' } });
@@ -231,11 +231,11 @@ export function WorthCard({ big = false, eye = true }) {
           </button>
         )}
       </div>
-      <button className="row-flex" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => go('worth')} aria-label="看淨資產走勢">
+      <button className="row-flex" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => go('worth')} aria-label="查看淨資產走勢">
         <span className={`num grow ${big ? 'big' : ''}`} style={big ? undefined : { fontSize: 26, fontWeight: 700 }}>{bal(fmt(total))}</span>
         <Icon name="chev" className="chev" />
       </button>
-      {inc && data.worthStocks > 0 && <div className="small muted">其中股票市值 {bal(fmt(data.worthStocks))}</div>}
+      {inc && data.worthStocks > 0 && <div className="small muted">含股票市值 {bal(fmt(data.worthStocks))}</div>}
       {data.ratesReady && data.worth.missingRate.length > 0 && <div className="small" style={{ color: 'var(--warn)' }}>缺少 {data.worth.missingRate.map((a) => a.currency).join('、')} 匯率，未計入</div>}
     </div>
   );
@@ -270,11 +270,11 @@ function DueBills() {
               <div className={`sub ${st.state === 'late' ? 'expense' : ''}`}>{leftLabel(st.left)} · {shortDate(b.due, today)}</div>
             </button>
             {amount > 0 && <span className="num">{fmt(amount)}</span>}
-            <button type="button" className="btn small" aria-label={`${b.name}繳了`} onClick={() => setPay(b)}>繳了</button>
+            <button type="button" className="btn small" aria-label={`${b.name}繳款`} onClick={() => setPay(b)}>繳款</button>
           </div>
         ))}
-        {ending.map((b) => <button key={`e${b.id}`} type="button" className="item" onClick={() => go('bills', 'ins')}><Tile name="shield" size={34} /><div className="main"><div className="title">{b.name}</div><div className="sub">保障 {dayLabel(b.until)}到期</div></div><Icon name="chev" className="chev" /></button>)}
-        {more > 0 && <button type="button" className="item small muted" onClick={() => go('bills')}><span className="grow">還有 {more} 筆要繳</span><Icon name="chev" className="chev" /></button>}
+        {ending.map((b) => <button key={`e${b.id}`} type="button" className="item" onClick={() => go('bills', 'ins')}><Tile name="shield" size={34} /><div className="main"><div className="title">{b.name}</div><div className="sub">保障於 {dayLabel(b.until)} 到期</div></div><Icon name="chev" className="chev" /></button>)}
+        {more > 0 && <button type="button" className="item small muted" onClick={() => go('bills')}><span className="grow">其他 {more} 筆待繳</span><Icon name="chev" className="chev" /></button>}
       </div>
       {pay && <Suspense fallback={null}><PaySheet bill={pay} onClose={() => setPay(null)} /></Suspense>}
     </>
@@ -292,7 +292,7 @@ function TripNow() {
     <div className="list">
       <button type="button" className="item" onClick={() => go('trips', trip.id)}>
         <Tile name="plane" size={34} />
-        <div className="main"><div className="title">{trip.name}</div><div className="sub">第 {tripState(trip, today).n}/{tripDays(trip)} 天{s.leftPerDay ? ` · 一天還能花 ${fmt(s.leftPerDay)}` : ''}</div></div>
+        <div className="main"><div className="title">{trip.name}</div><div className="sub">第 {tripState(trip, today).n}/{tripDays(trip)} 天{s.leftPerDay ? ` · 每日可用 ${fmt(s.leftPerDay)}` : ''}</div></div>
         <span className="num">{fmt(s.total)}</span><Icon name="chev" className="chev" />
       </button>
     </div>
@@ -317,7 +317,7 @@ export function HomeNotices() {
       <DueBills />
       {expiringSoon(data.subscriptions, today).map((s) => (
         <button key={s.id} type="button" className="notice warn row-flex" style={{ width: '100%', textAlign: 'left', font: 'inherit', border: 0, cursor: 'pointer' }} onClick={() => go('bills', 'bill')}>
-          <span className="grow">{s.name} {s.end_date === today ? '今天' : dayLabel(s.end_date)}到期，要續訂嗎？</span><Icon name="chev" className="chev" />
+          <span className="grow">{s.name} {s.end_date === today ? '今天' : dayLabel(s.end_date)}到期，請確認是否續訂</span><Icon name="chev" className="chev" />
         </button>
       ))}
       {policyNew && (
@@ -441,8 +441,8 @@ export default function Home() {
       </span></>}>
         {dayTxns.length
           ? <div className="list">{dayTxns.map((t) => <TxnRow key={t.id} t={t} />)}</div>
-          : <div className="list"><Empty pose="hamster_t_low" title={data.transactions.length ? '這天沒有花錢' : '從第一筆開始'} /></div>}
-        {data.transactions.length > 0 && <button type="button" className="link small" style={{ justifySelf: 'center' }} onClick={() => go('transactions')}>看全部、搜尋</button>}
+          : <div className="list"><Empty pose="hamster_t_low" title={data.transactions.length ? '當日無紀錄' : '開始記下第一筆'} /></div>}
+        {data.transactions.length > 0 && <button type="button" className="link small" style={{ justifySelf: 'center' }} onClick={() => go('transactions')}>查看所有明細</button>}
       </Section>
 
       {homeShowTemplates && <TemplateBar />}

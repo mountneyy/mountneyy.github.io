@@ -68,14 +68,14 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
     if (!row.pending_item_id) return;
     const i = T('pending_items').findIndex((x) => x.id === row.pending_item_id);
     if (i < 0) fail('找不到待確認項目');
-    if (T('pending_items')[i].status !== 'pending') fail('這筆待確認項目已經處理過了');
+    if (T('pending_items')[i].status !== 'pending') fail('此待確認項目已處理');
     T('pending_items')[i] = { ...T('pending_items')[i], status: 'confirmed', resolved_at: new Date().toISOString() };
   }
 
   function validate(table, row, isUpdate) {
     if (table === 'accounts') {
       if (!row.name?.trim()) fail('請輸入帳戶名稱');
-      if (T('accounts').some((a) => a.id !== row.id && a.name === row.name)) fail('已經有同名的帳戶');
+      if (T('accounts').some((a) => a.id !== row.id && a.name === row.name)) fail('已有同名帳戶');
     }
     if (table === 'categories') {
       const tree = buildTree(T('categories'));
@@ -84,15 +84,15 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
       if (isUpdate) {
         const old = T('categories').find((c) => c.id === row.id);
         if (old && old.kind !== row.kind && (T('categories').some((c) => c.parent_id === row.id) || T('transactions').some((t) => t.category_id === row.id))) {
-          fail('已有子分類或交易的分類不能改收支類型');
+          fail('已有子分類或交易，無法變更收支類型');
         }
       }
     }
     if (table === 'transactions' || table === 'templates' || table === 'recurring_rules') {
       const full = table === 'transactions' || table === 'recurring_rules' || row.mode === 'instant';
       if (row.type === 'transfer') {
-        if (full && (!row.to_account_id || row.to_account_id === row.account_id)) fail('轉帳要選不同的轉出、轉入帳戶');
-        if (table === 'transactions' && row.to_amount == null) fail('轉帳要有轉入金額');
+        if (full && (!row.to_account_id || row.to_account_id === row.account_id)) fail('轉出與轉入帳戶不可相同');
+        if (table === 'transactions' && row.to_amount == null) fail('請輸入轉入金額');
       } else if (full && !row.category_id) fail('請選擇分類');
       if (row.category_id) {
         const c = T('categories').find((x) => x.id === row.category_id);
@@ -100,10 +100,10 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
           if (row.type !== 'income' || (c && c.kind !== 'expense')) fail('退款要記在支出分類');
         } else if (c && c.kind !== row.type) fail('分類的收支類型跟交易不一致');
       }
-      if (table === 'templates' && row.mode === 'instant' && row.amount == null) fail('一鍵記帳的範本一定要有金額');
+      if (table === 'templates' && row.mode === 'instant' && row.amount == null) fail('直接記帳的範本需設定金額');
     }
     if (table === 'stock_trades' && row.order_no && T('stock_trades').some((x) => x.id !== row.id && x.order_no === row.order_no)) {
-      fail('這個委託書號已經記過了');
+      fail('此委託書號已有紀錄');
     }
   }
 
@@ -130,7 +130,7 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
     if (i < 0) fail('找不到這筆資料');
     const row = { ...list[i], ...clone(patch) };
     if (table === 'pending_items' && patch.status && list[i].status !== 'pending' && patch.status !== list[i].status) {
-      fail('這筆待確認項目已經處理過了');
+      fail('此待確認項目已處理');
     }
     if (table === 'pending_items' && row.status !== 'pending' && !row.resolved_at) row.resolved_at = new Date().toISOString();
     validate(table, row, true);

@@ -74,7 +74,7 @@ export function useSplitLedger(token) {
     if (!list.length && !sheet) return null;
     return (
       <>
-        {list.length > 0 && <button type="button" className="notice row-flex split-notice" onClick={() => setSheet(list)}><span className="grow">{entry?.auto ? `有 ${list.length} 筆是你付的，用什麼付？` : `之前的 ${list.length} 筆還沒算進你的帳`}</span><b>{entry?.auto ? '選一下' : '加進來'}</b><Icon name="chev" className="chev" /></button>}
+        {list.length > 0 && <button type="button" className="notice row-flex split-notice" onClick={() => setSheet(list)}><span className="grow">{entry?.auto ? `有 ${list.length} 筆由你付款，請選擇付款帳戶` : `${list.length} 筆尚未記入你的帳目`}</span><b>{entry?.auto ? '選擇' : '記入'}</b><Icon name="chev" className="chev" /></button>}
         {sheet && <SyncSheet b={b} list={sheet} simple={!!entry?.auto} bridge={{ meId, noteOf: (id) => rowsOf(id)[0]?.note, accountOf, categoryOf, shareTwd, sync: (...x) => busyWith(() => sync(...x)), usable }} onClose={() => setSheet(null)} />}
       </>
     );
@@ -98,7 +98,7 @@ export function AutoSync({ b, ledger }) {
 }
 
 /** 付款方式：常用的一按就換，其他的從選單挑 */
-export function PayWith({ ledger, value, currency = 'TWD', onChange, label = '用什麼付' }) {
+export function PayWith({ ledger, value, currency = 'TWD', onChange, label = '付款帳戶' }) {
   return (
     <div className="chips wrap" role="group" aria-label={label}>
       {ledger.quickAccs(currency, value).map((a) => <button key={a.id} type="button" className="chip" aria-pressed={value === a.id} onClick={() => onChange(a.id)}>{a.name}</button>)}
@@ -127,30 +127,30 @@ function SyncSheet({ b, list, bridge, simple, onClose }) {
     }));
     await bridge.sync(b, plans);
     onClose();
-  }, '好了');
+  }, '已完成');
   return (
-    <Sheet title={simple ? '用什麼付的？' : '加進我的帳'} onClose={onClose} onSave={save} saving={busy} full>
+    <Sheet title={simple ? '選擇付款帳戶' : '記入我的帳目'} onClose={onClose} onSave={save} saving={busy} full>
       <div className="form">
-        {paidRows.length > 1 && <div className="formlist"><div className="frow"><span className="lbl">全部都用</span><div className="ctrl"><AccountSelect className="" value={same} placeholder="每筆不一樣" filter={bridge.usable} onChange={(id) => id && setAccs((m) => ({ ...m, ...Object.fromEntries(paidRows.map((x) => [x.id, id])) }))} /></div></div></div>}
+        {paidRows.length > 1 && <div className="formlist"><div className="frow"><span className="lbl">全部套用</span><div className="ctrl"><AccountSelect className="" value={same} placeholder="個別設定" filter={bridge.usable} onChange={(id) => id && setAccs((m) => ({ ...m, ...Object.fromEntries(paidRows.map((x) => [x.id, id])) }))} /></div></div></div>}
         <div className="list">
           {list.map((x) => {
             const it = x.item; const yes = on.has(x.id);
             const share = it ? Math.round(bridge.shareTwd(b, it)) : 0;
             return (
               <div key={x.id} className="item sync-row">
-                {!simple && <button type="button" className="plain tickbtn" role="checkbox" aria-checked={yes} aria-label={it?.title || '這筆'} onClick={() => toggle(x.id)}><span className={`tick ${yes ? 'on' : ''}`}>{yes && <Icon name="check" />}</span></button>}
+                {!simple && <button type="button" className="plain tickbtn" role="checkbox" aria-checked={yes} aria-label={it?.title || '花費'} onClick={() => toggle(x.id)}><span className={`tick ${yes ? 'on' : ''}`}>{yes && <Icon name="check" />}</span></button>}
                 <div className="main">
                   <div className="title">{!it ? bridge.noteOf(x.id) || '一筆分帳' : it.kind === 'pay' ? `${nameOf(it.payer)} 給 ${nameOf(Object.keys(it.shares)[0])}` : it.title}</div>
-                  <div className="sub">{!it ? '分帳本裡刪掉了，你的也拿掉' : `${dayLabel(it.date)} · ${it.kind === 'pay' ? '還款' : `${payerText(it, nameOf, meId)}付`}${x.state === 'changed' ? ' · 改過' : ''}`}</div>
+                  <div className="sub">{!it ? '已從分帳本刪除，將同步移除' : `${dayLabel(it.date)} · ${it.kind === 'pay' ? '還款' : `${payerText(it, nameOf, meId)}付`}${x.state === 'changed' ? ' · 已變更' : ''}`}</div>
                   {!simple && it && it.kind !== 'pay' && yes && share > 0 && <CategoryButton kind="expense" value={cats[x.id]} onChange={(id) => setCats((c) => ({ ...c, [x.id]: id }))} />}
-                  {yes && mine(it) && <label className="pay-with">{it.kind === 'pay' && it.payer !== meId ? '收到' : '用'}<AccountSelect className="" value={accs[x.id]} filter={bridge.usable} onChange={(id) => setAccs((m) => ({ ...m, [x.id]: id }))} /></label>}
+                  {yes && mine(it) && <label className="pay-with">{it.kind === 'pay' && it.payer !== meId ? '入帳' : '付款'}<AccountSelect className="" value={accs[x.id]} filter={bridge.usable} onChange={(id) => setAccs((m) => ({ ...m, [x.id]: id }))} /></label>}
                 </div>
-                {it && <div className="value"><b className="num">{fmt(it.kind === 'pay' ? it.amount : simple ? myPart(it, meId).paid : share, it.kind === 'pay' || simple ? it.currency : 'TWD')}</b>{!simple && it.kind !== 'pay' && myPart(it, meId).paid > 0 && <span className="sub">付了 {fmt(myPart(it, meId).paid, it.currency)}</span>}</div>}
+                {it && <div className="value"><b className="num">{fmt(it.kind === 'pay' ? it.amount : simple ? myPart(it, meId).paid : share, it.kind === 'pay' || simple ? it.currency : 'TWD')}</b>{!simple && it.kind !== 'pay' && myPart(it, meId).paid > 0 && <span className="sub">已付 {fmt(myPart(it, meId).paid, it.currency)}</span>}</div>}
               </div>
             );
           })}
         </div>
-        {!simple && <p className="small muted" style={{ margin: 0 }}>金額是你自己的部分。不要的取消勾選，之後新的會自動算進來。</p>}
+        {!simple && <p className="small muted" style={{ margin: 0 }}>金額為你的分攤。取消勾選可排除，後續新增的花費會自動記入。</p>}
       </div>
     </Sheet>
   );

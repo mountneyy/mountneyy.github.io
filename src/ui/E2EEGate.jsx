@@ -69,9 +69,9 @@ export function E2EEGate({ backend, user, children }) {
       <div className="auth">
         <div className="brand"><h1>正在加密你的資料</h1></div>
         <div className="form" style={{ gap: 14 }}>
-          <p>更新後第一次打開，要把之前記的資料加密，請不要關掉 app。</p>
+          <p>首次開啟新版本需加密既有資料，請勿關閉 App。</p>
           <p className="center" style={{ fontSize: 22, fontWeight: 700 }}>{st.total ? `${st.done} / ${st.total}` : '準備中…'}</p>
-          {st.error && <><div className="error">{st.error}</div><button className="btn primary block" onClick={() => setSt((s) => ({ ...s, error: null, retry: (s.retry ?? 0) + 1 }))}>再試一次</button></>}
+          {st.error && <><div className="error">{st.error}</div><button className="btn primary block" onClick={() => setSt((s) => ({ ...s, error: null, retry: (s.retry ?? 0) + 1 }))}>重試</button></>}
         </div>
       </div>
     );

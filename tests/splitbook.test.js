@@ -30,7 +30,7 @@ test('外幣照匯率換成帳本幣別算淨額，還款抵掉', () => {
 
 test('檢查一筆', () => {
   expect(checkItem(exp({ amount: 100, payer: 'a', shares: { a: 50, b: 50 } }))).toBeNull();
-  expect(checkItem(exp({ amount: 100, payer: 'a', shares: { a: 50, b: 40 } }))).toMatch('不一樣');
+  expect(checkItem(exp({ amount: 100, payer: 'a', shares: { a: 50, b: 40 } }))).toMatch('不符');
   expect(checkItem(exp({ amount: 0, payer: 'a', shares: { a: 0 } }))).toMatch('金額');
 });
 
@@ -66,7 +66,7 @@ describe('記進我的帳本', () => {
   });
   test('好幾個人一起付：各付多少都對得上結算', () => {
     const it = exp({ amount: 1000, payer: 'a', payers: { a: 700, b: 300 }, shares: { a: 500, b: 500 } });
-    expect(checkItem(it)).toBeNull(); expect(checkItem({ ...it, payers: { a: 700, b: 200 } })).toMatch('不一樣');
+    expect(checkItem(it)).toBeNull(); expect(checkItem({ ...it, payers: { a: 700, b: 200 } })).toMatch('不符');
     expect(bookNets(people, [it])).toEqual({ a: 200, b: -200, c: 0 });
     const r = rows(it); expect(eff(r, 'bank')).toBe(-700); expect(eff(r, 'fo')).toBe(200);
     // 我付的比我的部分少：差的算我欠

@@ -29,12 +29,12 @@ function CopyButton({ primary = true, onCopied }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setDone(true); toast('複製好了');
+      setDone(true); toast('已複製');
       actions.updateSettings({ copiedAt: todayStr() }).catch(() => {});
       onCopied?.();
-    } catch { setErr('這個瀏覽器不能複製，請改用「備份成檔案」。'); }
+    } catch { setErr('此瀏覽器無法複製，請改用「備份至檔案」。'); }
   };
-  return <><button type="button" className={`btn small ${primary && !done ? 'primary' : ''}`} disabled={!text} onClick={copy}>{done ? '✓ 複製好了' : '複製我的資料'}</button>{err && <p className="error">{err}</p>}</>;
+  return <><button type="button" className={`btn small ${primary && !done ? 'primary' : ''}`} disabled={!text} onClick={copy}>{done ? '✓ 已複製' : '複製資料'}</button>{err && <p className="error">{err}</p>}</>;
 }
 
 let installEvent = null; // Android Chrome：可以直接跳出安裝視窗
@@ -46,22 +46,22 @@ function InstallSheet({ onClose }) {
   const list = [];
   if (e.inApp) {
     list.push({ title: '複製資料', body: <CopyButton /> });
-    list.push({ title: `用${e.os === 'ios' ? ' Safari ' : '瀏覽器'}打開`, text: `沒反應的話，點${e.inApp}右上角的「⋯」，選「在瀏覽器開啟」。`, body: out && <a className="btn small" style={{ textDecoration: 'none', color: 'inherit' }} href={out}>打開</a> });
+    list.push({ title: `以${e.os === 'ios' ? ' Safari ' : '瀏覽器'}開啟`, text: `若無法開啟，請點選${e.inApp}右上角「⋯」，選擇「在瀏覽器開啟」。`, body: out && <a className="btn small" style={{ textDecoration: 'none', color: 'inherit' }} href={out}>開啟</a> });
     list.push(e.os === 'ios'
-      ? { title: '加入主畫面，再貼上資料', text: '打開後照畫面上的步驟做。' }
-      : { title: '按「貼上資料」', text: '再從選單選「加到主畫面」。' });
+      ? { title: '加入主畫面並貼上資料', text: '開啟後依畫面指示操作。' }
+      : { title: '點選「貼上資料」', text: '再從選單選擇「加到主畫面」。' });
   } else if (e.os === 'ios') {
     list.push({ title: '複製資料', body: <CopyButton /> });
-    list.push({ title: '點分享，選「加入主畫面」', text: '分享在畫面下方；沒看到的話，先點「⋯」。' });
-    list.push({ title: '從主畫面打開，按「貼上資料」', text: '之後都從主畫面打開就好。' });
+    list.push({ title: '點選「分享」，再選「加入主畫面」', text: '「分享」位於畫面下方；若未顯示，請先點選「⋯」。' });
+    list.push({ title: '從主畫面開啟，點選「貼上資料」', text: '之後請由主畫面開啟。' });
   } else {
     list.push(installEvent
       ? { title: '安裝到主畫面', body: <button type="button" className="btn small primary" onClick={async () => { const ev = installEvent; installEvent = null; ev.prompt(); await ev.userChoice.catch(() => {}); onClose(); }}>安裝</button> }
-      : { title: '點瀏覽器的「⋮」，選「加到主畫面」', text: '資料會一起過去，不用另外搬。' });
+      : { title: '點選瀏覽器「⋮」，再選「加到主畫面」', text: '資料會自動保留，無需另外轉移。' });
   }
   return (
-    <Sheet title="放到主畫面" onClose={onClose}>
-      <p style={{ margin: 0 }}>{e.os === 'ios' || e.inApp ? '瀏覽器太久沒開會把資料清掉，放到主畫面就不會。' : '放到主畫面，打開比較快，資料也比較不會被清掉。'}</p>
+    <Sheet title="加入主畫面" onClose={onClose}>
+      <p style={{ margin: 0 }}>{e.os === 'ios' || e.inApp ? '瀏覽器可能會清除長時間未使用的網站資料，加入主畫面可避免資料遺失。' : '加入主畫面後，開啟更快，也能降低資料被清除的風險。'}</p>
       <Steps list={list} />
     </Sheet>
   );
@@ -76,19 +76,19 @@ export function BackupSheet({ onClose }) {
   useEffect(() => { let alive = true; backend.loadAll().then((t) => makeMyBackup(t, user.id, '')).then(({ bytes, name }) => alive && setFile(new File([bytes], name, { type: 'application/gzip' }))).catch((e) => alive && setErr(friendlyError(e))); return () => { alive = false; }; }, [backend, user.id]);
   const ios = env().os === 'ios';
   const share = file && ios && navigator.canShare?.({ files: [file] });
-  const done = () => { actions.updateSettings({ lastBackup: { at: todayStr(), n: data.transactions.length } }).catch(() => {}); toast('備份好了'); onClose(); };
+  const done = () => { actions.updateSettings({ lastBackup: { at: todayStr(), n: data.transactions.length } }).catch(() => {}); toast('備份完成'); onClose(); };
   const save = async () => {
     setErr('');
     try {
       if (share) await navigator.share({ files: [file] }); else downloadText(file.name, file, file.type);
       done();
-    } catch (e) { if (e.name !== 'AbortError') setErr('沒有存成功，請再試一次。'); }
+    } catch (e) { if (e.name !== 'AbortError') setErr('儲存失敗，請再試一次。'); }
   };
   return (
     <Sheet title="備份" onClose={onClose}>
-      <p style={{ margin: 0 }}>帳只在這支手機裡。存一份備份，手機壞了、換手機都還原得回來。</p>
-      {ios && <p className="small muted" style={{ margin: 0 }}>選「儲存到檔案」，放進 iCloud 雲碟。</p>}
-      <button type="button" className="btn primary block" disabled={!file} onClick={save}>{share ? '存到檔案' : '下載備份檔'}</button>
+      <p style={{ margin: 0 }}>資料僅儲存於此裝置。建立備份後，更換手機或裝置故障時皆可還原。</p>
+      {ios && <p className="small muted" style={{ margin: 0 }}>建議選擇「儲存到檔案」，存放於 iCloud 雲碟。</p>}
+      <button type="button" className="btn primary block" disabled={!file} onClick={save}>{share ? '儲存備份檔' : '下載備份檔'}</button>
       {err && <div className="error" role="alert">{err}</div>}
     </Sheet>
   );
@@ -121,20 +121,20 @@ export function RestoreSheet({ device, onDone, onClose }) {
     <Sheet title={found ? '確認' : '還原資料'} onClose={onClose}>
       {found ? (
         <>
-          <p style={{ margin: 0 }}>找到 {s.transactions} 筆記錄、{s.accounts} 個帳戶。{have > 0 && `會換掉現在的 ${have} 筆。`}</p>
-          <button type="button" className={`btn block ${have ? 'danger' : 'primary'}`} disabled={busy} onClick={apply}>{have ? '換成這份' : '搬過來'}</button>
+          <p style={{ margin: 0 }}>找到 {s.transactions} 筆紀錄、{s.accounts} 個帳戶。{have > 0 && `將取代目前的 ${have} 筆紀錄。`}</p>
+          <button type="button" className={`btn block ${have ? 'danger' : 'primary'}`} disabled={busy} onClick={apply}>{have ? '取代並還原' : '還原'}</button>
         </>
       ) : (
         <>
           <button type="button" className="btn primary block" disabled={busy} onClick={paste}>貼上資料</button>
           {manual && (
-            <Field label="長按下面的格子，選「貼上」">
+            <Field label="長按下方欄位，選擇「貼上」">
               <textarea className="input" rows={3} value={text} onChange={(e) => { setText(e.target.value); if (e.target.value.includes('MOUNTNEY1.')) read(() => unpackText(e.target.value)); }} />
             </Field>
           )}
-          <button type="button" className="btn block" disabled={busy} onClick={() => fileRef.current?.click()}>選備份檔</button>
+          <button type="button" className="btn block" disabled={busy} onClick={() => fileRef.current?.click()}>選擇備份檔</button>
           <input ref={fileRef} type="file" accept=".gz,.json,application/gzip,application/json" style={{ display: 'none' }}
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(async () => { const r = await openBackupFile(new Uint8Array(await f.arrayBuffer()), async () => null); if (!r) throw new Error('這個備份檔有設密碼，這裡打不開。'); return r; }); }} />
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(async () => { const r = await openBackupFile(new Uint8Array(await f.arrayBuffer()), async () => null); if (!r) throw new Error('此備份檔設有密碼，無法在此開啟。'); return r; }); }} />
         </>
       )}
       {err && <div className="error" role="alert">{err}</div>}
@@ -148,19 +148,19 @@ function MoneySheet({ onClose }) {
   const [run, busy] = useAction();
   const save = () => run(async () => { await saveMoney(money, data, actions); await actions.updateSettings({ moneyAsked: true, homeShowWorth: true }); onClose(); });
   return (
-    <Sheet title="現在有多少錢？" onClose={onClose} onSave={save} saving={busy}>
-      <p style={{ margin: 0 }}>填現在的餘額，大概就好。沒有的留空。</p>
+    <Sheet title="設定帳戶餘額" onClose={onClose} onSave={save} saving={busy}>
+      <p style={{ margin: 0 }}>輸入目前餘額，可填概略金額。</p>
       <MoneyFields value={money} onChange={setMoney} />
     </Sheet>
   );
 }
 
 const CARD = {
-  install: { icon: 'phone', title: '放到主畫面', sub: '不然太久沒開，資料會被清掉' },
-  moved: { icon: 'phone', title: '之後從主畫面打開', sub: '這裡的資料已經複製出去了' },
-  money: { icon: 'wallet', title: '填現在有多少錢', sub: '就看得到還剩多少' },
-  backup: { icon: 'download', title: '備份一下', sub: '帳只在這支手機裡' },
-  want: { icon: 'phone', title: '想要正式的 App 嗎？', sub: '一次買斷，大約 150 元' },
+  install: { icon: 'phone', title: '加入主畫面', sub: '避免瀏覽器清除資料' },
+  moved: { icon: 'phone', title: '請由主畫面開啟', sub: '此處的資料已轉移' },
+  money: { icon: 'wallet', title: '設定帳戶餘額', sub: '掌握目前可用金額' },
+  backup: { icon: 'download', title: '建立備份', sub: '資料僅儲存於此裝置' },
+  want: { icon: 'phone', title: '是否需要 App Store 版本？', sub: '一次買斷，約 150 元' },
 };
 
 const EAT = ['a_eat_1', 'a_eat_2', 'a_eat_3', 'a_eat_2'];
@@ -188,19 +188,19 @@ function HamsterPromo() {
   const { toast } = useUI();
   const [paste, setPaste] = useState(false);
   const seen = () => actions.updateSettings({ promoSeen: true }).catch(() => {});
-  if (paste) return <RestoreSheet device={backend} onClose={() => setPaste(false)} onDone={async () => { await actions.reload(); toast('搬過來了'); }} />;
+  if (paste) return <RestoreSheet device={backend} onClose={() => setPaste(false)} onDone={async () => { await actions.reload(); toast('資料已還原'); }} />;
   return (
     <div className="guide-mask" role="dialog" aria-modal="true" aria-label="養倉鼠" onClick={(e) => { if (e.target === e.currentTarget) seen(); }}>
       <div className="guide-card promo">
         <button type="button" className="promo-x" aria-label="關閉" onClick={seen}><Icon name="x" /></button>
         <RoomCard />
         <h2>養一隻倉鼠</h2>
-        <p>每記一筆帳，牠就有瓜子吃。</p>
+        <p>每次記帳都能獲得瓜子餵養牠。</p>
         <button type="button" className="btn primary block" onClick={() => { seen(); go('hamster'); }}>領養</button>
         {(env().standalone || MOVED_IN) && <button type="button" className="btn block" onClick={() => setPaste(true)}>貼上資料</button>}
-        <p className="small muted">不用註冊，帳只存在這支手機</p>
+        <p className="small muted">免註冊，資料僅儲存於此裝置</p>
         <nav className="land-links" aria-label="其他">
-          <button type="button" className="link small" onClick={() => backend.signOut()}>已經有帳號</button>
+          <button type="button" className="link small" onClick={() => backend.signOut()}>登入既有帳號</button>
           <button type="button" className="link small" onClick={() => { seen(); go('privacy'); }}>隱私權</button>
         </nav>
       </div>
@@ -231,8 +231,8 @@ export function DeviceCards() {
               {card !== 'want' && <Icon name="chev" className="chev" />}
             </button>
             {card === 'want'
-              ? <><button type="button" className="btn small" onClick={() => upd({ want: 'no' })}>不用</button><button type="button" className="btn small primary" onClick={() => upd({ want: 'yes' })}>想要</button></>
-              : card !== 'moved' && <button type="button" className="iconbtn" aria-label="先不要" onClick={later}><Icon name="x" /></button>}
+              ? <><button type="button" className="btn small" onClick={() => upd({ want: 'no' })}>不需要</button><button type="button" className="btn small primary" onClick={() => upd({ want: 'yes' })}>需要</button></>
+              : card !== 'moved' && <button type="button" className="iconbtn" aria-label="稍後提醒" onClick={later}><Icon name="x" /></button>}
           </div>
         </div>
       )}
@@ -253,12 +253,12 @@ export function DeviceDataList({ children }) {
     <>
       <div className="list">
         {children}
-        <button type="button" className="item" onClick={() => setOpen('backup')}><Tile name="download" /><div className="main"><div className="title">備份成檔案</div><div className="sub">{last ? `上次 ${last.at.slice(5).replace('-', '/')}` : '還沒備份過'}</div></div><Icon name="chev" className="chev" /></button>
+        <button type="button" className="item" onClick={() => setOpen('backup')}><Tile name="download" /><div className="main"><div className="title">備份至檔案</div><div className="sub">{last ? `上次 ${last.at.slice(5).replace('-', '/')}` : '尚未備份'}</div></div><Icon name="chev" className="chev" /></button>
         <button type="button" className="item" onClick={() => setOpen('restore')}><Tile name="upload" /><div className="main"><div className="title">還原或貼上資料</div></div><Icon name="chev" className="chev" /></button>
-        <div className="item"><Tile name="phone" /><div className="main"><div className="title">搬到別的手機</div><div className="sub">複製後，在另一邊貼上</div></div><CopyButton primary={false} /></div>
+        <div className="item"><Tile name="phone" /><div className="main"><div className="title">轉移至其他裝置</div><div className="sub">複製後，於另一裝置貼上</div></div><CopyButton primary={false} /></div>
       </div>
       {open === 'backup' && <BackupSheet onClose={() => setOpen(null)} />}
-      {open === 'restore' && <RestoreSheet device={backend} onClose={() => setOpen(null)} onDone={async () => { await actions.reload(); setOpen(null); toast('還原好了'); }} />}
+      {open === 'restore' && <RestoreSheet device={backend} onClose={() => setOpen(null)} onDone={async () => { await actions.reload(); setOpen(null); toast('還原完成'); }} />}
     </>
   );
 }
@@ -268,14 +268,14 @@ export function FeedbackSheet({ onClose }) {
   const [text, setText] = useState('');
   const [run, busy] = useAction();
   const send = () => run(async () => {
-    if (text.trim().length < 2) throw new Error('寫一點內容再送出');
-    if (!remote.trial) throw new Error('現在沒有網路，等一下再試');
+    if (text.trim().length < 2) throw new Error('請輸入內容');
+    if (!remote.trial) throw new Error('目前離線，請稍後再試');
     await remote.trial.feedback(text.trim().slice(0, 2000), `${APP.version} ${env().os}${env().standalone ? ' app' : ''}${env().inApp ? ` ${env().inApp}` : ''}`);
-    toast('收到了，謝謝'); onClose();
+    toast('已送出，感謝你的回饋'); onClose();
   });
   return (
     <Sheet title="意見回饋" onClose={onClose} onSave={send} saveLabel="送出" saving={busy}>
-      <Field label="哪裡怪怪的、想要什麼都可以寫" hint="不會附上你的帳。想收到回覆就留聯絡方式。">
+      <Field label="問題或建議" hint="不會附上帳目資料。如需回覆，請留下聯絡方式。">
         <textarea className="input" rows={5} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
     </Sheet>

@@ -29,6 +29,7 @@ const PATHS = {
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
   tag: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM8 8h.01',
   upload: 'M12 16V4m0 0-5 5m5-5 5 5M4 20h16',
+  bell: 'M6 17h12l-1.6-2.6V10a4.4 4.4 0 0 0-8.8 0v4.4zM10 20.2a2.2 2.2 0 0 0 4 0',
   download: 'M12 4v12m0 0-5-5m5 5 5-5M4 20h16',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
   shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',
@@ -136,7 +137,7 @@ const ICON_LABELS = { food: '餐點', coffee: '飲料', beer: '喝酒', cart: '�
 /** 圖示：平常只顯示現在這個，要換才打開整排（不然一整片圖示會把表單擠到看不到） */
 export function IconPicker({ value, auto, onChange, tone = '' }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <button type="button" className="iconnow" onClick={() => setOpen(true)}><Tile name={value || auto} tone={tone} round size={40} /><span className="grow">{value ? ICON_LABELS[value] ?? '自己選的' : '自動'}</span><b>換一個</b></button>;
+  if (!open) return <button type="button" className="iconnow" onClick={() => setOpen(true)}><Tile name={value || auto} tone={tone} round size={40} /><span className="grow">{value ? ICON_LABELS[value] ?? '自訂' : '自動'}</span><b>變更</b></button>;
   return (
     <div className="iconpick" role="radiogroup" aria-label="圖示">
       <button type="button" role="radio" aria-checked={!value} className="ip auto" onClick={() => { onChange(null); setOpen(false); }} title="自動">

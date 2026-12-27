@@ -21,7 +21,7 @@ describe('buildSplit 多人', () => {
     expect(new Set(rows.map((r) => r.group_id)).size).toBe(1);
   });
   test('加起來不對就擋下', () => {
-    expect(() => buildSplit({ ...base, people: [{ name: '小明', amount: 100 }, { name: '小華', amount: 150 }] })).toThrow('加起來');
+    expect(() => buildSplit({ ...base, people: [{ name: '小明', amount: 100 }, { name: '小華', amount: 150 }] })).toThrow('合計');
   });
   test('只有一個人跟以前一樣', () => {
     const rows = buildSplit({ ...base, counterparty: '小明' });

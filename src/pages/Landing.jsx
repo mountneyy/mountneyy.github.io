@@ -18,13 +18,13 @@ export default function Landing({ supa, join, error, onStart }) {
   if (install) {
     return (
       <div className="auth">
-        <h1 className="land-h">放到主畫面</h1>
+        <h1 className="land-h">加入主畫面</h1>
         <Steps list={[
-          { title: '點分享', text: '在畫面下方；沒看到的話，先點「⋯」。' },
-          { title: '選「加入主畫面」', text: '往下滑一點就會看到。' },
-          { title: '從主畫面打開 Mountney', text: '按「貼上資料」，剛剛記的就會搬過去。' },
+          { title: '點選「分享」', text: '位於畫面下方；若未顯示，請先點選「⋯」。' },
+          { title: '選擇「加入主畫面」', text: '向下滑動選單即可找到。' },
+          { title: '從主畫面開啟 Mountney', text: '點選「貼上資料」，即可還原剛才的紀錄。' },
         ]} />
-        <button type="button" className="link" onClick={() => { setInstall(false); onStart(); }}>先在這裡用</button>
+        <button type="button" className="link" onClick={() => { setInstall(false); onStart(); }}>稍後再說</button>
       </div>
     );
   }

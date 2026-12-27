@@ -29,7 +29,7 @@ function unzip(b) {
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
     if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) throw new Error('Excel 檔壞掉了（找不到 zip 目錄）');
+  if (eocd < 0) throw new Error('Excel 檔案損毀，無法讀取');
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
   const files = {};
@@ -49,7 +49,7 @@ function unzip(b) {
       const start = local + 30 + lNameLen + lExtraLen;
       const raw = b.subarray(start, start + csize);
       const data = method === 0 ? raw : method === 8 ? await inflateRaw(raw) : null;
-      if (!data) throw new Error('Excel 檔用了不支援的壓縮方式');
+      if (!data) throw new Error('不支援此 Excel 檔案的壓縮格式');
       return dec.decode(data);
     };
     p += 46 + nameLen + extraLen + commentLen;
@@ -91,7 +91,7 @@ export async function readXlsx(bytes) {
     });
   }
   const sheetName = Object.keys(files).filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort()[0];
-  if (!sheetName) throw new Error('Excel 檔裡沒有工作表');
+  if (!sheetName) throw new Error('Excel 檔案中沒有工作表');
   const xml = await files[sheetName]();
   const rows = [];
   for (const rm of xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {

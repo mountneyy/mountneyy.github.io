@@ -24,19 +24,19 @@ function BookFields({ value, onChange, me, setMe }) {
       {books.length > 0 && value && (
         <Field label="分帳本">
           <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
-            <option value="new">開一本新的</option>
-            {books.map((b) => <option key={b.token} value={b.token}>用「{b.name || '分帳本'}」</option>)}
+            <option value="new">建立新的分帳本</option>
+            {books.map((b) => <option key={b.token} value={b.token}>{b.name || '分帳本'}</option>)}
           </select>
         </Field>
       )}
-      {value === 'new' && <Field label="你的名字" hint="朋友會看到"><input className="input" maxLength={20} value={me} onChange={(e) => setMe(e.target.value)} /></Field>}
+      {value === 'new' && <Field label="你的名字" hint="顯示給其他成員"><input className="input" maxLength={20} value={me} onChange={(e) => setMe(e.target.value)} /></Field>}
     </>
   );
 }
 /** 建立（或選好）分帳本，回傳 { book, books? }：要寫進設定的 */
 async function pickBook({ value, me, name, backend, settings }) {
   if (value !== 'new') return { book: value || null };
-  if (!me.trim()) throw new Error('請填你的名字');
+  if (!me.trim()) throw new Error('請輸入你的名字');
   const r = await createBook(backend.split, { name, currency: 'TWD', me: me.trim() });
   return { book: r.token, patch: { splitBooks: [...(settings.splitBooks ?? []), { token: r.token, me: r.me, name, rec: [], auto: true }], splitName: me.trim() } };
 }
@@ -56,8 +56,8 @@ export function TripSheet({ original, onClose }) {
   async function save() {
     const budget = Number(String(f.budget).replace(/[,\s$]/g, '')) || 0;
     if (!f.name.trim()) return setErr('請輸入名稱');
-    if (!f.from || !f.to) return setErr('請選日期');
-    if (f.to < f.from) return setErr('回來的日期在出發之前');
+    if (!f.from || !f.to) return setErr('請選擇日期');
+    if (f.to < f.from) return setErr('回程日期不可早於出發日期');
     const name = f.name.trim().slice(0, 30); const id = f.id ?? uid();
     const ok = await run(async () => {
       const b = shared ? await pickBook({ value: book, me, name, backend, settings: data.settings }) : { book: original?.book ?? null };
@@ -68,22 +68,22 @@ export function TripSheet({ original, onClose }) {
     onClose(); if (!original) go('trips', id);
   }
   async function remove() {
-    if (!(await confirm(`刪除「${original.name}」？記好的帳${original.book ? '和朋友那邊的' : ''}不會被刪。`, { ok: '刪除', danger: true }))) return;
+    if (!(await confirm(`刪除「${original.name}」？已記錄的帳目${original.book ? '與分帳本' : ''}會保留。`, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.updateSettings({ trips: list.filter((t) => t.id !== original.id) }), '已刪除')) { onClose(); back('people'); }
   }
   return (
-    <Sheet title={original ? '修改旅行' : '新增旅行'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={original ? '編輯旅行' : '新增旅行'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={30} placeholder="例如：福岡" onChange={set('name')} /></Field>
         <div className="grid2">
-          <Field label="出發"><input className="input" type="date" value={f.from} onChange={set('from')} /></Field>
-          <Field label="回來"><input className="input" type="date" value={f.to} min={f.from} onChange={set('to')} /></Field>
+          <Field label="出發日期"><input className="input" type="date" value={f.from} onChange={set('from')} /></Field>
+          <Field label="回程日期"><input className="input" type="date" value={f.to} min={f.from} onChange={set('to')} /></Field>
         </div>
-        {shared && !original?.book && <Seg label="跟誰去" value={book ? 'us' : 'me'} onChange={(v) => setBook(v === 'us' ? 'new' : '')} options={[{ value: 'us', label: '跟別人去，要分帳' }, { value: 'me', label: '自己付自己的' }]} />}
+        {shared && !original?.book && <Seg label="旅行方式" value={book ? 'us' : 'me'} onChange={(v) => setBook(v === 'us' ? 'new' : '')} options={[{ value: 'us', label: '多人分帳' }, { value: 'me', label: '個人紀錄' }]} />}
         {shared && !original?.book && <BookFields value={book} onChange={setBook} me={me} setMe={setMe} />}
-        <Field label="我的預算" hint="可不填"><input className="input num" inputMode="numeric" value={f.budget} placeholder="25000" onChange={set('budget')} /></Field>
+        <Field label="我的預算" hint="選填"><input className="input num" inputMode="numeric" value={f.budget} placeholder="25000" onChange={set('budget')} /></Field>
         {err && <div className="error" role="alert">{err}</div>}
-        {original && <button type="button" className="btn danger block" onClick={remove} disabled={busy}>刪除這趟</button>}
+        {original && <button type="button" className="btn danger block" onClick={remove} disabled={busy}>刪除旅行</button>}
       </div>
     </Sheet>
   );
@@ -100,7 +100,7 @@ function ConnectSheet({ trip, onClose }) {
     await actions.updateSettings({ ...(b.patch ?? {}), trips: readTrips(data.settings).map((t) => (t.id === trip.id ? { ...t, book: b.book } : t)) });
     onClose();
   });
-  return <Sheet title="跟別人分帳" onClose={onClose} onSave={save} saving={busy}><div className="form"><BookFields value={book} onChange={setBook} me={me} setMe={setMe} /></div></Sheet>;
+  return <Sheet title="設定分帳" onClose={onClose} onSave={save} saving={busy}><div className="form"><BookFields value={book} onChange={setBook} me={me} setMe={setMe} /></div></Sheet>;
 }
 
 /** 挑哪些要算：期間內的可以拿掉，前後的可以加進來 */
@@ -124,10 +124,10 @@ function PickSheet({ trip, start, links, onClose }) {
     if (await run(() => actions.updateSettings({ trips: next }), '已儲存')) onClose();
   }
   return (
-    <Sheet title="挑哪些要算" onClose={onClose} onSave={save} saving={busy} full>
+    <Sheet title="調整納入的支出" onClose={onClose} onSave={save} saving={busy} full>
       <div className="form">
         <Seg label="範圍" value={tab} onChange={(v) => { setTab(v); setN(60); }} options={[{ value: 'in', label: '旅行期間' }, { value: 'out', label: '出發前後' }]} />
-        <input className="input" type="search" value={q} placeholder="找分類或備註，例如：機票" aria-label="找分類或備註" onChange={(e) => setQ(e.target.value)} />
+        <input className="input" type="search" value={q} placeholder="搜尋分類或備註" aria-label="搜尋分類或備註" onChange={(e) => setQ(e.target.value)} />
         {rows.length ? (
           <div className="list">
             {rows.slice(0, n).map((x) => {
@@ -141,8 +141,8 @@ function PickSheet({ trip, start, links, onClose }) {
               );
             })}
           </div>
-        ) : <Empty>{q ? '找不到' : tab === 'in' ? '這幾天還沒有支出' : '沒有可以加的'}</Empty>}
-        {rows.length > n && <button type="button" className="btn block" onClick={() => setN(n + 100)}>再看更早的</button>}
+        ) : <Empty>{q ? '沒有符合的紀錄' : tab === 'in' ? '旅行期間尚無支出' : '沒有可加入的支出'}</Empty>}
+        {rows.length > n && <button type="button" className="btn block" onClick={() => setN(n + 100)}>載入更早的紀錄</button>}
       </div>
     </Sheet>
   );
@@ -201,12 +201,12 @@ function Detail({ trip, b = null, ledger = null }) {
   const row = ({ key, it, t }) => {
     if (t) {
       const v = twdOf(t) * (t.refund_of ? -1 : 1);
-      return <Item key={key} left={<Tile name={categoryIcon(data.tree, t.category_id)} round size={38} />} title={t.note || data.tree.byId.get(t.category_id)?.name || '花費'} sub={`${b ? '只有我 · ' : ''}${accName(t.account_id)}`} value={<b className="num">{fmt(v)}</b>} chevron={false} onClick={() => openEntry({ original: t })} />;
+      return <Item key={key} left={<Tile name={categoryIcon(data.tree, t.category_id)} round size={38} />} title={t.note || data.tree.byId.get(t.category_id)?.name || '花費'} sub={`${b ? '個人支出 · ' : ''}${accName(t.account_id)}`} value={<b className="num">{fmt(v)}</b>} chevron={false} onClick={() => openEntry({ original: t })} />;
     }
-    if (it.kind === 'pay') return <Item key={key} left={<Tile name="coins" round size={38} />} title={`${nameOf(it.payer)} 給 ${nameOf(Object.keys(it.shares)[0])}`} sub="還錢" value={<span className="num muted">{fmt(it.amount, it.currency)}</span>} chevron={false} onClick={() => setBookSheet({ type: 'item', it })} />;
+    if (it.kind === 'pay') return <Item key={key} left={<Tile name="coins" round size={38} />} title={`${nameOf(it.payer)} 給 ${nameOf(Object.keys(it.shares)[0])}`} sub="還款" value={<span className="num muted">{fmt(it.amount, it.currency)}</span>} chevron={false} onClick={() => setBookSheet({ type: 'item', it })} />;
     const mine = ledger.shareTwd(b, it); const n = Object.keys(it.shares).length; const acc = ledger.nameOfAcc(it.id);
     return <Item key={key} left={<Tile name={it.cat || 'receipt'} round size={38} />} title={it.title} sub={`${payerText(it, nameOf)}付${acc ? `（${acc}）` : ''} · ${n} 人分`} chevron={false}
-      value={mine > 0 ? <b className="num">{fmt(Math.round(mine))}</b> : <span className="small muted">沒有我</span>} valueSub={`共 ${fmt(it.amount, it.currency)}`} onClick={() => setBookSheet({ type: 'item', it })} />;
+      value={mine > 0 ? <b className="num">{fmt(Math.round(mine))}</b> : <span className="small muted">未參與</span>} valueSub={`共 ${fmt(it.amount, it.currency)}`} onClick={() => setBookSheet({ type: 'item', it })} />;
   };
   const invite = () => shareBook(trip.book, b.book.name, toast);
   const own = (id, date) => { if (date < trip.from || date > trip.to) actions.updateSettings({ trips: readTrips(data.settings).map((x) => (x.id === trip.id ? { ...x, add: [...(x.add ?? []), id] } : x)) }).catch(() => {}); };
@@ -214,40 +214,40 @@ function Detail({ trip, b = null, ledger = null }) {
   useAddOverride(live ? () => setBookSheet({ type: 'item' }) : null);
   useEffect(() => { if (live && addOverride.want === trip.id) { addOverride.want = null; setBookSheet({ type: 'item' }); } }, [live, trip.id]);
   const menu = [
-    ...(live ? [['gift', '邀請朋友', '傳連結，不用註冊也能記', () => { setSheet(null); invite(); }], ['people', '一起去的人', b.people.map((p) => p.name).join('、'), () => { setSheet(null); setBookSheet({ type: 'members' }); }], ['coins', '誰要給誰', '全部的人', () => { setSheet(null); setBookSheet({ type: 'settle' }); }]] : []),
-    ...(canShare ? [['people', '跟別人分帳', '一起記，算好誰要給誰', () => setSheet('connect')]] : []),
-    ['list', '挑哪些要算', '把之前記過的機票加進來，或拿掉不相關的', () => setSheet('out')],
-    ['gear', '修改旅行', '名稱、日期、預算', () => setSheet('edit')],
+    ...(live ? [['gift', '邀請朋友', '以連結邀請，免註冊即可記帳', () => { setSheet(null); invite(); }], ['people', '同行成員', b.people.map((p) => p.name).join('、'), () => { setSheet(null); setBookSheet({ type: 'members' }); }], ['coins', '結算', '查看所有人的應付金額', () => { setSheet(null); setBookSheet({ type: 'settle' }); }]] : []),
+    ...(canShare ? [['people', '設定分帳', '共同記帳並自動結算', () => setSheet('connect')]] : []),
+    ['list', '調整納入的支出', '加入行前支出，或移除無關項目', () => setSheet('out')],
+    ['gear', '編輯旅行', '名稱、日期、預算', () => setSheet('edit')],
   ];
   return (
     <Page title={trip.name} onBack={() => back('people')} right={<button className="iconbtn" aria-label="更多" onClick={() => setSheet('menu')}><Icon name="more" /></button>}>
       <div className="card bill-hero">
         <span className="small muted">{range(trip)} · {stateText(trip, today)}</span>
         <b className="num">{fmt(s.total)}</b>
-        <span className="small muted">我花的{s.perDay != null && s.total > 0 ? `，一天 ${fmt(s.perDay)}` : ''}</span>
+        <span className="small muted">我的支出{s.perDay != null && s.total > 0 ? ` · 日均 ${fmt(s.perDay)}` : ''}</span>
         {trip.budget > 0 && <Meter label="預算" m={{ spent: s.total, limit: trip.budget, left: trip.budget - s.total, ratio: s.total / trip.budget, over: s.total > trip.budget, level: s.total > trip.budget ? 'over' : s.total > trip.budget * 0.8 ? 'warn' : '' }}
-          per={st.s === 'now' ? { n: tripDays(trip) - st.n + 1, text: '一天還能花' } : null} />}
+          per={st.s === 'now' ? { n: tripDays(trip) - st.n + 1, text: '每日可用' } : null} />}
       </div>
       {owes.map((x) => (
         <div key={x.from + x.to} className="card trip-owe">
-          <span className="grow">{x.to === me ? `${nameOf(x.from)} 要給你` : `你要給 ${nameOf(x.to)}`}</span>
+          <span className="grow">{x.to === me ? `待收 ${nameOf(x.from)}` : `待還 ${nameOf(x.to)}`}</span>
           <b className={`num ${x.to === me ? 'income' : 'expense'}`}>{fmt(x.amount, b.book.currency)}</b>
-          <button type="button" className="btn small" onClick={() => setBookSheet({ type: 'settle' })}>{x.to === me ? '收到了' : '給了'}</button>
+          <button type="button" className="btn small" onClick={() => setBookSheet({ type: 'settle' })}>{x.to === me ? '已收款' : '已還款'}</button>
         </div>
       ))}
       <button type="button" className="btn primary block" onClick={() => (live ? setBookSheet({ type: 'item' }) : openEntry({}))} disabled={b?.status === 'loading'}>記一筆</button>
       {live && ledger.Notice(b)}
-      {live && b.people.length < 2 && <div className="list"><Item left={<Tile name="people" />} title="邀請一起去的人" sub="傳連結給他們，不用註冊也能記" onClick={invite} /></div>}
-      {b && !ready && b.status !== 'loading' && <div className="notice warn">{b.status === 'missing' ? '找不到朋友那邊的紀錄' : '沒連上網路，先顯示你自己記的'}</div>}
+      {live && b.people.length < 2 && <div className="list"><Item left={<Tile name="people" />} title="邀請同行成員" sub="以連結邀請，免註冊即可記帳" onClick={invite} /></div>}
+      {b && !ready && b.status !== 'loading' && <div className="notice warn">{b.status === 'missing' ? '找不到共用的分帳紀錄' : '目前離線，僅顯示你的紀錄'}</div>}
       {ready && <BookBody b={b} api={backend.split} token={trip.book} me={me} setMe={(id) => actions.patchBook(trip.book, { me: id })} ledger={ledger} sheet={bookSheet} setSheet={setBookSheet} own={own} sheetsOnly />}
-      {(list.length > 0 || !ready) && s.total > 0 && <Seg label="看哪個" value={tab} onChange={setTab} options={[{ value: 'list', label: '明細' }, { value: 'stat', label: '統計' }]} />}
+      {(list.length > 0 || !ready) && s.total > 0 && <Seg label="檢視方式" value={tab} onChange={setTab} options={[{ value: 'list', label: '明細' }, { value: 'stat', label: '統計' }]} />}
       {tab === 'stat' && s.total > 0 ? (
         <>
-          {spent.length > 0 && <div className="card trip-owe"><span className="grow">{b.people.length} 個人一共花了</span><b className="num">{fmt(group, b.book.currency)}</b></div>}
-          <Section title="我花在哪裡"><Bars rows={s.cats.map((c) => ({ key: c.id ?? 'none', icon: categoryIcon(data.tree, c.id), name: c.name, total: c.total }))} /></Section>
-          {s.pays.length > 1 && <Section title="怎麼付的"><Bars rows={s.pays.map((c) => ({ key: c.id, icon: c.id === foId ? 'people' : accountIcon(data.accById.get(c.id)), name: c.id === foId ? '別人先付' : accName(c.id), total: c.total }))} />{trip.book && <p className="small muted" style={{ margin: '6px 4px 0' }}>包含幫別人先付的</p>}</Section>}
+          {spent.length > 0 && <div className="card trip-owe"><span className="grow">團體總支出（{b.people.length} 人）</span><b className="num">{fmt(group, b.book.currency)}</b></div>}
+          <Section title="我的支出分類"><Bars rows={s.cats.map((c) => ({ key: c.id ?? 'none', icon: categoryIcon(data.tree, c.id), name: c.name, total: c.total }))} /></Section>
+          {s.pays.length > 1 && <Section title="付款方式"><Bars rows={s.pays.map((c) => ({ key: c.id, icon: c.id === foId ? 'people' : accountIcon(data.accById.get(c.id)), name: c.id === foId ? '他人代付' : accName(c.id), total: c.total }))} />{trip.book && <p className="small muted" style={{ margin: '6px 4px 0' }}>含為他人代墊的金額</p>}</Section>}
           {s.on > 0 && s.days.length > 1 && s.days.length <= 31 && (() => { const top = Math.max(1, ...s.days.map((d) => d.total)); return (
-            <Section title="每天">
+            <Section title="每日支出">
               <div className="card bill-hist">
                 {s.days.map((d) => <div key={d.d} className={d.d === today ? 'on' : ''}>{s.days.length <= 8 && <small className="num">{d.total ? fmt(d.total, 'TWD', { symbol: false }) : ''}</small>}<i style={{ height: `${d.total ? Math.max(4, Math.round(d.total / top * 56)) : 2}px` }} />{(s.days.length <= 10 || Number(d.d.slice(8)) % 5 === 1) && <small className="muted num">{Number(d.d.slice(5, 7))}/{Number(d.d.slice(8))}</small>}</div>)}
               </div>
@@ -255,7 +255,7 @@ function Detail({ trip, b = null, ledger = null }) {
           ); })()}
         </>
       ) : list.length ? list.map(([d, xs]) => <Section key={d} title={dayLabel(d)}><div className="list">{xs.map(row)}</div></Section>)
-        : b?.status !== 'loading' && (!ready || live) && <Empty pose="a_carry_1" title={st.s === 'before' ? '還沒出發' : '還沒有花費'}>{st.s === 'before' ? '先訂好的機票、住宿也可以先記' : '按「記一筆」開始'}</Empty>}
+        : b?.status !== 'loading' && (!ready || live) && <Empty pose="a_carry_1" title={st.s === 'before' ? '尚未出發' : '尚無支出'}>{st.s === 'before' ? '可先記錄機票、住宿等行前支出' : '點選「記一筆」開始記錄'}</Empty>}
       {sheet === 'menu' && <MenuSheet items={menu} onClose={() => setSheet(null)} />}
       {sheet === 'edit' && <TripSheet original={trip} onClose={() => setSheet(null)} />}
       {sheet === 'connect' && <ConnectSheet trip={trip} onClose={() => setSheet(null)} />}
@@ -277,6 +277,6 @@ export function useTripRows() {
 export default function Trips({ id }) {
   const { data, backend, user } = useLedger();
   const one = readTrips(data.settings).find((t) => t.id === id);
-  if (!one) return <Page title="旅行" onBack={() => back('people')}><Empty title="找不到這趟旅行" /></Page>;
+  if (!one) return <Page title="旅行" onBack={() => back('people')}><Empty title="找不到此旅行" /></Page>;
   return one.book && backend.split && !user.demo ? <SharedDetail trip={one} key={one.book} /> : <Detail trip={one} />;
 }

@@ -40,11 +40,11 @@ export function settleSuggestions(nets) {
 
 /** 檢查一筆花費：每人金額加起來要等於總額 */
 export function checkExpense(e) {
-  if (!(Number(e.amount) > 0)) return '請填金額';
-  if (!e.payer) return '請選誰付的';
+  if (!(Number(e.amount) > 0)) return '請輸入金額';
+  if (!e.payer) return '請選擇付款人';
   const sum = round2(Object.values(e.shares ?? {}).reduce((a, v) => a + Number(v), 0));
-  if (!Object.keys(e.shares ?? {}).length) return '請選要分的人';
-  if (Math.abs(sum - round2(Number(e.amount))) > 0.005) return `每個人的金額加起來是 ${sum}，跟總額 ${e.amount} 不一樣`;
+  if (!Object.keys(e.shares ?? {}).length) return '請選擇分攤成員';
+  if (Math.abs(sum - round2(Number(e.amount))) > 0.005) return `分攤合計 ${sum} 與總額 ${e.amount} 不符`;
   return null;
 }
 

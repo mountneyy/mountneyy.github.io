@@ -58,18 +58,18 @@ export function validateCategory(tree, draft) {
   if (!name) return '請輸入分類名稱';
   if (name.length > 30) return '分類名稱最多 30 個字';
   const siblings = draft.parent_id ? tree.byId.get(draft.parent_id)?.children ?? [] : tree.roots[draft.kind] ?? [];
-  if (siblings.some((s) => s.id !== draft.id && s.name === name)) return '同一層已經有這個名稱';
+  if (siblings.some((s) => s.id !== draft.id && s.name === name)) return '同一層級已有相同名稱';
 
   let parentDepth = 0;
   if (draft.parent_id) {
     const parent = tree.byId.get(draft.parent_id);
     if (!parent) return '找不到上層分類';
-    if (parent.kind !== draft.kind) return '子分類的收支類型要跟上層一樣';
-    if (draft.id && tree.chain(parent.id).some((n) => n.id === draft.id)) return '不能把分類搬到自己的子分類底下';
+    if (parent.kind !== draft.kind) return '子分類的收支類型需與上層一致';
+    if (draft.id && tree.chain(parent.id).some((n) => n.id === draft.id)) return '無法移動至自己的子分類';
     parentDepth = tree.depth(parent.id);
   }
   const subtree = draft.id ? tree.height(draft.id) : 1;
-  if (parentDepth + subtree > MAX_DEPTH) return draft.id ? '分類最多三層（搬移時連子分類一起算）' : '分類最多三層';
+  if (parentDepth + subtree > MAX_DEPTH) return draft.id ? '分類最多三層（含子分類）' : '分類最多三層';
   return null;
 }
 

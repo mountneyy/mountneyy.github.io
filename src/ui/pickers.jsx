@@ -80,7 +80,7 @@ export function CategoryPicker({ kind, value, onPick, onClose }) {
   return (
     <Sheet title={kind === 'expense' ? '選擇支出分類' : '選擇收入分類'} onClose={onClose}>
       {recent.length > 0 && (
-        <div className="chips" aria-label="最近用過">
+        <div className="chips" aria-label="最近使用">
           {recent.map((n) => (
             <button key={n.id} className="chip" aria-pressed={n.id === value} onClick={() => onPick(n.id)}>{tree.path(n.id)}</button>
           ))}
@@ -95,7 +95,7 @@ export function CategoryPicker({ kind, value, onPick, onClose }) {
               <button key={n.id} type="button" className={`cp ${n.id === mainId ? 'on' : ''} ${value === n.id ? 'sel' : ''}`} onClick={() => tapMain(n)}
                 aria-label={kids ? `${n.name}（${kids} 個子分類）` : n.name}>
                 <Tile name={categoryIcon(tree, n.id)} tone={tone} round size={38} />
-                <span className="name">{n.name}{n.archived ? '（封存）' : ''}</span>
+                <span className="name">{n.name}{n.archived ? '（已隱藏）' : ''}</span>
                 {kids > 0 ? <Icon name="chev" className="chev" /> : check(n.id)}
               </button>
             );
@@ -106,14 +106,14 @@ export function CategoryPicker({ kind, value, onPick, onClose }) {
           {main && subs.length > 0 && (
             <button type="button" className={`cp ${value === main.id ? 'sel' : ''}`} onClick={() => onPick(main.id)}>
               <Tile name={categoryIcon(tree, main.id)} tone="plain" round size={38} />
-              <span className="name">就選「{main.name}」</span>{check(main.id)}
+              <span className="name">{main.name}（不細分）</span>{check(main.id)}
             </button>
           )}
           {subs.map((c) => (
             <div key={c.id} style={{ display: 'contents' }}>
               <button type="button" className={`cp ${value === c.id ? 'sel' : ''}`} onClick={() => onPick(c.id)}>
                 <Tile name={categoryIcon(tree, c.id)} tone={tone} round size={38} />
-                <span className="name">{c.name}{c.archived ? '（封存）' : ''}</span>{check(c.id)}
+                <span className="name">{c.name}{c.archived ? '（已隱藏）' : ''}</span>{check(c.id)}
               </button>
               {c.children.filter(live).map((g) => (
                 <button key={g.id} type="button" className={`cp lv3 ${value === g.id ? 'sel' : ''}`} onClick={() => onPick(g.id)}>
@@ -122,7 +122,7 @@ export function CategoryPicker({ kind, value, onPick, onClose }) {
               ))}
             </div>
           ))}
-          {main && !subs.length && <div className="empty">「{main.name}」沒有子分類</div>}
+          {main && !subs.length && <div className="empty">尚無子分類</div>}
         </div>
       </div>
       <AddCategory kind={kind} parentId={mainId} onAdded={onPick} />
@@ -164,10 +164,10 @@ function AddCategory({ kind, parentId, onAdded }) {
       <label className="field"><span>名稱</span>
         <input className="input" autoFocus value={name} maxLength={30} onChange={(e) => { setName(e.target.value); setErr(''); }} placeholder="例如：寵物" />
       </label>
-      <label className="field"><span>放在</span>
+      <label className="field"><span>上層分類</span>
         <select className="input" value={parent} onChange={(e) => { setParent(e.target.value); setErr(''); }}>
-          <option value="">最上層</option>
-          {opts.map((o) => <option key={o.id} value={o.id}>{o.label} 底下</option>)}
+          <option value="">無（主分類）</option>
+          {opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </label>
       {err && <div className="small" style={{ color: 'var(--expense)' }}>{err}</div>}

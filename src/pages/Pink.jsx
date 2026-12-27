@@ -183,9 +183,9 @@ export function PinkHome() {
                 <div><b className="num expense">${short(expense)}</b><span>支出</span></div>
               </div>
             </section>
-            {dayTxns.length ? <TxnList txns={dayTxns} /> : <PinkEmpty text={day === today ? '今天還沒有記帳喔！' : '這天沒有記帳'} />}
+            {dayTxns.length ? <TxnList txns={dayTxns} /> : <PinkEmpty text={day === today ? '今日尚無紀錄' : '當日無紀錄'} />}
           </>
-        ) : monthTxns.length ? <TxnList txns={monthTxns} /> : <PinkEmpty text="當期還沒有記帳喔！" />}
+        ) : monthTxns.length ? <TxnList txns={monthTxns} /> : <PinkEmpty text="本期尚無紀錄" />}
       </main>
     </>
   );
@@ -246,7 +246,7 @@ export function PinkAccounts() {
           <button className="pk-ibtn" aria-label="淨資產走勢" onClick={() => go('worth')}><Icon name="book" /></button>
           <span className="grow" />
           <button className="pk-ibtn" aria-pressed={hideBal} aria-label={hideBal ? '顯示餘額' : '隱藏餘額'} onClick={toggleHide}><Icon name={hideBal ? 'eyeOff' : 'eye'} /></button>
-          <button className={`pk-ibtn ${inc ? 'on' : ''}`} aria-pressed={!!inc} aria-label={inc ? '淨資產含股票（按一下改成不含）' : '淨資產不含股票（按一下改成含）'}
+          <button className={`pk-ibtn ${inc ? 'on' : ''}`} aria-pressed={!!inc} aria-label={inc ? '淨資產（含股票），點選切換' : '淨資產（不含股票），點選切換'}
             onClick={() => run(() => actions.updateSettings({ worthIncludeStocks: !inc }))}><Icon name="stock" /></button>
           <button className="pk-ibtn" aria-label={sorting ? '完成排序' : '排序'} onClick={() => setSorting(!sorting)}>{sorting ? <Icon name="check" /> : <Icon name="list" />}</button>
           {!sorting && <button className="pk-ibtn" aria-label="新增帳戶" onClick={() => setEdit({})}><Icon name="plus" /></button>}
@@ -271,7 +271,7 @@ export function PinkAccounts() {
               <div className="pk-ghead">
                 <span className="grow">{t.label}</span>
                 {sorting
-                  ? <MoveButtons label={`「${t.label}」這一類`} ids={shownTypes.map((x) => x.value)} id={t.value} onMove={moveType} />
+                  ? <MoveButtons label={`「${t.label}」類別`} ids={shownTypes.map((x) => x.value)} id={t.value} onMove={moveType} />
                   : <span className="num">{sum < 0 ? '負債' : '資產'}: {bal(fmt(Math.abs(sum)))}</span>}
               </div>
               {list.map((a) => row(a, list.map((x) => x.id)))}

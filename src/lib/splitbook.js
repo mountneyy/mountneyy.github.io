@@ -57,19 +57,19 @@ export const bookSettles = (people, items) => settleSuggestions(bookNets(people,
 
 /** 檢查一筆：金額、付的人、每人加總要等於總額 */
 export function checkItem(it) {
-  if (!(Number(it.amount) > 0)) return '請填金額';
-  if (!it.payer) return '請選誰付的';
+  if (!(Number(it.amount) > 0)) return '請輸入金額';
+  if (!it.payer) return '請選擇付款人';
   const keys = Object.keys(it.shares ?? {});
-  if (!keys.length) return it.kind === 'pay' ? '請選付給誰' : '請選要分的人';
+  if (!keys.length) return it.kind === 'pay' ? '請選擇收款人' : '請選擇分攤成員';
   const sum = round2(Object.values(it.shares).reduce((a, v) => a + Number(v), 0));
-  if (Math.abs(sum - round2(Number(it.amount))) > 0.005) return `每個人加起來是 ${sum}，跟總額 ${it.amount} 不一樣`;
+  if (Math.abs(sum - round2(Number(it.amount))) > 0.005) return `分攤合計 ${sum} 與總額 ${it.amount} 不符`;
   if (it.payers) {
     const v = Object.values(it.payers).map(Number);
-    if (v.some((x) => !(x >= 0))) return '付的金額不能是負的';
+    if (v.some((x) => !(x >= 0))) return '付款金額不可為負數';
     const paid = round2(v.reduce((a, x) => a + x, 0));
-    if (Math.abs(paid - round2(Number(it.amount))) > 0.005) return `大家付的加起來是 ${paid}，跟總額 ${it.amount} 不一樣`;
+    if (Math.abs(paid - round2(Number(it.amount))) > 0.005) return `付款合計 ${paid} 與總額 ${it.amount} 不符`;
   }
-  if (!(Number(it.rate) > 0)) return '匯率要大於 0';
+  if (!(Number(it.rate) > 0)) return '匯率需大於 0';
   return null;
 }
 

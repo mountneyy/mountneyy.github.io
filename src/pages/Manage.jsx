@@ -19,16 +19,16 @@ export function useMoreLinks() {
   const due = dueBills(bills.map((b) => currentBill(b, { accById: data.accById, txns: data.transactions }, today)), today).length;
   const fo = data.friendsOwe; const owe = fo ? Math.round(data.balances.get(fo.id) ?? 0) : 0;
   return [
-    ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳養倉鼠'],
-    ['transactions', 'doc', '明細', '每一筆，可以搜尋'],
-    ['bills', 'receipt', '固定收支', due ? `${due} 筆快到期` : '帳單、訂閱、保險、稅金'],
-    ['people', 'people', '分帳與欠款', owe > 0 ? `還沒收 ${owe.toLocaleString()}` : '旅行、分帳、誰欠誰'],
-    ['budget', 'wallet', '預算和目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月花多少、存錢'],
+    ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳可獲得瓜子'],
+    ['transactions', 'doc', '明細', '搜尋與篩選所有交易'],
+    ['bills', 'receipt', '固定收支', due ? `${due} 筆即將到期` : '帳單、訂閱、保險、稅金'],
+    ['people', 'people', '分帳與欠款', owe > 0 ? `待收 ${owe.toLocaleString()}` : '旅行、分帳、代墊款'],
+    ['budget', 'wallet', '預算與目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月預算、儲蓄目標'],
     ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`]]),
-    ['year', 'calendar', '年度回顧', '一年花了多少'],
-    user.device ? ['templates', 'bolt', '範本', '常買的存起來，一鍵記好'] : ['auto', 'bolt', '快速記帳', '刷卡自動記、捷徑、範本'],
+    ['year', 'calendar', '年度回顧', '年度收支分析'],
+    user.device ? ['templates', 'bolt', '範本', '常用交易一鍵記帳'] : ['auto', 'bolt', '快速記帳', '刷卡自動記帳、捷徑、範本'],
     ['categories', 'tag', '分類', '新增、改名、排序'],
-    ['files', 'upload', '匯入和匯出', 'CWMoney、Money+、CSV'],
+    ['files', 'upload', '匯入與匯出', 'CWMoney、Money+、CSV'],
     ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '備份、外觀' : user.email],
   ];
 }
@@ -44,12 +44,12 @@ function Hub({ title, links }) {
 export function AutoHub() {
   const { data } = useLedger();
   return <Hub title="快速記帳" links={[
-    ['cards', 'card', '刷卡自動記帳', '刷卡通知一來就自動記'],
-    ['inbox', 'phone', 'iPhone 捷徑', '用 Siri 記一筆'],
-    ['templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常買的存起來，一鍵記好'],
+    ['cards', 'card', '刷卡自動記帳', '由銀行通知自動建立'],
+    ['inbox', 'phone', 'iPhone 捷徑', '使用 Siri 記帳'],
+    ['templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常用交易一鍵記帳'],
   ]} />;
 }
-export const FilesHub = () => <Hub title="匯入和匯出" links={[['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '用 Excel 打開']]} />;
+export const FilesHub = () => <Hub title="匯入與匯出" links={[['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '可用 Excel 開啟']]} />;
 
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
@@ -82,11 +82,11 @@ function TemplateSheet({ original, onClose }) {
   async function save() {
     if (!f.name.trim()) return setErr('請輸入名稱');
     if (f.mode === 'instant') {
-      if (!(Number(f.amount) > 0)) return setErr('要直接記好，得先填金額');
-      if (!f.account_id) return setErr('要直接記好，得先選帳戶');
-      if (f.type === 'transfer' ? !f.to_account_id || f.to_account_id === f.account_id : !f.category_id) return setErr(f.type === 'transfer' ? '請選不同的轉入帳戶' : '要直接記好，得先選分類');
+      if (!(Number(f.amount) > 0)) return setErr('直接記帳需設定金額');
+      if (!f.account_id) return setErr('直接記帳需設定帳戶');
+      if (f.type === 'transfer' ? !f.to_account_id || f.to_account_id === f.account_id : !f.category_id) return setErr(f.type === 'transfer' ? '轉出與轉入帳戶不可相同' : '直接記帳需設定分類');
     }
-    if (f.amount !== '' && Number.isNaN(Number(f.amount))) return setErr('金額要是數字');
+    if (f.amount !== '' && Number.isNaN(Number(f.amount))) return setErr('金額格式不正確');
     if (await run(() => actions.saveTemplate(f, original), '已儲存範本')) onClose();
   }
   async function remove() {
@@ -94,20 +94,20 @@ function TemplateSheet({ original, onClose }) {
     if (await run(() => actions.removeRows('templates', [original.id]), '已刪除')) onClose();
   }
   return (
-    <Sheet title={original ? '修改範本' : '新增範本'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={original ? '編輯範本' : '新增範本'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} onChange={set('name')} placeholder="例如：早餐、悠遊卡加值" /></Field>
         <Seg value={f.type} onChange={(t) => setF((x) => ({ ...x, type: t, category_id: data.tree.byId.get(x.category_id)?.kind === t ? x.category_id : null }))} options={['expense', 'income', 'transfer'].map((v) => ({ value: v, label: TXN_LABEL[v] }))} />
         <div className="formlist">
-          <div className="frow"><span className="lbl">{f.type === 'transfer' ? '轉出' : '帳戶'}</span><div className="ctrl"><AccountSelect className="" value={f.account_id} onChange={set('account_id')} allowEmpty placeholder="（記帳時再選）" /></div></div>
+          <div className="frow"><span className="lbl">{f.type === 'transfer' ? '轉出' : '帳戶'}</span><div className="ctrl"><AccountSelect className="" value={f.account_id} onChange={set('account_id')} allowEmpty placeholder="記帳時選擇" /></div></div>
           {f.type === 'transfer'
-            ? <div className="frow"><span className="lbl">轉入</span><div className="ctrl"><AccountSelect className="" value={f.to_account_id} onChange={set('to_account_id')} allowEmpty placeholder="（記帳時再選）" /></div></div>
-            : <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind={f.type} value={f.category_id} onChange={set('category_id')} placeholder="（記帳時再選）" /></div></div>}
+            ? <div className="frow"><span className="lbl">轉入</span><div className="ctrl"><AccountSelect className="" value={f.to_account_id} onChange={set('to_account_id')} allowEmpty placeholder="記帳時選擇" /></div></div>
+            : <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind={f.type} value={f.category_id} onChange={set('category_id')} placeholder="記帳時選擇" /></div></div>}
           <div className="frow"><label htmlFor="tamt">金額</label><div className="ctrl"><input id="tamt" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder={f.mode === 'instant' ? '必填' : '選填'} /></div></div>
           <div className="frow"><label htmlFor="tnote">備註</label><div className="ctrl"><input id="tnote" value={f.note} onChange={set('note')} placeholder="選填" /></div></div>
         </div>
-        <Group label="按下去之後">
-          <Seg value={f.mode} onChange={set('mode')} options={[{ value: 'fill', label: '打開來，改完再存' }, { value: 'instant', label: '直接記好' }]} />
+        <Group label="點選範本時">
+          <Seg value={f.mode} onChange={set('mode')} options={[{ value: 'fill', label: '開啟編輯' }, { value: 'instant', label: '直接記帳' }]} />
         </Group>
         {err && <div className="error">{err}</div>}
         {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除範本</button>}
@@ -141,9 +141,9 @@ export function Templates() {
           return (
             <Item key={t.id} onClick={() => setEdit(t)} title={<>{t.mode === 'instant' && <span className="badge accent">一鍵</span>} {t.name}</>}
               sub={[TXN_LABEL[t.type], t.category_id && data.tree.path(t.category_id), acc?.name].filter(Boolean).join(' · ')}
-              value={t.amount != null ? <Money value={t.amount} currency={acc?.currency} /> : <span className="muted small">不固定</span>} />
+              value={t.amount != null ? <Money value={t.amount} currency={acc?.currency} /> : <span className="muted small">未設定</span>} />
           );
-        }) : <Empty pose="hamster_t_look" title="還沒有範本">常買的東西存起來，一鍵就記好</Empty>}
+        }) : <Empty pose="hamster_t_look" title="尚無範本">將常用交易存為範本，一鍵完成記帳</Empty>}
       </div>
       {edit && <TemplateSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
     </Page>
@@ -166,18 +166,18 @@ export function RecurringSheet({ original, draft, onClose }) {
     if (!f.name.trim()) return setErr('請輸入名稱');
     if (!(Number(f.amount) >= 0) || f.amount === '') return setErr('請輸入金額');
     if (!f.account_id) return setErr('請選擇帳戶');
-    if (f.type === 'transfer' ? !f.to_account_id || f.to_account_id === f.account_id : !f.category_id) return setErr(f.type === 'transfer' ? '請選不同的轉入帳戶' : '請選擇分類');
-    if (!(Number(f.interval_count) >= 1)) return setErr('週期至少是 1');
-    if (f.end_date && f.end_date < f.start_date) return setErr('結束日不能早於起始日');
+    if (f.type === 'transfer' ? !f.to_account_id || f.to_account_id === f.account_id : !f.category_id) return setErr(f.type === 'transfer' ? '轉出與轉入帳戶不可相同' : '請選擇分類');
+    if (!(Number(f.interval_count) >= 1)) return setErr('週期至少為 1');
+    if (f.end_date && f.end_date < f.start_date) return setErr('結束日期不可早於開始日期');
     if (f.type === 'expense' && splitError(f.split, f.amount)) return setErr(splitError(f.split, f.amount));
     if (await run(() => actions.saveRecurring({ ...f, split: f.type === 'expense' ? normSplit(f.split) : null, subscription: f.type === 'expense' ? !!f.subscription : false }, original), '已儲存')) onClose();
   }
   async function remove() {
-    if (!(await confirm(`刪除「${original.name}」？已經記好的帳不會被刪，還沒確認的待確認項目會一起刪除。`, { ok: '刪除', danger: true }))) return;
+    if (!(await confirm(`刪除「${original.name}」？已記錄的帳目會保留，待確認項目會一併刪除。`, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.removeRows('recurring_rules', [original.id]), '已刪除')) onClose();
   }
   return (
-    <Sheet title={original ? '修改固定收支' : '新增固定收支'} onClose={onClose} onSave={save} saving={busy} full>
+    <Sheet title={original ? '編輯固定收支' : '新增固定收支'} onClose={onClose} onSave={save} saving={busy} full>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} onChange={set('name')} placeholder="例如：房租、Netflix" /></Field>
         <Seg value={f.type} onChange={(t) => setF((x) => ({ ...x, type: t, category_id: data.tree.byId.get(x.category_id)?.kind === t ? x.category_id : null }))} options={['expense', 'income', 'transfer'].map((v) => ({ value: v, label: TXN_LABEL[v] }))} />
@@ -189,13 +189,13 @@ export function RecurringSheet({ original, draft, onClose }) {
             : <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind={f.type} value={f.category_id} onChange={set('category_id')} /></div></div>}
           <div className="frow"><label htmlFor="rnote">備註</label><div className="ctrl"><input id="rnote" value={f.note} onChange={set('note')} placeholder="選填" /></div></div>
           {f.type === 'expense' && (
-            <div className="frow"><span className="lbl">訂閱</span><span className="grow small muted">Netflix 這種的</span>
+            <div className="frow"><span className="lbl">訂閱</span><span className="grow small muted">列入訂閱管理</span>
               <Toggle label="訂閱" checked={!!f.subscription} onChange={(v) => setF((x) => ({ ...x, subscription: v }))} /></div>
           )}
           {f.type === 'expense' && <SplitRow value={f.split} onChange={set('split')} />}
         </div>
         {f.type === 'expense' && <SplitFields value={f.split} amount={f.amount} onChange={set('split')} />}
-        <Field label="多久一次">
+        <Field label="週期">
           <div className="row-flex">
             <span>每</span>
             <input className="input num" style={{ width: 80 }} inputMode="numeric" value={f.interval_count} onChange={set('interval_count')} />
@@ -205,10 +205,10 @@ export function RecurringSheet({ original, draft, onClose }) {
           </div>
         </Field>
         <div className="grid2">
-          <Field label="從哪天開始"><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
-          <Field label="到哪天" hint="沒有就不填"><input className="input" type="date" value={f.end_date} onChange={set('end_date')} /></Field>
+          <Field label="開始日期"><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
+          <Field label="結束日期" hint="選填"><input className="input" type="date" value={f.end_date} onChange={set('end_date')} /></Field>
         </div>
-        <div className="row-flex"><span className="grow">時間到提醒我<div className="small muted">會出現在首頁「待確認」，按一下就記好</div></span><Toggle label="時間到提醒我" checked={f.active} onChange={set('active')} /></div>
+        <div className="row-flex"><span className="grow">到期提醒<div className="small muted">到期時加入首頁「待確認」</div></span><Toggle label="到期提醒" checked={f.active} onChange={set('active')} /></div>
         {err && <div className="error">{err}</div>}
         {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除</button>}
       </div>
@@ -224,7 +224,7 @@ export function RecurringSection() {
   const rows = data.recurring_rules.filter((r) => !subs.has(r.id));
   if (!rows.length) return null;
   return (
-    <Section title="時間到自動提醒你記">
+    <Section title="固定金額">
       <div className="list">
         {rows.map((r) => {
           const acc = data.accById.get(r.account_id);
@@ -269,19 +269,19 @@ function CategorySheet({ original, kind, parentId, onClose }) {
     if (ok) onClose();
   }
   async function remove() {
-    if (used) return setErr('這個分類已經有交易，不能刪除。可以打開「不用了，藏起來」，以後記帳就不會出現。');
-    if (hasKids) return setErr('底下還有子分類，請先刪除或搬走子分類。');
+    if (used) return setErr('此分類已有交易，無法刪除，請改為隱藏。');
+    if (hasKids) return setErr('請先刪除或移動子分類。');
     if (!(await confirm(`刪除分類「${original.name}」？`, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.removeRows('categories', [original.id]), '已刪除')) onClose();
   }
   return (
-    <Sheet title={original ? '修改分類' : '新增分類'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={original ? '編輯分類' : '新增分類'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={30} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         {!original && <Seg value={f.kind} onChange={(k) => setF({ ...f, kind: k, parent_id: null })} options={[{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }]} />}
-        <Field label="放在哪一類底下">
+        <Field label="上層分類">
           <select className="input" value={f.parent_id ?? ''} onChange={(e) => setF({ ...f, parent_id: e.target.value || null })}>
-            <option value="">不用，自己一大類</option>
+            <option value="">無（主分類）</option>
             {opts.map((o) => <option key={o.id} value={o.id}>{'　'.repeat(o.depth - 1)}{o.label}</option>)}
           </select>
         </Field>
@@ -290,13 +290,13 @@ function CategorySheet({ original, kind, parentId, onClose }) {
             auto={categoryIcon({ ...data.tree, chain: () => [...(f.parent_id ? data.tree.chain(f.parent_id) : []), { name: f.name, icon: null }] }, 'x')} />
         </Field>
         {!data.useExc ? null : inherited
-          ? <div className="row-flex"><span className="grow">都算例外<div className="small muted">跟著「{inherited.name}」</div></span><Toggle label="一律算例外" checked disabled onChange={() => {}} /></div>
-          : <div className="row-flex"><span className="grow">都算例外<div className="small muted">記到這一類就自動勾「例外」</div></span><Toggle label="一律算例外" checked={exc} onChange={setExc} /></div>}
+          ? <div className="row-flex"><span className="grow">列為例外支出<div className="small muted">套用「{inherited.name}」的設定</div></span><Toggle label="列為例外支出" checked disabled onChange={() => {}} /></div>
+          : <div className="row-flex"><span className="grow">列為例外支出<div className="small muted">此分類的交易自動標記為例外</div></span><Toggle label="列為例外支出" checked={exc} onChange={setExc} /></div>}
         {data.useExc && pastCount > 0 && (
-          <div className="row-flex"><span className="grow">過去 {pastCount} 筆也改成例外</span><Toggle label="過去的也改成例外" checked={applyPast} onChange={setApplyPast} /></div>
+          <div className="row-flex"><span className="grow">套用至過去 {pastCount} 筆交易</span><Toggle label="套用至過去的交易" checked={applyPast} onChange={setApplyPast} /></div>
         )}
-        {original && <div className="row-flex"><span className="grow">不用了，藏起來<div className="small muted">記帳時不出現，以前的紀錄都還在</div></span><Toggle label="不用了，藏起來" checked={f.archived} onChange={(v) => setF({ ...f, archived: v })} /></div>}
-        {original?.system_key && <p className="small muted">這個分類是內建的，不能刪。</p>}
+        {original && <div className="row-flex"><span className="grow">隱藏分類<div className="small muted">記帳時不顯示，既有紀錄會保留</div></span><Toggle label="隱藏分類" checked={f.archived} onChange={(v) => setF({ ...f, archived: v })} /></div>}
+        {original?.system_key && <p className="small muted">系統內建分類，無法刪除。</p>}
         {err && <div className="error">{err}</div>}
         {original && !original.system_key && <button className="btn danger block" onClick={remove} disabled={busy}>刪除分類</button>}
       </div>
@@ -360,7 +360,7 @@ export function Categories() {
             {depth === 0 && <Tile name={categoryIcon(data.tree, n.id)} tone={kind === 'income' ? 'income' : ''} size={34} />}
             <button className="item" style={{ padding: '10px 0', flex: 1 }} onClick={() => setEdit({ original: n })}>
               <div className="main">
-                <div className="title" style={depth === 0 ? { fontWeight: 600 } : undefined}>{n.name}{n.archived && <span className="badge"> 已封存</span>}{n.system_key && <span className="badge"> 系統</span>}{(data.settings.exceptionCats ?? []).includes(n.id) && <span className="badge"> 例外</span>}</div>
+                <div className="title" style={depth === 0 ? { fontWeight: 600 } : undefined}>{n.name}{n.archived && <span className="badge"> 已隱藏</span>}{n.system_key && <span className="badge"> 系統</span>}{(data.settings.exceptionCats ?? []).includes(n.id) && <span className="badge"> 例外</span>}</div>
                 {kids > 0 && !open.has(n.id) && <div className="sub">{kids} 個子分類</div>}
               </div>
               <span className="small muted num">{(kids && !open.has(n.id) ? total(n) : counts.get(n.id)) ? `${kids && !open.has(n.id) ? total(n) : counts.get(n.id)} 筆` : ''}</span>
@@ -370,7 +370,7 @@ export function Categories() {
           </div>
         )))}
       </div>
-      <label className="row-flex small"><span className="grow">顯示已封存的分類</span><Toggle label="顯示已封存" checked={showArchived} onChange={setShowArchived} /></label>
+      <label className="row-flex small"><span className="grow">顯示隱藏的分類</span><Toggle label="顯示隱藏的分類" checked={showArchived} onChange={setShowArchived} /></label>
       {edit && <CategorySheet original={edit.original} kind={edit.kind ?? kind} parentId={edit.parentId} onClose={() => setEdit(null)} />}
     </Page>
   );

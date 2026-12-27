@@ -88,19 +88,19 @@ export default function Import() {
 
   function checkAccounts() {
     for (const [name, a] of Object.entries(acc)) {
-      if (a.current === '' || Number.isNaN(Number(String(a.current).replace(/,/g, '')))) return `請填「${name}」在 ${src.name} 的目前餘額`;
-      if (needRate[name] && !(Number(a.fallback) > 0)) return `「${name}」有些日期找不到 ${needRate[name]} 匯率，請填一個備用匯率`;
+      if (a.current === '' || Number.isNaN(Number(String(a.current).replace(/,/g, '')))) return `請輸入「${name}」在 ${src.name} 的目前餘額`;
+      if (needRate[name] && !(Number(a.fallback) > 0)) return `「${name}」部分日期查無 ${needRate[name]} 匯率，請輸入備用匯率`;
     }
     const newNames = Object.entries(acc).filter(([, a]) => a.target === 'new').map(([n]) => n);
     const dup = newNames.find((n) => data.accounts.some((x) => x.name === n));
-    if (dup) return `已經有叫「${dup}」的帳戶，請改成「對應到現有帳戶」`;
+    if (dup) return `已有同名帳戶「${dup}」，請改為對應至現有帳戶`;
     return null;
   }
 
   async function runImport() {
     setErr('');
     if (!data.friendsOwe || !data.feeCat) { setErr('找不到系統帳戶或分類，請重新整理'); return; }
-    const ok = await confirm(`要匯入 ${plan.items.length} 筆（轉帳 ${plan.stats.transfers} 組）。${plan.format === 'cw' ? '舊帳時間統一設成 00:00，地址不匯入。' : ''}開始？`, { ok: '開始匯入' });
+    const ok = await confirm(`即將匯入 ${plan.items.length} 筆（轉帳 ${plan.stats.transfers} 組）。${plan.format === 'cw' ? '時間統一設為 00:00，不含地址。' : ''}是否開始？`, { ok: '開始匯入' });
     if (!ok) return;
     try {
       setProgress({ label: '建立帳戶', done: 0, total: 1 });
@@ -143,7 +143,7 @@ export default function Import() {
       await actions.bulkInsert('transactions', txns, (done, total) => setProgress({ label: '寫入交易', done, total }));
 
       // 4. 期初餘額＝原本 App 的目前餘額 − 流水加總（含這個帳戶原本就有的交易）
-      setProgress({ label: '計算剛開始的餘額', done: 0, total: 1 });
+      setProgress({ label: '計算初始餘額', done: 0, total: 1 });
       const allTx = [...data.transactions, ...txns];
       const flows = computeBalances(Object.values(byName).map((a) => ({ id: a.id, opening_balance: 0 })), allTx, null);
       for (const [name, a] of Object.entries(acc)) {
@@ -157,12 +157,12 @@ export default function Import() {
       toast('匯入完成');
     } catch (ex) {
       setProgress(null);
-      setErr(`匯入中斷：${friendlyError(ex)}。可以用「刪除之前從 ${src.name} 匯入的」清掉後重來。`);
+      setErr(`匯入中斷：${friendlyError(ex)}。請先刪除先前從 ${src.name} 匯入的資料後重試。`);
     }
   }
 
   async function removePrevious(k) {
-    if (!(await confirm(`刪除之前從 ${SOURCES[k].name} 匯入的 ${prevCounts[k]} 筆交易？帳戶和分類會保留。`, { ok: '刪除', danger: true }))) return;
+    if (!(await confirm(`刪除先前從 ${SOURCES[k].name} 匯入的 ${prevCounts[k]} 筆交易？帳戶與分類會保留。`, { ok: '刪除', danger: true }))) return;
     try { await backend.removeImported(SOURCES[k].source); await actions.reload(); toast('已刪除'); } catch (ex) { toast(friendlyError(ex)); }
   }
 
@@ -171,19 +171,19 @@ export default function Import() {
       {step === 1 && (
         <>
           <div className="card prose">
-            <p style={{ marginTop: 0 }}>把 CWMoney 或 Money+ 匯出的檔案（CSV 或 Excel）選進來，匯入前會先讓你看過。</p>
+            <p style={{ marginTop: 0 }}>選擇 CWMoney 或 Money+ 匯出的檔案（CSV 或 Excel），匯入前可預覽並確認。</p>
             <ul>
-              <li>會問你每個帳戶<b>現在還有多少錢</b>，匯入後餘額就會一樣</li>
-              <li>幫人先付的分類（例如「借錢」）可以改算「應收款」</li>
-              <li>CWMoney 沒有時間，只會有日期；Money+ 的成員不會匯入</li>
+              <li>需輸入各帳戶的<b>目前餘額</b>，以校正匯入後的餘額</li>
+              <li>代墊類分類（例如「借錢」）可轉為應收款</li>
+              <li>CWMoney 僅有日期、無時間；不匯入 Money+ 的成員資料</li>
             </ul>
           </div>
           <Field label="匯出的檔案"><input className="input file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} /></Field>
           {err && <div className="error" role="alert">{err}</div>}
           {Object.entries(SOURCES).filter(([k]) => prevCounts[k] > 0).map(([k, v]) => (
             <div key={k} className="notice warn row-flex wrap">
-              <span className="grow">之前已經從 {v.name} 匯入過 {prevCounts[k]} 筆。重新匯入前建議先刪掉，以免重複。</span>
-              <button className="btn small danger" onClick={() => removePrevious(k)}>刪除之前從 {v.name} 匯入的</button>
+              <span className="grow">先前已從 {v.name} 匯入 {prevCounts[k]} 筆。重新匯入前請先刪除，以免重複。</span>
+              <button className="btn small danger" onClick={() => removePrevious(k)}>刪除先前匯入的資料</button>
             </div>
           ))}
         </>
@@ -197,7 +197,7 @@ export default function Import() {
             <div><span className="small muted">期間</span><b className="small">{plan.stats.from} ～ {plan.stats.to}</b></div>
           </div>
           {plan.warnings.length > 0 && (
-            <details style={{ marginTop: 8 }}><summary className="small" style={{ color: 'var(--warn)' }}>有 {plan.warnings.length} 個提醒</summary>
+            <details style={{ marginTop: 8 }}><summary className="small" style={{ color: 'var(--warn)' }}>{plan.warnings.length} 項提醒</summary>
               <ul className="small">{plan.warnings.slice(0, 50).map((w) => <li key={w}>{w}</li>)}</ul></details>
           )}
         </div>
@@ -231,7 +231,7 @@ export default function Import() {
                   )}
                   <input className="input num" inputMode="decimal" placeholder={`${src.name} 目前餘額（${cur}）`} value={a.current} onChange={(e) => upd({ current: e.target.value })} aria-label="目前餘額" />
                   {needRate[x.name] && (
-                    <input className="input num" inputMode="decimal" placeholder={`找不到當天匯率時用的 ${needRate[x.name]} 匯率`} value={a.fallback} onChange={(e) => upd({ fallback: e.target.value })} aria-label="備用匯率" />
+                    <input className="input num" inputMode="decimal" placeholder={`${needRate[x.name]} 備用匯率（查無當日匯率時使用）`} value={a.fallback} onChange={(e) => upd({ fallback: e.target.value })} aria-label="備用匯率" />
                   )}
                 </div>
               );
@@ -239,7 +239,7 @@ export default function Import() {
           </div>
           {err && <div className="error">{err}</div>}
           <div className="grid2" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => { setStep(1); setPlan(null); }}>重選檔案</button>
+            <button className="btn" onClick={() => { setStep(1); setPlan(null); }}>重新選擇檔案</button>
             <button className="btn primary" onClick={() => { const e = checkAccounts(); setErr(e ?? ''); if (!e) setStep(3); }}>下一步</button>
           </div>
         </Section>
@@ -248,7 +248,7 @@ export default function Import() {
       {step === 3 && (
         <>
           <Section title="步驟 2／3：代墊類分類">
-            <p className="small muted" style={{ margin: '0 4px 8px' }}>代墊的款項會改記為「應收款」轉帳。</p>
+            <p className="small muted" style={{ margin: '0 4px 8px' }}>代墊款項將轉為應收款。</p>
             <div className="list">
               {plan.categories.map((c) => (
                 <div key={c.key} className="item">
@@ -256,16 +256,16 @@ export default function Import() {
                     <div className="title">{c.kind === 'expense' ? '支出' : '收入'}：{c.main}{c.sub ? `-${c.sub}` : ''}</div>
                     <div className="sub">{c.count} 筆 · {fmt(c.total)}</div>
                   </div>
-                  <select className="input" style={{ width: 150 }} value={cat[c.key]} onChange={(e) => setCat((s) => ({ ...s, [c.key]: e.target.value }))} aria-label="怎麼記">
+                  <select className="input" style={{ width: 150 }} value={cat[c.key]} onChange={(e) => setCat((s) => ({ ...s, [c.key]: e.target.value }))} aria-label="記帳方式">
                     <option value="normal">一般{c.kind === 'expense' ? '支出' : '收入'}</option>
-                    {c.kind === 'expense' ? <option value="lend">→ 轉進應收款</option> : <option value="repay">應收款 → 收回</option>}
+                    {c.kind === 'expense' ? <option value="lend">列為應收款</option> : <option value="repay">應收款還款</option>}
                   </select>
                 </div>
               ))}
             </div>
           </Section>
           <Section title="步驟 3／3：主分類名稱">
-            <p className="small muted" style={{ margin: '0 4px 8px' }}>可修改名稱；與現有分類同名時會合併。</p>
+            <p className="small muted" style={{ margin: '0 4px 8px' }}>可修改名稱，與現有分類同名者將合併。</p>
             <div className="list">
               {mains.map((m) => (
                 <div key={m.key} className="item">
@@ -292,14 +292,14 @@ export default function Import() {
       {step === 5 && result && (
         <div className="card prose">
           <h3 style={{ marginTop: 0 }}>匯入完成</h3>
-          <p>寫入 {result.count} 筆交易，新增 {result.accounts} 個帳戶、{result.categories} 個分類，各帳戶的餘額也對好了。</p>
+          <p>寫入 {result.count} 筆交易，新增 {result.accounts} 個帳戶、{result.categories} 個分類，並已校正各帳戶餘額。</p>
           {result.problems.length > 0 && (
-            <details><summary style={{ color: 'var(--warn)' }}>{result.problems.length} 筆沒有匯入</summary><ul className="small">{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></details>
+            <details><summary style={{ color: 'var(--warn)' }}>{result.problems.length} 筆未匯入</summary><ul className="small">{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></details>
           )}
-          <p>{src.name} 沒有股票買賣明細，有股票的話請到股票頁按「加入原本就有的」，填現在的股數和平均買在多少。</p>
+          <p>{src.name} 不含股票交易明細。如有持股，請至「股票」登錄目前股數與平均成本。</p>
           <div className="grid2">
-            <button className="btn" onClick={() => go('accounts')}>看帳戶</button>
-            <button className="btn primary" onClick={() => go('stocks')}>去加股票</button>
+            <button className="btn" onClick={() => go('accounts')}>查看帳戶</button>
+            <button className="btn primary" onClick={() => go('stocks')}>登錄持股</button>
           </div>
         </div>
       )}

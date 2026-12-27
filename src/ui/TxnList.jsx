@@ -51,7 +51,7 @@ export function TxnRow({ t, accountId }) {
           {t.group_id && <span className="badge">分帳</span>}
           {t.spread_part ? <span className="badge">平攤 {t.spread_part}/{t.spread_months}</span> : Number(t.spread_months) > 1 && <span className="badge">平攤 {t.spread_months} 個月</span>}
           {t.parent_id && <span className="badge">手續費</span>}
-          {future && <span className="badge warn">還沒到</span>}
+          {future && <span className="badge warn">未來</span>}
           {cur !== 'TWD' && t.type !== 'transfer' && <span className="small muted num">≈{fmt(twdOf(t))}</span>}
           {t.orig_currency && <span className="small muted num">{fmt(Number(t.orig_amount), t.orig_currency)}</span>}
         </span>
@@ -81,7 +81,7 @@ function useMore(list) {
   return [limit, setEl];
 }
 
-export function TxnList({ txns, accountId, empty = '還沒有紀錄', dayTotals = true }) {
+export function TxnList({ txns, accountId, empty = '尚無紀錄', dayTotals = true }) {
   const { data } = useLedger();
   const days = useMemo(() => {
     const out = [];

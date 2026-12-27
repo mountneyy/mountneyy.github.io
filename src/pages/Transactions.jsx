@@ -70,14 +70,14 @@ export default function Transactions() {
 
   return (
     <Page title="明細" onBack={() => back('home')}>
-      <Seg value={period} onChange={setPeriod} options={[{ value: 'month', label: '一個月' }, { value: 'custom', label: '自己選日期' }, { value: 'all', label: '全部' }]} />
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'month', label: '月份' }, { value: 'custom', label: '自訂期間' }, { value: 'all', label: '全部' }]} />
       {period === 'month' && (
         <PeriodNav mode="month" value={month} onChange={setMonth} label={monthLabel(month)} center />
       )}
       {period === 'custom' && (
         <div className="grid2">
-          <input className="input" type="date" aria-label="從" value={range.from} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} />
-          <input className="input" type="date" aria-label="到" value={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} />
+          <input className="input" type="date" aria-label="開始日期" value={range.from} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} />
+          <input className="input" type="date" aria-label="結束日期" value={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} />
         </div>
       )}
       <div className="row-flex">

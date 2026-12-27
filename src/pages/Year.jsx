@@ -46,15 +46,15 @@ export default function Year() {
 
   return (
     <Page title="年度回顧" onBack={() => back('reports')}>
-      <PeriodNav mode="year" value={year} onChange={setYear} label={`${year} 年${isNow ? '（到目前）' : ''}`} min={firstYear} center />
+      <PeriodNav mode="year" value={year} onChange={setYear} label={`${year} 年${isNow ? '（截至目前）' : ''}`} min={firstYear} center />
 
-      {r.count === 0 ? <div className="card empty">這一年沒有紀錄</div> : (
+      {r.count === 0 ? <div className="card empty">此年度無紀錄</div> : (
         <>
           <div className="card hero" style={{ gap: 10 }}>
             <div className="stats">
               <div><span className="small muted">總收入 <Change v={r.incomeChange} good="up" /></span><b className="num income">{fmt(r.income)}</b></div>
               <div><span className="small muted">總支出 <Change v={r.expenseChange} /></span><b className="num expense">{fmt(r.expense)}</b></div>
-              <div><span className="small muted">存下來</span><b className={`num ${r.net < 0 ? 'expense' : ''}`}>{fmt(r.net)}</b></div>
+              <div><span className="small muted">結餘</span><b className={`num ${r.net < 0 ? 'expense' : ''}`}>{fmt(r.net)}</b></div>
             </div>
             {r.savingRate != null && (
               <div>
@@ -62,33 +62,33 @@ export default function Year() {
                 <div className="bar done" role="progressbar" aria-label={`儲蓄率 ${r.savingRate}%`} aria-valuenow={r.savingRate} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${Math.max(0, Math.min(100, r.savingRate))}%` }} /></div>
               </div>
             )}
-            {r.prev.has && <div className="small muted">{r.prev.partial ? `去年同期（1–${r.elapsed} 月）` : '去年'}：收入 {fmt(r.prev.income)} · 支出 {fmt(r.prev.expense)} · 存下 {fmt(r.prev.net)}</div>}
+            {r.prev.has && <div className="small muted">{r.prev.partial ? `去年同期（1–${r.elapsed} 月）` : '去年'}：收入 {fmt(r.prev.income)} · 支出 {fmt(r.prev.expense)} · 結餘 {fmt(r.prev.net)}</div>}
           </div>
 
           <div className="grid2 review-tiles">
-            <div className="card"><span className="small muted">一般支出平均每月</span><b className="num">{fmt(r.avgMonthlyNormal ?? 0)}</b></div>
+            <div className="card"><span className="small muted">每月平均一般支出</span><b className="num">{fmt(r.avgMonthlyNormal ?? 0)}</b></div>
             {data.useExc && <div className="card"><span className="small muted">例外支出（占 {r.expense ? Math.round((r.exception / r.expense) * 100) : 0}%）</span><b className="num">{fmt(r.exception)}</b></div>}
             <div className="card">
               <span className="row-flex small muted" style={{ gap: 6 }}>
                 <span className="grow">淨資產變化</span>
                 <button className="chip" aria-pressed={inc} onClick={() => run(() => actions.updateSettings({ worthIncludeStocks: !inc }))} style={{ minHeight: 26, fontSize: 12, padding: '0 10px' }}>含股票</button>
               </span><b className={`num ${worth.end - worth.start < 0 ? 'expense' : 'income'}`}>{worth.end - worth.start >= 0 ? '+' : '−'}{fmt(Math.abs(worth.end - worth.start))}</b><span className="small muted">{fmt(worth.start)} → {fmt(worth.end)}</span></div>
-            <div className="card"><span className="small muted">記帳</span><b className="num">{r.count} 筆</b><span className="small muted">{r.days} 天有記</span></div>
-            <div className="card"><span className="small muted">沒花錢的日子</span><b className="num">{d.noSpend} 天</b><span className="small muted">共 {d.tracked} 天</span></div>
-            <div className="card"><span className="small muted">100 元以下的小錢</span><b className="num">{fmt(d.small.total)}</b><span className="small muted">{d.small.n} 筆 · 占 {d.small.pct}%</span></div>
+            <div className="card"><span className="small muted">記帳筆數</span><b className="num">{r.count} 筆</b><span className="small muted">{r.days} 天有紀錄</span></div>
+            <div className="card"><span className="small muted">零支出天數</span><b className="num">{d.noSpend} 天</b><span className="small muted">共 {d.tracked} 天</span></div>
+            <div className="card"><span className="small muted">100 元以下小額支出</span><b className="num">{fmt(d.small.total)}</b><span className="small muted">{d.small.n} 筆 · 占 {d.small.pct}%</span></div>
           </div>
 
-          <Section title="每個月">
+          <Section title="每月收支">
             <div className="card">
               <MonthBars data={r.months.slice(0, r.elapsed || 12)} onPick={() => go('reports')} />
               <div className="small muted" style={{ marginTop: 6 }}>
-                {r.maxMonth && <>花最多：<b>{Number(r.maxMonth.month.slice(5))} 月</b> {fmt(r.maxMonth.expense)}</>}
-                {r.minMonth && <>　最省：<b>{Number(r.minMonth.month.slice(5))} 月</b> {fmt(r.minMonth.expense)}</>}
+                {r.maxMonth && <>最高：<b>{Number(r.maxMonth.month.slice(5))} 月</b> {fmt(r.maxMonth.expense)}</>}
+                {r.minMonth && <>　最低：<b>{Number(r.minMonth.month.slice(5))} 月</b> {fmt(r.minMonth.expense)}</>}
               </div>
             </div>
           </Section>
 
-          <Section title="花最多的分類">
+          <Section title="支出分類排行">
             <div className="list">
               {r.top.slice(0, 8).map((c) => (
                 <div key={c.id} className="item">
@@ -96,7 +96,7 @@ export default function Year() {
                   <div className="main">
                     <div className="title row-flex"><span className="grow">{c.name}</span><b className="num">{fmt(c.total)}</b></div>
                     <div className="bar-track"><i style={{ width: `${(c.total / max) * 100}%`, background: 'var(--expense)' }} /></div>
-                    <div className="sub">{r.expense ? Math.round((c.total / r.expense) * 100) : 0}%{c.last ? <> · {r.prev.partial ? '去年同期' : '去年'} {fmt(c.last)} <Change v={c.change} /></> : r.prev.has ? ` · ${r.prev.partial ? '去年同期' : '去年'}沒有` : ''}</div>
+                    <div className="sub">{r.expense ? Math.round((c.total / r.expense) * 100) : 0}%{c.last ? <> · {r.prev.partial ? '去年同期' : '去年'} {fmt(c.last)} <Change v={c.change} /></> : r.prev.has ? ` · ${r.prev.partial ? '去年同期' : '去年'}無支出` : ''}</div>
                   </div>
                 </div>
               ))}
@@ -112,14 +112,14 @@ export default function Year() {
           )}
 
           {d.places.length > 0 && (
-            <Section title="最常記的">
+            <Section title="常見消費">
               <div className="list">
                 {d.places.map((p) => <Bar key={p.id} title={p.name} value={p.total} max={Math.max(...d.places.map((x) => x.total))} sub={`${p.n} 次 · 平均 ${fmt(p.total / p.n)}`} />)}
               </div>
             </Section>
           )}
 
-          <Section title="星期幾花最多">
+          <Section title="星期分布">
             <div className="card" style={{ display: 'grid', gap: 6 }}>
               {d.week.map((w) => {
                 const top = Math.max(...d.week.map((x) => x.total)) || 1;
@@ -135,7 +135,7 @@ export default function Year() {
           </Section>
 
           {d.pay.length > 0 && (
-            <Section title="用什麼付">
+            <Section title="付款方式">
               <div className="list">
                 {d.pay.map((p) => <Bar key={p.id} title={p.name} value={p.total} max={d.pay[0].total} sub={`${p.pct}% · ${p.n} 筆`} />)}
               </div>
@@ -151,7 +151,7 @@ export default function Year() {
           )}
 
           {d.biggest.length > 0 && (
-            <Section title="最大筆的支出">
+            <Section title="單筆最高支出">
               <div className="list">
                 {d.biggest.map(({ t, v }) => (
                   <button key={t.id} type="button" className="item" style={{ width: '100%', border: 0, textAlign: 'left', font: 'inherit', color: 'inherit', background: 'none' }} onClick={() => openEntry({ original: t.spread_of ?? t })}>

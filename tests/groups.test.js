@@ -21,7 +21,7 @@ describe('群組', () => {
     expect(settleSuggestions(groupNets(g))).toEqual([{ from: '小華', to: ME, amount: 400 }, { from: '小華', to: '小明', amount: 100 }]);
   });
   test('檢查金額', () => {
-    expect(checkExpense({ amount: 100, payer: ME, shares: { [ME]: 50, 小明: 40 } })).toContain('不一樣');
+    expect(checkExpense({ amount: 100, payer: ME, shares: { [ME]: 50, 小明: 40 } })).toContain('不符');
     expect(checkExpense({ amount: 100, payer: ME, shares: { [ME]: 50, 小明: 50 } })).toBe(null);
   });
   test('記進帳本後，應收款裡群組的餘額＝我的淨額', () => {

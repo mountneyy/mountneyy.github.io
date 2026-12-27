@@ -26,7 +26,7 @@ function localIso(text) {
 
 export function analyzeMoneyPlus(rows) {
   const hi = findMoneyPlusHeader(rows);
-  if (hi < 0) throw new Error('這不像 Money+ 匯出的檔案（找不到「日期、類別、金額、類型、帳戶、轉入帳戶」這列表頭）');
+  if (hi < 0) throw new Error('無法辨識為 Money+ 匯出檔（缺少「日期、類別、金額、類型、帳戶、轉入帳戶」標題列）');
   const header = rows[hi].map((x) => String(x ?? '').trim());
   const col = (name) => header.indexOf(name);
   const c = { date: col('日期'), cat: col('類別'), amount: col('金額'), type: col('類型'), account: col('帳戶'), cur: col('貨幣'), book: col('帳本'), note: col('備註'), to: col('轉入帳戶') };
@@ -41,9 +41,9 @@ export function analyzeMoneyPlus(rows) {
     const line = hi + i + 2;
     if (!r.some((x) => String(x ?? '').trim())) return; // 空白列
     const date = normDate(get(r, 'date'));
-    if (!date) { warnings.push(`第 ${line} 行：日期看不懂（${get(r, 'date')}）`); return; }
+    if (!date) { warnings.push(`第 ${line} 行：日期格式不正確（${get(r, 'date')}）`); return; }
     const amount = Math.abs(num(get(r, 'amount')));
-    if (!(amount > 0)) { warnings.push(`第 ${line} 行：金額是 0 或看不懂，略過`); return; }
+    if (!(amount > 0)) { warnings.push(`第 ${line} 行：金額為 0 或格式不正確，已略過`); return; }
     const typeText = get(r, 'type');
     const currency = (get(r, 'cur') || 'TWD').toUpperCase();
     const at = localIso(get(r, 'date'));
@@ -58,12 +58,12 @@ export function analyzeMoneyPlus(rows) {
       return;
     }
     const type = /收入/.test(typeText) ? 'income' : /支出/.test(typeText) ? 'expense' : null;
-    if (!type) { warnings.push(`第 ${line} 行：類型看不懂（${typeText}），略過`); return; }
+    if (!type) { warnings.push(`第 ${line} 行：無法辨識類型（${typeText}），略過`); return; }
     const account = get(r, 'account');
     if (!account) { warnings.push(`第 ${line} 行：沒有帳戶，略過`); return; }
     items.push({ type, date, at, currency, account, main: get(r, 'cat') || '未分類', sub: '', amount, note, lines: [line] });
   });
-  if (!items.length) throw new Error('檔案裡沒有可以匯入的紀錄');
+  if (!items.length) throw new Error('檔案中沒有可匯入的紀錄');
   if (books.size > 1) warnings.unshift(`這份檔案有 ${books.size} 個帳本（${[...books].join('、')}），會全部匯進來`);
   return { ...summarizeItems({ items, records, transfers, warnings }), format: 'moneyplus' };
 }

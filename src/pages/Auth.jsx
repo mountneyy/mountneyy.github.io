@@ -13,7 +13,7 @@ export function NewPassword({ backend, onDone }) {
   async function save(e) {
     e.preventDefault();
     if (pw.length < 8) { setMsg('密碼至少要 8 個字元'); return; }
-    if (pw !== pw2) { setMsg('兩次輸入的密碼不一樣'); return; }
+    if (pw !== pw2) { setMsg('兩次輸入的密碼不一致'); return; }
     setBusy(true);
     try { await backend.updatePassword(pw); onDone(); } catch (ex) { setMsg(friendlyError(ex)); } finally { setBusy(false); }
   }
@@ -47,16 +47,16 @@ export default function Auth({ supa, join, onBack }) {
     e.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email)) { setMsg({ err: true, text: '請輸入正確的 Email' }); return; }
     if (mode === 'reset') {
-      act(async () => { await supa.resetPassword(email); setMsg({ text: '已寄出重設密碼的信，點信裡的連結就能設定新密碼。' }); });
+      act(async () => { await supa.resetPassword(email); setMsg({ text: '已寄出重設密碼信件，請點選信中連結設定新密碼。' }); });
       return;
     }
     if (mode === 'signup' && pw.length < 8) { setMsg({ err: true, text: '密碼至少要 8 個字元' }); return; }
-    if (mode === 'signup' && pw !== pw2) { setMsg({ err: true, text: '兩次輸入的密碼不一樣' }); return; }
+    if (mode === 'signup' && pw !== pw2) { setMsg({ err: true, text: '兩次輸入的密碼不一致' }); return; }
     if (pw.length < 6) { setMsg({ err: true, text: '密碼至少要 6 個字元' }); return; }
     if (mode === 'signup') {
       act(async () => {
         const r = await supa.signUp(email, pw, join);
-        if (!r.session) setMsg({ text: '已寄出驗證信。點信裡的連結完成驗證後，回到這裡登入。' });
+        if (!r.session) setMsg({ text: '已寄出驗證信，請點選信中連結完成驗證後再登入。' });
       });
     } else act(() => supa.signIn(email, pw));
   };
@@ -68,7 +68,7 @@ export default function Auth({ supa, join, onBack }) {
       <div className="brand">
         <img className="brand-logo" src="icons/icon-192.png?v=3" alt="" width="64" height="64" />
         <h1>{APP.name}</h1>
-        <p>{mode === 'signup' ? '你收到了邀請，註冊後換手機也看得到。' : mode === 'reset' ? '重設密碼' : '登入你的帳號'}</p>
+        <p>{mode === 'signup' ? '你已受邀註冊，資料會同步至你的帳號。' : mode === 'reset' ? '重設密碼' : '登入你的帳號'}</p>
       </div>
 
       {supa ? (
@@ -95,16 +95,16 @@ export default function Auth({ supa, join, onBack }) {
             )}
             {msg && <div className={msg.err ? 'error' : 'notice'} role="status">{msg.text}</div>}
             <button className={`btn block ${supa.passkey.supported && mode === 'login' ? '' : 'primary'}`} disabled={busy}>
-              {busy ? '請稍候…' : mode === 'signup' ? '註冊' : mode === 'reset' ? '寄重設密碼信' : '登入'}
+              {busy ? '請稍候…' : mode === 'signup' ? '註冊' : mode === 'reset' ? '寄送重設密碼信件' : '登入'}
             </button>
             {mode === 'login' && <button type="button" className="link" onClick={() => setMode('reset')}>忘記密碼</button>}
-            {mode === 'reset' && <button type="button" className="link" onClick={() => setMode('login')}>回到登入</button>}
-            {mode === 'signup' && <p className="small muted" style={{ margin: 0 }}>按下註冊代表你同意<button type="button" className="link small" style={{ padding: '0 2px', minHeight: 0 }} onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>。未滿 18 歲請先讓家長看過。</p>}
+            {mode === 'reset' && <button type="button" className="link" onClick={() => setMode('login')}>返回登入</button>}
+            {mode === 'signup' && <p className="small muted" style={{ margin: 0 }}>註冊即表示你同意<button type="button" className="link small" style={{ padding: '0 2px', minHeight: 0 }} onClick={() => setPrivacy(true)}>隱私權政策與使用條款</button>。未滿 18 歲者，請由家長閱讀並同意。</p>}
           </form>
-          {join && <button type="button" className="link" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setMsg(null); }}>{mode === 'signup' ? '已經有帳號，直接登入' : '用邀請註冊'}</button>}
+          {join && <button type="button" className="link" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setMsg(null); }}>{mode === 'signup' ? '已有帳號？登入' : '用邀請註冊'}</button>}
         </>
       ) : (
-        <div className="notice">現在沒有網路，連上之後再登入。</div>
+        <div className="notice">目前離線，請連線後再登入。</div>
       )}
       <nav className="land-links" aria-label="其他">
         <button type="button" className="link" onClick={onBack}>不登入，直接記帳</button>

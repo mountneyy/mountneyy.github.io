@@ -57,15 +57,15 @@ function FilteredOut({ info, incl, set, node }) {
   const canFix = data.useExc && node && node.kind === 'expense' && !exceptionSource(data.tree, node.id, data.settings.exceptionCats);
   async function fixAll() {
     const n = actions.pastNotException(node.id).length;
-    if (!(await confirm(`把「${node.name}」設成一律算例外？\n過去 ${n} 筆沒勾例外的也會一起改，以後記到這個分類會自動勾例外。`, { ok: '設成例外' }))) return;
-    await run(() => actions.setCategoryException(node.id, true, true), '已設成例外');
+    if (!(await confirm(`將「${node.name}」列為例外支出？\n過去 ${n} 筆交易會一併變更，之後此分類的交易自動標記為例外。`, { ok: '列為例外' }))) return;
+    await run(() => actions.setCategoryException(node.id, true, true), '已列為例外支出');
   }
   return (
     <div className="filtered-out">
       <button className="grow" onClick={() => set({ incl: true })}>
-        另有 {info.n} 筆{incl === 'only' ? '非例外' : '例外'}（{fmt(info.sum)}）沒算進來 · <b>含例外一起看</b>
+        另有 {info.n} 筆{incl === 'only' ? '非例外' : '例外'}（{fmt(info.sum)}）未計入 · <b>顯示全部</b>
       </button>
-      {canFix && <button className="btn small" disabled={busy} onClick={fixAll}>全部算例外</button>}
+      {canFix && <button className="btn small" disabled={busy} onClick={fixAll}>列為例外</button>}
     </div>
   );
 }
@@ -77,7 +77,7 @@ function PeriodBar({ rs, set, label }) {
 }
 
 /** 月／年切換：放在年月旁邊，不另外占一排 */
-const PeriodUnit = ({ rs, set }) => <Seg label="看月或看年" value={rs.period} onChange={(v) => set({ period: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />;
+const PeriodUnit = ({ rs, set }) => <Seg label="期間" value={rs.period} onChange={(v) => set({ period: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />;
 
 /** 點圓環的分類：有下一層 → 分類頁；最底層 → 明細頁 */
 const openRow = (r, parentId) => {
@@ -133,10 +133,10 @@ export default function Reports() {
             <div className="card"><MonthBars data={trend} onPick={(k) => { set({ period: 'month', month: k, view: 'cat' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /></div>
           </Section>
           <button className="btn block" onClick={() => go('year')}><Icon name="calendar" className="chev" />{rs.year} 年度回顧</button>
-          <Section title="淨資產走勢" action={<button className="link small" onClick={() => go('worth')}>看更多</button>}>
+          <Section title="淨資產走勢" action={<button className="link small" onClick={() => go('worth')}>查看更多</button>}>
             <div className="card">
               <LineChart data={worth} />
-              <p className="small muted" style={{ margin: '8px 0 0' }}>每月月底，{data.settings.worthIncludeStocks ? '含股票市值' : '不含股票'}</p>
+              <p className="small muted" style={{ margin: '8px 0 0' }}>以每月月底計算，{data.settings.worthIncludeStocks ? '含股票市值' : '不含股票'}</p>
             </div>
           </Section>
         </>
@@ -156,7 +156,7 @@ export function ReportCategory({ id }) {
   const total = rows.reduce((x, r) => x + r.total, 0);
   const catSet = useMemo(() => data.tree.descendants(id), [data.tree, id]);
   const out = useFilteredOut(catSet, kind, range, rs.incl);
-  if (!node) return <Page title="報表" onBack={() => back('reports')}><div className="card">找不到這個分類</div></Page>;
+  if (!node) return <Page title="報表" onBack={() => back('reports')}><div className="card">找不到此分類</div></Page>;
   return (
     <Page title={data.tree.path(id)} onBack={() => back('reports')}>
       <PeriodBar rs={rs} set={set} label={label} />
@@ -165,9 +165,9 @@ export function ReportCategory({ id }) {
       <div className="card" style={{ display: 'grid', gap: 12 }}>
         {rows.length
           ? <Donut rows={rows} kind={kind} iconOf={(r) => categoryIcon(data.tree, r.id === '__self' ? id : r.id)} onPick={(r) => openRow(r, id)} onSelect={(r) => openRow(r, id)} centerLabel={kind === 'expense' ? '總支出' : '總收入'} />
-          : <div className="empty">這段期間沒有紀錄</div>}
+          : <div className="empty">此期間無紀錄</div>}
       </div>
-      {total > 0 && <button className="btn block" onClick={() => go('rtx', id)}>看「{node.name}」全部 {fmt(total)} 的明細</button>}
+      {total > 0 && <button className="btn block" onClick={() => go('rtx', id)}>查看「{node.name}」明細（{fmt(total)}）</button>}
     </Page>
   );
 }
@@ -189,7 +189,7 @@ export function ReportTxns({ id }) {
       && tms(t.occurred_at) >= lo && tms(t.occurred_at) < hi);
   }, [data, catId, self, range.from.getTime(), range.to.getTime(), rs.incl]);
   const total = txns.reduce((x, t) => x + twdOf(t), 0);
-  if (!node) return <Page title="明細" onBack={() => back('reports')}><div className="card">找不到這個分類</div></Page>;
+  if (!node) return <Page title="明細" onBack={() => back('reports')}><div className="card">找不到此分類</div></Page>;
   return (
     <Page title={`${node.name}${self ? '（未細分）' : ''}`} onBack={() => back('reports')}>
       <PeriodBar rs={rs} set={set} label={label} />
@@ -200,7 +200,7 @@ export function ReportTxns({ id }) {
         <span className="muted">合計：<b className={`num ${node.kind === 'expense' ? 'expense' : 'income'}`}>{fmt(total)}</b></span>
       </div>
       <div className="small muted" style={{ padding: '0 4px' }}>{data.tree.path(catId)}</div>
-      <TxnList txns={txns} empty="這段期間沒有紀錄" />
+      <TxnList txns={txns} empty="此期間無紀錄" />
     </Page>
   );
 }

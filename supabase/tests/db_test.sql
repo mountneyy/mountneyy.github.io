@@ -320,6 +320,12 @@ select t.ok((select payload->>'merchant' = '測試咖啡' and payload->>'account
                from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 77 order by payload->>'at' limit 1), '刷卡：推播那筆有店名、對到帳戶');
 select t.ok((select count(*) from public.pending_items where source = 'card' and (payload->>'amount')::numeric = 77) = 2, '刷卡：同管道兩筆都留著');
 
+select t.as_user(null);
+select t.ok((public.inbox_add_card('b-token-0123456789-0123456789-0123456789', '{"via":"notify","text":"消費通知 您的信用卡（末四碼1234）於測試超市消費新臺幣351元，如有疑問請洽客服。"}'))->'results'->0->>'status' = 'pending', '刷卡：iPhone 也收別家銀行的格式');
+select t.ok((public.inbox_add_card('b-token-0123456789-0123456789-0123456789', '{"via":"notify","text":"網路交易NT$352元，驗證碼 123456，卡號末四碼1234"}'))->'results'->0->>'status' = 'ignored', '刷卡：別家銀行的驗證碼不收');
+select t.ok((public.inbox_add_card('b-token-0123456789-0123456789-0123456789', '{"via":"notify","text":"信用卡末四碼1234退款NT$353元已完成交易"}'))->'results'->0->>'status' = 'ignored', '刷卡：別家銀行的退款不收');
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 -- Android（MacroDroid 純文字）。除了國泰，下面都是自己編的寫法
 select t.ok((public.card_parse_any('【刷卡通知】金額NT$1,029元 卡號末四碼1234於 2026/01/02 10:17 在測試便利商店某某店刷卡，點擊查看消費明細') - 'at') = '{"amount":"1029","currency":"TWD","last4":"1234","merchant":"測試便利商店某某店"}'::jsonb, 'Android：國泰格式');
 select t.ok((public.card_parse_any(E'消費通知\n您的信用卡（末四碼1234）於12/20 14:30在測試超市消費新臺幣350元，如有疑問請洽客服。') - 'at') = '{"amount":"350","currency":"TWD","last4":"1234","merchant":"測試超市"}'::jsonb, 'Android：句子格式');

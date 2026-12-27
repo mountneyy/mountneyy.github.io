@@ -110,7 +110,7 @@ export function LedgerProvider({ backend, user, children }) {
           const added = outbox.current.slice(ops.length);
           setOutbox([...remaining, ...added]);
           if (failed.length) {
-            setStatus((s) => ({ ...s, warning: `有 ${failed.length} 筆離線記的帳上傳失敗：${friendlyError(failed[0].error)}` }));
+            setStatus((s) => ({ ...s, warning: `${failed.length} 筆離線紀錄上傳失敗：${friendlyError(failed[0].error)}` }));
           }
           if (remaining.length) return false;
         }
@@ -124,7 +124,7 @@ export function LedgerProvider({ backend, user, children }) {
   // ---------- 低階寫入（同步畫面上的資料） ----------
   const guard = (table) => {
     if (table && OFFLINE_TABLES.has(table)) return;
-    if (statusRef.current.offline) throw new Error('離線中：記帳可以，其他設定要等有網路再改');
+    if (statusRef.current.offline) throw new Error('離線中：可記帳，其他設定請於連線後修改');
   };
 
   const insertRows = useCallback(async (table, rows, opts) => {
@@ -462,10 +462,10 @@ export function LedgerProvider({ backend, user, children }) {
       } else if (form.whole_split) {
         // 整筆分帳一起改（total、自己的部分、跟誰分），或關掉分帳變回一般的一筆
         const g = splitGroupOf(original, T().transactions, d.friendsOwe?.id);
-        if (!g) throw new Error('這筆分帳剛剛被改過，請重新打開');
+        if (!g) throw new Error('此筆分帳已變更，請重新開啟');
         const refunds = g.expense ? T().transactions.filter((t) => t.refund_of === g.expense.id) : [];
         const mine = form.type !== 'expense' ? 0 : form.split ? Number(form.split.mine) : base.amount;
-        if (refunds.length && refundedOf({ ...g.expense, account_id: base.account_id, fx_rate: base.fx_rate }, refunds) > mine + 0.005) throw new Error('這筆退過款，自己的部分不能比退款少');
+        if (refunds.length && refundedOf({ ...g.expense, account_id: base.account_id, fx_rate: base.fx_rate }, refunds) > mine + 0.005) throw new Error('此筆已有退款，我的分攤金額不可低於退款金額');
         let plan;
         if (form.split && form.type === 'expense') {
           const rows = buildSplit({
@@ -485,7 +485,7 @@ export function LedgerProvider({ backend, user, children }) {
         for (const r of refunds) if (r.category_id !== base.category_id) await updateRow('transactions', r.id, { category_id: base.category_id });
       } else if (form.split && form.type === 'expense' && !original.group_id && !original.parent_id) {
         // 已經記好的一般支出，後來改成分帳：原本那筆變成「我的部分」，另外加代墊的轉帳
-        if (T().transactions.some((t) => t.refund_of === original.id)) throw new Error('這筆有退款，不能改成分帳');
+        if (T().transactions.some((t) => t.refund_of === original.id)) throw new Error('此筆已有退款，無法改為分帳');
         const rows = buildSplit({
           accountId: base.account_id, total: base.amount, mine: Number(form.split.mine), categoryId: base.category_id,
           occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
@@ -500,7 +500,7 @@ export function LedgerProvider({ backend, user, children }) {
         if (rest.length) await insertRows('transactions', rest);
       } else {
         const refunds = T().transactions.filter((t) => t.refund_of === original.id);
-        if (refunds.length && form.type !== 'expense') throw new Error('這筆有退款，不能改成收入或轉帳');
+        if (refunds.length && form.type !== 'expense') throw new Error('此筆已有退款，無法改為收入或轉帳');
         await updateRow('transactions', original.id, base);
         // 退款跟著原支出的分類
         for (const r of refunds) if (r.category_id !== base.category_id) await updateRow('transactions', r.id, { category_id: base.category_id });
@@ -531,7 +531,7 @@ export function LedgerProvider({ backend, user, children }) {
       const others = T().transactions.filter((t) => t.refund_of === o.id && t.id !== refund?.id);
       const left = round2(Number(o.amount) - refundedOf(o, others));
       const asOrig = round2((amount * fx) / (Number(o.fx_rate) || 1));
-      if (asOrig > left + 0.005) throw new Error(`最多只能再退 ${left}`);
+      if (asOrig > left + 0.005) throw new Error(`可退款上限為 ${left}`);
       const row = {
         type: 'income', refund_of: o.id, category_id: o.category_id, account_id: acc.id, amount, fx_rate: fx,
         occurred_at: form.occurred_at, note: (form.note ?? '').trim(), is_exception: !!o.is_exception,
@@ -554,16 +554,16 @@ export function LedgerProvider({ backend, user, children }) {
       };
       // 海外交易手續費：空白＝預設（信用卡 1.5%）
       const fee = form.foreign_fee_pct === '' || form.foreign_fee_pct == null ? null : Number(form.foreign_fee_pct);
-      if (fee != null && !(fee >= 0 && fee <= 10)) throw new Error('海外交易手續費請填 0～10');
+      if (fee != null && !(fee >= 0 && fee <= 10)) throw new Error('海外交易手續費需介於 0～10');
       if (form.type === 'credit_card' || original?.foreign_fee_pct != null) row.foreign_fee_pct = form.type === 'credit_card' ? fee : null;
       // 刷卡自動記帳對應的卡：末四碼、錢包卡片名稱
       if (form.card_text !== undefined) {
         const keys = [...new Set(String(form.card_text).split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean))];
-        if (keys.length > 20) throw new Error('卡片最多 20 個');
+        if (keys.length > 20) throw new Error('末四碼最多 20 組');
         if (keys.length || original?.card_keys?.length) row.card_keys = keys;
       }
       // 同名檢查（加密帳號的名稱在資料庫是亂碼，資料庫擋不到，要在這裡擋）
-      if (T().accounts.some((a) => a.id !== original?.id && a.name === row.name)) throw new Error('已經有同名的帳戶');
+      if (T().accounts.some((a) => a.id !== original?.id && a.name === row.name)) throw new Error('已有同名帳戶');
       if (original) return updateRow('accounts', original.id, row);
       return (await insertRows('accounts', [{ ...row, sort_order: d.accounts.length }]))[0];
     }
@@ -571,7 +571,7 @@ export function LedgerProvider({ backend, user, children }) {
     async function saveCategory(form, original) {
       const row = { name: form.name.trim(), parent_id: form.parent_id || null, kind: form.kind, archived: !!form.archived, icon: form.icon || null };
       if (T().categories.some((c) => c.id !== original?.id && c.name === row.name && c.kind === row.kind && (c.parent_id ?? null) === row.parent_id)) {
-        throw new Error('同一層已經有同名的分類');
+        throw new Error('同一層級已有同名分類');
       }
       if (original) return updateRow('categories', original.id, row);
       return (await insertRows('categories', [{ ...row, sort_order: 50 }]))[0];
@@ -595,14 +595,14 @@ export function LedgerProvider({ backend, user, children }) {
       const to = d.accById.get(tpl.to_account_id);
       const today = todayStr();
       const rate = d.rateFor(acc.currency, today);
-      if (rate == null) throw new Error(`${acc.currency} 找不到匯率，請用一般記帳手動填`);
+      if (rate == null) throw new Error(`查無 ${acc.currency} 匯率，請於記帳畫面手動輸入`);
       const form = {
         type: tpl.type, amount: tpl.amount, account_id: tpl.account_id, category_id: tpl.category_id,
         occurred_at: new Date().toISOString(), note: tpl.note, is_exception: tpl.is_exception, fx_rate: rate, source: 'template',
       };
       if (tpl.type === 'transfer') {
         const toRate = d.rateFor(to.currency, today);
-        if (toRate == null) throw new Error(`${to.currency} 找不到匯率，請用一般記帳手動填`);
+        if (toRate == null) throw new Error(`查無 ${to.currency} 匯率，請於記帳畫面手動輸入`);
         Object.assign(form, { to_account_id: to.id, to_fx_rate: toRate, to_amount: round2(tpl.amount * rate / toRate) });
       }
       await saveTxn(form);
@@ -644,7 +644,7 @@ export function LedgerProvider({ backend, user, children }) {
     /** 確認待確認項目（固定收支一鍵確認；外幣找不到匯率時請畫面改用表單） */
     async function confirmRecurring(item) {
       const rule = T().recurring_rules.find((r) => r.id === item.recurring_id);
-      if (!rule) throw new Error('找不到這個固定收支');
+      if (!rule) throw new Error('找不到此固定收支');
       const acc = d.accById.get(rule.account_id);
       const rate = d.rateFor(acc.currency, item.due_date);
       if (rate == null) throw new Error('NEED_FORM');
@@ -701,7 +701,7 @@ export function LedgerProvider({ backend, user, children }) {
         const typed = Number(form.settle_amount) || 0; // 對帳單上實際扣／入的金額（交割戶幣別）
         const tradeRate = trade.currency === 'TWD' ? 1
           : d.rateFor(trade.currency, date) ?? (typed && settleRate && net ? (typed * settleRate) / net : null);
-        if (!tradeRate || !settleRate) throw new Error(`找不到 ${trade.currency} 匯率，請填實際扣款／入帳金額`);
+        if (!tradeRate || !settleRate) throw new Error(`找不到 ${trade.currency} 匯率，請輸入實際扣款或入帳金額`);
         const settleAmount = settleAcc.currency === trade.currency ? net : round2(typed || net * tradeRate / settleRate);
         // 證券戶那一邊用證券戶的幣別記（台幣證券戶裡的美股 → 記台幣）
         const brkAcc = d.accById.get(trade.brokerage_account_id);
@@ -748,7 +748,7 @@ export function LedgerProvider({ backend, user, children }) {
       const gross = round2(Number(form.gross)); const withholding = round2(Number(form.withholding) || 0);
       const nhi = round2(Number(form.nhi_premium) || 0);
       const net = round2(gross - withholding - nhi);
-      if (net < 0) throw new Error('預扣稅＋二代健保不能大於股利總額');
+      if (net < 0) throw new Error('預扣稅額與二代健保合計不可超過股利總額');
       const dep = d.accById.get(form.deposit_account_id);
       const rateDiv = d.rateFor(form.currency, form.pay_date);
       const rateDep = d.rateFor(dep.currency, form.pay_date);
@@ -853,8 +853,8 @@ export function LedgerProvider({ backend, user, children }) {
     /** 繳了一期。record＝順便記一筆（信用卡記成轉帳）；link＝對到自己早就記好的那筆 */
     async function payBill(bill, { at, amount, account_id, category_id, record, link = null }) {
       const cur = readBills(T().profiles[0].settings).find((b) => b.id === bill.id);
-      if (!cur) throw new Error('找不到這張帳單，請重新整理');
-      if ((cur.paid ?? []).at(-1)?.due === bill.due) throw new Error('這一期已經記過了');
+      if (!cur) throw new Error('找不到此帳單，請重新整理');
+      if ((cur.paid ?? []).at(-1)?.due === bill.due) throw new Error('本期已有繳款紀錄');
       const tx = record ? uid() : link?.id ?? null;
       await putBill(cur.id, { ...markPaid({ ...cur, due: bill.due }, { at, amount, tx, link: !!link }), ...(account_id ? { account_id } : {}), ...(category_id ? { category_id } : {}) });
       if (!record) return;
@@ -886,13 +886,13 @@ export function LedgerProvider({ backend, user, children }) {
     async function saveGroup(form, original) {
       const name = form.name.trim();
       const members = [...new Set(form.members.map((m) => m.trim()).filter(Boolean))];
-      if (!name) throw new Error('請填分帳本名稱');
-      if (members.length < 2) throw new Error('至少要有你和另一個人');
-      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已經有同名的分帳本');
+      if (!name) throw new Error('請輸入分帳本名稱');
+      if (members.length < 2) throw new Error('至少需有一位其他成員');
+      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已有同名分帳本');
       if (original) {
         const used = new Set([...(original.expenses ?? []).flatMap((e) => [e.payer, ...Object.keys(e.shares ?? {})]), ...(original.settles ?? []).flatMap((x) => [x.from, x.to])]);
         const gone = [...used].filter((m) => !members.includes(m));
-        if (gone.length) throw new Error(`${gone.join('、')} 已經有花費紀錄，不能移除`);
+        if (gone.length) throw new Error(`${gone.join('、')} 已有花費紀錄，無法移除`);
         if (original.name !== name) {
           const ids = new Set([...(original.expenses ?? []), ...(original.settles ?? [])].map((x) => x.id));
           const rows = T().transactions.filter((t) => ids.has(t.group_id) && t.counterparty === original.name).map((t) => t.id);
@@ -911,13 +911,13 @@ export function LedgerProvider({ backend, user, children }) {
     /** 新增／修改一筆群組花費；accountId＝我付的時候從哪個帳戶，categoryId＝我那份的分類 */
     async function saveGroupExpense(groupId, form, { accountId, categoryId }, original) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到這本分帳本');
+      if (!group) throw new Error('找不到此分帳本');
       const exp = { id: original?.id ?? uid(), date: form.date, desc: form.desc.trim() || '花費', payer: form.payer, amount: round2(Number(form.amount)), shares: form.shares };
       const err = checkExpense(exp);
       if (err) throw new Error(err);
       const mine = Number(exp.shares['我'] ?? 0);
-      if (exp.payer === '我' && !accountId) throw new Error('請選你用哪個帳戶付的');
-      if (mine > 0 && !categoryId) throw new Error('請選你這份的分類');
+      if (exp.payer === '我' && !accountId) throw new Error('請選擇付款帳戶');
+      if (mine > 0 && !categoryId) throw new Error('請選擇分類');
       const rows = expenseRows({ group, exp, accountId, categoryId, foId: needFo(), uid, at: startOfDayIso(exp.date) });
       if (original) await dropGroupTxns(exp.id);
       if (rows.length) await insertRows('transactions', rows);
@@ -933,10 +933,10 @@ export function LedgerProvider({ backend, user, children }) {
     /** 記一筆結清（例如小華還我 400）；跟我有關才記交易 */
     async function settleGroup(groupId, { from, to, amount, date }, accountId) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到這本分帳本');
+      if (!group) throw new Error('找不到此分帳本');
       const settle = { id: uid(), date: date ?? todayStr(), from, to, amount: round2(Number(amount)) };
-      if (!(settle.amount > 0)) throw new Error('請填金額');
-      if ((from === '我' || to === '我') && !accountId) throw new Error('請選帳戶');
+      if (!(settle.amount > 0)) throw new Error('請輸入金額');
+      if ((from === '我' || to === '我') && !accountId) throw new Error('請選擇帳戶');
       const row = settleRow({ group, settle, accountId, foId: needFo(), uid, at: startOfDayIso(settle.date) });
       if (row) await insertRows('transactions', [row]);
       return putGroups(groupsOf().map((g) => (g.id === groupId ? { ...g, settles: [...(g.settles ?? []), settle] } : g)));
@@ -968,7 +968,7 @@ export function LedgerProvider({ backend, user, children }) {
     };
     /** 幫沒寫對象的代墊補上是誰（連同已經扣到它的還款） */
     async function nameFriend(txns, name) {
-      const who = name.trim().slice(0, 20); if (!who) throw new Error('請填名字');
+      const who = name.trim().slice(0, 20); if (!who) throw new Error('請輸入姓名');
       for (const t of txns) if (!t.counterparty?.trim()) await updateRow('transactions', t.id, { counterparty: who });
     }
     /** 分帳本一筆 → 我帳本的交易（帳戶、匯率、手續費、例外都算好） */
@@ -976,10 +976,10 @@ export function LedgerProvider({ backend, user, children }) {
       const { item } = p; const date = item.date;
       const needAcc = item.kind === 'pay' || myPart(item, meId).paid > 0;
       const acc = p.accountId ? d.accById.get(p.accountId) : null;
-      if (needAcc && !acc) throw new Error('請選付錢的帳戶');
+      if (needAcc && !acc) throw new Error('請選擇付款帳戶');
       const share = Number(item.shares?.[meId] ?? 0);
       const feePct = needAcc && item.kind !== 'pay' ? foreignFeeOf(acc) : 0;
-      if (item.kind !== 'pay' && (share > 0 || (feePct > 0 && item.currency !== 'TWD')) && !p.categoryId) throw new Error('請選分類');
+      if (item.kind !== 'pay' && (share > 0 || (feePct > 0 && item.currency !== 'TWD')) && !p.categoryId) throw new Error('請選擇分類');
       const toTwd = book.currency === 'TWD' ? 1 : d.rateFor(book.currency, date) ?? d.fx.latest(book.currency);
       if (!toTwd) throw new Error(`找不到 ${book.currency} 匯率`);
       const old = T().transactions.filter((t) => t.group_id === p.id);
@@ -1138,7 +1138,7 @@ export function LedgerProvider({ backend, user, children }) {
     async function setRecurringSubscription(rule, on) {
       const linked = T().subscriptions.filter((s) => s.recurring_id === rule.id);
       if (on && !linked.length) {
-        if (rule.type !== 'expense') throw new Error('只有支出的固定收支可以當訂閱');
+        if (rule.type !== 'expense') throw new Error('僅支出類的固定收支可列為訂閱');
         return (await insertRows('subscriptions', [{
           name: rule.name.slice(0, 40), billing: 'monthly', amount: rule.amount, period_months: 1, account_id: rule.account_id,
           category_id: rule.category_id, recurring_id: rule.id, start_date: rule.start_date, end_date: rule.end_date ?? null, note: '',

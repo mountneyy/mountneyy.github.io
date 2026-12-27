@@ -154,7 +154,7 @@ function Shell({ openEntry }) {
     case 'categories': page = <Categories />; break;
     case 'import': page = <Import />; break;
     case 'inbox': page = <Inbox />; break;
-    case 'cards': page = <CardCapture />; break;
+    case 'cards': page = <CardCapture arg={route.arg} />; break;
     case 'people': case 'friends': case 'groups': page = <People />; break;
     case 'group': page = <GroupDetail id={route.arg} key={route.arg} />; break;
     case 'split': page = <SplitRoute token={route.arg} key={route.arg} />; break;
@@ -177,10 +177,10 @@ function Shell({ openEntry }) {
       {status.warning && <div className="notice warn banner" style={{ marginTop: 'calc(env(safe-area-inset-top) + 8px)' }}>{status.warning}</div>}
       {status.offline ? (
         <div className="notice warn banner" style={{ marginTop: 'calc(env(safe-area-inset-top) + 8px)' }}>
-          離線中：記的帳先存在手機，有網路會自動上傳{status.queued ? `（${status.queued} 筆待上傳）` : ''}
+          離線中：紀錄暫存於此裝置，連線後自動上傳{status.queued ? `（${status.queued} 筆待上傳）` : ''}
         </div>
       ) : status.queued > 0 && (
-        <div className="notice banner" style={{ marginTop: 'calc(env(safe-area-inset-top) + 8px)' }}>{status.queued} 筆離線記的帳上傳中…</div>
+        <div className="notice banner" style={{ marginTop: 'calc(env(safe-area-inset-top) + 8px)' }}>{status.queued} 筆離線紀錄上傳中…</div>
       )}
     </>
   );

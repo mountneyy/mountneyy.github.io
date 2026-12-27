@@ -252,13 +252,13 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     if (type !== 'transfer' && !categoryId && !(split && !byOther && shares.mine === 0)) throw new Error('請選擇分類');
     if (type === 'transfer') {
       if (!toAcc) throw new Error('請選擇轉入帳戶');
-      if (toAcc.id === acc.id) throw new Error('轉出和轉入不能是同一個帳戶');
+      if (toAcc.id === acc.id) throw new Error('轉出與轉入帳戶不可相同');
     }
-    if (!(Number(fxRate) > 0)) throw new Error(`請填 ${currency} 匯率（找不到當天或之前的匯率）`);
-    if (foreignPay && !(twdAmount > 0)) throw new Error(`找不到 ${foreignPay} 匯率，請在下面填台幣金額`);
-    if (type === 'transfer' && !(Number(toFxRate) > 0)) throw new Error(`請填 ${toCurrency} 匯率`);
+    if (!(Number(fxRate) > 0)) throw new Error(`查無 ${currency} 匯率，請手動輸入`);
+    if (foreignPay && !(twdAmount > 0)) throw new Error(`查無 ${foreignPay} 匯率，請輸入台幣金額`);
+    if (type === 'transfer' && !(Number(toFxRate) > 0)) throw new Error(`請輸入 ${toCurrency} 匯率`);
     const toAmount = type === 'transfer' ? (crossCurrency ? evaluate(ex.to_amount) : amount) : null;
-    if (type === 'transfer' && !(toAmount > 0)) throw new Error('請填對方收到的金額');
+    if (type === 'transfer' && !(toAmount > 0)) throw new Error('請輸入轉入金額');
     const form = {
       type, amount, account_id: acc.id, category_id: categoryId, occurred_at: fromInputDateTime(when),
       note, is_exception: isException, fx_rate: Number(fxRate), to_account_id: toAcc?.id, to_amount: toAmount,
@@ -272,8 +272,8 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     if (split && !data.friendsOwe) throw new Error('找不到「應收款」帳戶');
     if (byOther) {
       // 別人先付：只記我那份。還沒還他就掛在應收款（我欠他），已經還了就從帳戶扣
-      if (!(myPart > 0)) throw new Error('我的份要大於 0');
-      if (myPart > amount) throw new Error('我的份不能比總額多');
+      if (!(myPart > 0)) throw new Error('我的分攤金額需大於 0');
+      if (myPart > amount) throw new Error('我的分攤金額不可超過總額');
       const code = foreignPay ?? (currency !== 'TWD' ? currency : null);
       if (!owe) Object.assign(form, foreignPay ? { amount: Math.round((twdAmount * myPart) / amount), orig_amount: myPart } : { amount: myPart });
       else Object.assign(form, {
@@ -282,9 +282,9 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
         orig_currency: code, orig_amount: code ? myPart : null,
       });
     } else if (split) {
-      if (shares.mine < 0 || shares.mates.some((v) => v < 0)) throw new Error('每個人的加起來超過總額了');
-      if (Math.abs(shares.diff) > 0.005) throw new Error(`每個人的加起來${shares.diff > 0 ? '少' : '多'}了 ${fmt(Math.abs(shares.diff), foreignPay ?? currency)}`);
-      if (!shares.mates.some((v) => v > 0)) throw new Error('朋友的份都是 0，關掉分帳就好');
+      if (shares.mine < 0 || shares.mates.some((v) => v < 0)) throw new Error('分攤金額合計超過總額');
+      if (Math.abs(shares.diff) > 0.005) throw new Error(`分攤金額合計${shares.diff > 0 ? '少' : '多'} ${fmt(Math.abs(shares.diff), foreignPay ?? currency)}`);
+      if (!shares.mates.some((v) => v > 0)) throw new Error('其他人的分攤金額皆為 0，請關閉分帳');
       form.split = { mine: shares.mine };
       form.counterparty = mates.length > 1 ? null : mates[0].name.trim() || null;
       let list = shares.mates;
@@ -299,7 +299,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
       }
       if (mates.length > 1) form.split.people = mates.map((m, i) => ({ name: m.name.trim(), amount: list[i], paid: !!m.paid }));
       if (mates.some((m) => m.paid)) {
-        if (!accById.get(paidTo)) throw new Error('請選擇錢收到哪個帳戶');
+        if (!accById.get(paidTo)) throw new Error('請選擇收款帳戶');
         form.split.paidTo = paidTo; form.split.paid = !!mates[0].paid;
       }
     }
@@ -336,9 +336,9 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   function openRefund() { onClose(); openEntry({ refundFor: whole?.expense ?? original }); }
   async function remove() {
     const group = original.group_id ? data.transactions.filter((t) => t.group_id === original.group_id).length : 1;
-    const msg = group > 1 ? '會一併刪除分帳的「應收款」紀錄。確定刪除？'
-      : feeChild ? '會一併刪除手續費紀錄。確定刪除？'
-        : refunded.length ? `會一併刪除 ${refunded.length} 筆退款。確定刪除？` : '確定刪除這筆？';
+    const msg = group > 1 ? '分帳的應收款紀錄會一併刪除，確定刪除？'
+      : feeChild ? '手續費紀錄會一併刪除，確定刪除？'
+        : refunded.length ? `${refunded.length} 筆退款會一併刪除，確定刪除？` : '確定刪除此筆紀錄？';
     if (!(await confirm(msg, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.deleteTxn(original), '已刪除')) onClose(true);
   }
@@ -348,11 +348,11 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     const ok = await run(() => actions.saveTemplate({
       name: tplName, mode: 'fill', type, account_id: accountId, to_account_id: toAccountId, category_id: categoryId,
       amount: amount ?? '', note, is_exception: isException,
-    }), '已存成範本');
+    }), '已儲存為範本');
     if (ok) setTplName(null);
   }
 
-  const title = initial.pending_item_id ? (initial.source === 'recurring' ? '確認固定收支' : '確認這筆') : original ? '修改' : initial.repeat ? '再記一筆' : '記一筆';
+  const title = initial.pending_item_id ? (initial.source === 'recurring' ? '確認固定收支' : '確認交易') : original ? '編輯交易' : initial.repeat ? '再記一筆' : '記一筆';
   const canRepeat = !original && !initial.pending_item_id;
   if (locked) {
     return (
@@ -386,9 +386,9 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   }, [data.transactions, settings.splitBooks, settings.splitGroups]);
   const whoRow = (
     <div className="frow">
-      <label htmlFor="who" className="lbl">誰</label>
+      <label htmlFor="who" className="lbl">對象</label>
       <div className="ctrl">
-        <input id="who" list="who-list" maxLength={40} value={who} placeholder="朋友的名字（可不填）" onFocus={() => setActive(null)} onChange={(e) => setWho(e.target.value)} />
+        <input id="who" list="who-list" maxLength={40} value={who} placeholder="姓名（選填）" onFocus={() => setActive(null)} onChange={(e) => setWho(e.target.value)} />
         <datalist id="who-list">{people.map((n) => <option key={n} value={n} />)}</datalist>
       </div>
     </div>
@@ -397,16 +397,16 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const fxBlock = (
     <>
       {foreignPay && (
-        <button type="button" className={`fxline ${active === 'twd' ? 'active' : ''}`} onClick={() => { setEx((e) => ({ ...e, twd: '' })); setActive('twd'); }} aria-label="台幣金額（帳單出來可以改）">
+        <button type="button" className={`fxline ${active === 'twd' ? 'active' : ''}`} onClick={() => { setEx((e) => ({ ...e, twd: '' })); setActive('twd'); }} aria-label="台幣金額，可於帳單確認後修改">
           <span className="grow">
-            {manual.twd ? '台幣（自己填的）' : `匯率 ${payRate ? Math.round(payRate * 10000) / 10000 : '—'}${feePct ? `＋海外手續費 ${feePct}%` : ''}`}
+            {manual.twd ? '台幣（手動輸入）' : `匯率 ${payRate ? Math.round(payRate * 10000) / 10000 : '—'}${feePct ? `＋海外手續費 ${feePct}%` : ''}`}
           </span>
           <b className="num">{active === 'twd' && ex.twd ? fmt(evaluate(ex.twd) ?? 0) : twdAmount != null ? `≈ ${fmt(twdAmount)}` : '—'}</b>
           <Icon name="chev" className="chev" />
         </button>
       )}
       {currency !== 'TWD' && type === 'expense' && cost && !manual.fx && amount > 0 && (
-        <div className="fxline static"><span className="grow">用換匯成本 1 {currency} ＝ {Math.round(cost * 10000) / 10000} 元</span><b className="num">≈ {fmt(amount * cost)}</b></div>
+        <div className="fxline static"><span className="grow">平均換匯成本 1 {currency} ＝ {Math.round(cost * 10000) / 10000} 元</span><b className="num">≈ {fmt(amount * cost)}</b></div>
       )}
     </>
   );
@@ -427,14 +427,14 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const noShare = evaluate(ex.mine) === 0;
   const names = people.slice(0, 8);
   const toGet = round2(shares.mates.reduce((a, v, i) => a + (mates[i].paid ? 0 : v), 0));
-  const nameInput = (m, placeholder) => <input className="sp-name" maxLength={40} value={m.name} aria-label="朋友的名字" placeholder={placeholder} onFocus={() => setActive(null)} onChange={(e) => patchMate(m.id, { name: e.target.value })} />;
+  const nameInput = (m, placeholder) => <input className="sp-name" maxLength={40} value={m.name} aria-label="成員姓名" placeholder={placeholder} onFocus={() => setActive(null)} onChange={(e) => patchMate(m.id, { name: e.target.value })} />;
   const splitBlock = (
     <>
       {split && (
         <div className="formlist sp">
-          <div className="sp-pad"><Seg label="誰先付" value={payer} onChange={(v) => { setPayer(v); setError(''); if (v === 'other') setMates((ms) => ms.slice(0, 1)); }} options={[{ value: 'me', label: '我先付' }, { value: 'other', label: '別人先付' }]} /></div>
+          <div className="sp-pad"><Seg label="付款人" value={payer} onChange={(v) => { setPayer(v); setError(''); if (v === 'other') setMates((ms) => ms.slice(0, 1)); }} options={[{ value: 'me', label: '我付款' }, { value: 'other', label: '其他人付款' }]} /></div>
           {names.length > 0 && (
-            <div className="chips sp-pad" role="group" aria-label={payer === 'me' ? '跟誰分' : '誰先付的'}>
+            <div className="chips sp-pad" role="group" aria-label={payer === 'me' ? '分帳對象' : '付款人'}>
               {names.map((n) => <button key={n} type="button" className="chip" aria-pressed={mates.some((m) => m.name.trim() === n)} onClick={() => tapName(n)}>{n}</button>)}
             </div>
           )}
@@ -442,44 +442,44 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
             <>
               <div className="sp-row">
                 <span className="sp-name">我</span>
-                <MiniAmount label="我的份" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(shares.mine, cur)} auto />
-                <span className="sp-state">先付了</span>
+                <MiniAmount label="我的分攤" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(shares.mine, cur)} auto />
+                <span className="sp-state">已付款</span>
               </div>
               {mates.map((m, i) => (
                 <div className="sp-row" key={m.id}>
-                  {nameInput(m, mates.length > 1 ? `朋友 ${i + 1}` : '朋友')}
-                  <MiniAmount label={`${m.name.trim() || `朋友 ${i + 1}`}的份`} expr={ex[`p_${m.id}`] ?? ''} active={active === `p_${m.id}`} onFocus={() => setActive(`p_${m.id}`)} currency={cur} placeholder={fmt(shares.mates[i], cur)} auto />
-                  <button type="button" className="sp-state" aria-pressed={!!m.paid} aria-label={`${m.name.trim() || `朋友 ${i + 1}`}已經給我`} onClick={() => togglePaid(m)}>{m.paid ? '已給我' : '還沒給'}</button>
-                  {mates.length > 1 && <button type="button" className="sp-x" aria-label={`移除${m.name.trim() || `朋友 ${i + 1}`}`} onClick={() => removeMate(m.id)}><Icon name="x" /></button>}
+                  {nameInput(m, mates.length > 1 ? `成員 ${i + 1}` : '成員姓名')}
+                  <MiniAmount label={`${m.name.trim() || `成員 ${i + 1}`}的分攤`} expr={ex[`p_${m.id}`] ?? ''} active={active === `p_${m.id}`} onFocus={() => setActive(`p_${m.id}`)} currency={cur} placeholder={fmt(shares.mates[i], cur)} auto />
+                  <button type="button" className="sp-state" aria-pressed={!!m.paid} aria-label={`${m.name.trim() || `成員 ${i + 1}`}已還款`} onClick={() => togglePaid(m)}>{m.paid ? '已還款' : '未還款'}</button>
+                  {mates.length > 1 && <button type="button" className="sp-x" aria-label={`移除${m.name.trim() || `成員 ${i + 1}`}`} onClick={() => removeMate(m.id)}><Icon name="x" /></button>}
                 </div>
               ))}
               <div className="sp-pad sp-acts">
-                <button type="button" className="chip add" onClick={() => addMate()}>＋ 加人</button>
-                {!isEven && <button type="button" className="chip" onClick={even}>改回平分</button>}
-                {!noShare && <button type="button" className="chip" onClick={() => { even(); setEx((e) => ({ ...e, mine: '0' })); }}>我沒有份</button>}
+                <button type="button" className="chip add" onClick={() => addMate()}>＋ 新增成員</button>
+                {!isEven && <button type="button" className="chip" onClick={even}>平均分攤</button>}
+                {!noShare && <button type="button" className="chip" onClick={() => { even(); setEx((e) => ({ ...e, mine: '0' })); }}>我不分攤</button>}
               </div>
               {mates.some((m) => m.paid) && (
-                <div className="frow"><span className="lbl">錢收到</span><div className="ctrl"><AccountSelect className="" value={paidTo} filter={canReceive} onChange={setPaidTo} /></div></div>
+                <div className="frow"><span className="lbl">收款帳戶</span><div className="ctrl"><AccountSelect className="" value={paidTo} filter={canReceive} onChange={setPaidTo} /></div></div>
               )}
               {amount > 0 && (Math.abs(shares.diff) > 0.005
-                ? <div className="sp-sum expense">加起來{shares.diff > 0 ? '少' : '多'}了 {fmt(Math.abs(shares.diff), cur)}</div>
-                : <div className="sp-sum">你花 <b className="num">{fmt(shares.mine, cur)}</b>{toGet > 0 ? <>，還要收 <b className="num">{fmt(toGet, cur)}</b></> : '，都收到了'}</div>)}
+                ? <div className="sp-sum expense">合計{shares.diff > 0 ? '少' : '多'} {fmt(Math.abs(shares.diff), cur)}</div>
+                : <div className="sp-sum">我的支出 <b className="num">{fmt(shares.mine, cur)}</b>{toGet > 0 ? <> · 待收 <b className="num">{fmt(toGet, cur)}</b></> : ' · 已全數收回'}</div>)}
             </>
           ) : (
             <>
               <div className="sp-row">
-                {nameInput(mates[0], '誰先付的')}
-                <button type="button" className="sp-state" aria-pressed={!!mates[0].paid} aria-label="我已經還他" onClick={() => togglePaid(mates[0])}>{mates[0].paid ? '我還了' : '還沒還'}</button>
+                {nameInput(mates[0], '付款人姓名')}
+                <button type="button" className="sp-state" aria-pressed={!!mates[0].paid} aria-label="已還款" onClick={() => togglePaid(mates[0])}>{mates[0].paid ? '已還款' : '未還款'}</button>
               </div>
               <div className="sp-row">
-                <span className="sp-name">幾個人分</span>
-                <div className="stepper"><button type="button" aria-label="少一個人" disabled={heads <= 1} onClick={() => { setHeads(heads - 1); setEx((e) => ({ ...e, mine: '' })); }}>−</button><b className="num">{heads}</b><button type="button" aria-label="多一個人" onClick={() => { setHeads(heads + 1); setEx((e) => ({ ...e, mine: '' })); }}>＋</button></div>
+                <span className="sp-name">分帳人數</span>
+                <div className="stepper"><button type="button" aria-label="減少一人" disabled={heads <= 1} onClick={() => { setHeads(heads - 1); setEx((e) => ({ ...e, mine: '' })); }}>−</button><b className="num">{heads}</b><button type="button" aria-label="增加一人" onClick={() => { setHeads(heads + 1); setEx((e) => ({ ...e, mine: '' })); }}>＋</button></div>
               </div>
               <div className="sp-row">
-                <span className="sp-name">我的份</span>
-                <MiniAmount label="我的份" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(myPart, cur)} auto />
+                <span className="sp-name">我的分攤</span>
+                <MiniAmount label="我的分攤" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(myPart, cur)} auto />
               </div>
-              {amount > 0 && <div className="sp-sum">你花 <b className="num">{fmt(myPart, cur)}</b>{owe ? <>，還欠{mates[0].name.trim() || '他'} <b className="num">{fmt(myPart, cur)}</b></> : `，從「${acc?.name ?? '帳戶'}」扣`}</div>}
+              {amount > 0 && <div className="sp-sum">我的支出 <b className="num">{fmt(myPart, cur)}</b>{owe ? <> · 待還{mates[0].name.trim()} <b className="num">{fmt(myPart, cur)}</b></> : ` · 由「${acc?.name ?? '帳戶'}」支付`}</div>}
             </>
           )}
         </div>
@@ -506,10 +506,10 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const spreadOn = type !== 'transfer' && Number(spread) >= 2;
   const optRows = (spreadOn || tplName != null || (showFx && fxOpen) || (isException && type !== 'transfer' && data.useExc && !pink)) && (
     <div className="formlist" ref={optRef}>
-      {isException && type !== 'transfer' && data.useExc && !pink && <div className="sp-sum">例外：不常有的大筆支出，報表可以分開看</div>}
+      {isException && type !== 'transfer' && data.useExc && !pink && <div className="sp-sum">例外：不定期的大額支出，報表可分開統計</div>}
       {spreadOn && (
         <div className="frow">
-          <label htmlFor="spread">分幾個月</label>
+          <label htmlFor="spread">攤提月數</label>
           <div className="ctrl">
             <select id="spread" value={spread} onChange={(e) => setSpread(e.target.value)} onFocus={() => setActive(null)}>
               {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36].map((n) => <option key={n} value={n}>{n} 個月</option>)}
@@ -517,7 +517,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           </div>
         </div>
       )}
-      {spreadOn && amount > 0 && <div className="sp-sum">錢一次扣，報表每個月算 {fmt((split ? (byOther ? myPart : shares.mine) : amount) / Number(spread), cur)}</div>}
+      {spreadOn && amount > 0 && <div className="sp-sum">一次扣款，報表每月計入 {fmt((split ? (byOther ? myPart : shares.mine) : amount) / Number(spread), cur)}</div>}
       {showFx && fxOpen && currency !== 'TWD' && (
         <div className="frow">
           <label htmlFor="fx">{currency} 匯率</label>
@@ -535,7 +535,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           <span className="lbl">範本名稱</span>
           <div className="ctrl" style={{ gap: 8 }}>
             <input aria-label="範本名稱" placeholder="例如：早餐" value={tplName} onFocus={() => setActive(null)} onChange={(e) => setTplName(e.target.value)} />
-            <button type="button" className="btn small" onClick={saveAsTemplate} disabled={busy}>存</button>
+            <button type="button" className="btn small" onClick={saveAsTemplate} disabled={busy}>儲存</button>
           </div>
         </div>
       )}
@@ -563,7 +563,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           <div className="main"><div className="title">{t.name}</div><div className="sub">{t.type === 'transfer' ? `${accById.get(t.account_id)?.name ?? ''} → ${accById.get(t.to_account_id)?.name ?? ''}` : t.category_id ? data.tree.path(t.category_id) : ''}</div></div>
           {t.amount != null && t.amount !== '' && <span className="num">{fmt(t.amount)}</span>}
         </button>
-      )) : <div className="empty">還沒有範本</div>}
+      )) : <div className="empty">尚無範本</div>}
     </div>
   );
 
@@ -571,11 +571,11 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const trip = !original && !initial.pending_item_id && !initial.repeat && type === 'expense' ? activeTrip(settings, todayStr()) : null;
   const tripRow = home ? (
     <button type="button" className="notice row-flex split-notice" onClick={() => { onClose(false); go(...home.to); }}>
-      <span className="grow">這筆在「{home.name}」裡分</span><b>去改</b><Icon name="chev" className="chev" />
+      <span className="grow">此筆屬於分帳本「{home.name}」</span><b>前往修改</b><Icon name="chev" className="chev" />
     </button>
   ) : trip?.book && (
     <button type="button" className="notice row-flex split-notice" onClick={() => { addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
-      <span className="grow">{trip.name}一起花的？</span><b>大家一起分</b><Icon name="chev" className="chev" />
+      <span className="grow">旅行「{trip.name}」</span><b>加入分帳本</b><Icon name="chev" className="chev" />
     </button>
   );
 
@@ -616,7 +616,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
       : [['all', '全部', 'list'], ...(canTemplate ? [['tpl', '範本', 'bolt']] : []), ['set', '設定', 'gear']];
     const TYPES = [['expense', '支出', 'user'], ['income', '收入', 'moneybag'], ['transfer', '轉帳', 'card']];
     const ROWS = [['×', '7', '8', '9'], ['÷', '4', '5', '6'], ['-', '1', '2', '3'], ['+', '.', '0', '⌫']];
-    const TARGET = { mine: '我的份', fee: '手續費', to_amount: '對方收到的金額', twd: '台幣金額' };
+    const TARGET = { mine: '我的分攤', fee: '手續費', to_amount: '轉入金額', twd: '台幣金額' };
     const shownAmount = hasOperator(ex.amount) ? ex.amount.replace(/-/g, '−') : fmt(amount ?? 0, foreignPay ?? currency, { exact: true });
     return (
       <Sheet title={title} onClose={() => onClose(false)} full bare className="pe-sheet">
@@ -653,7 +653,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
                   </div>
                 )}
                 <div className="pe-grid">
-                  {drillNode && catBtn(drillNode, { label: `整個${drillNode.name}`, onTap: () => pick(drillNode.id), sel: categoryId === drillNode.id })}
+                  {drillNode && catBtn(drillNode, { label: `${drillNode.name}（不細分）`, onTap: () => pick(drillNode.id), sel: categoryId === drillNode.id })}
                   {(drillNode ? drillNode.children.filter(live) : roots).map((n) => catBtn(n, {
                     // 主分類一律點進去（裡面有「整個○○」和新增分類）；下一層有子分類才點進去，沒有就直接選
                     onTap: () => { if (!drillNode || hasKids(n)) { setDrill(n.id); setCatTab('all'); } else pick(n.id); },
@@ -682,12 +682,12 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
               </div>
               {crossCurrency && (
                 <button type="button" className={`fxline ${active === 'to_amount' ? 'active' : ''}`} onClick={() => setActive('to_amount')} aria-label="轉入金額">
-                  <span className="grow">對方收到（{toCurrency}）</span><b className="num">{fmt(toAmountShown ?? 0, toCurrency, { exact: true })}</b><Icon name="chev" className="chev" />
+                  <span className="grow">轉入金額（{toCurrency}）</span><b className="num">{fmt(toAmountShown ?? 0, toCurrency, { exact: true })}</b><Icon name="chev" className="chev" />
                 </button>
               )}
               <div className="efield">
-                <span className="elabel">額外支出（手續費）</span>
-                <MiniAmount label="手續費" expr={ex.fee} active={active === 'fee'} onFocus={() => setActive('fee')} currency={currency} placeholder="沒有就不用填" />
+                <span className="elabel">手續費</span>
+                <MiniAmount label="手續費" expr={ex.fee} active={active === 'fee'} onFocus={() => setActive('fee')} currency={currency} placeholder="選填" />
               </div>
             </>
           )}
@@ -702,7 +702,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
             </>
           )}
           {currency !== 'TWD' && !cost && autoRate && !manual.fx && autoRate.date !== date && (
-            <p className="small muted">無當日匯率，採用 {autoRate.date} 匯率。</p>
+            <p className="small muted">查無當日匯率，採用 {autoRate.date} 匯率。</p>
           )}
         </div>
 
@@ -717,7 +717,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
               </label>
             ) : <span />}
             <div className="pe-display">
-              <input className="pe-note" placeholder="寫點…" aria-label="備註" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+              <input className="pe-note" placeholder="備註" aria-label="備註" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
               <span className="pe-acc">{acc?.name ?? ''}({foreignPay ?? currency})</span>
               <button type="button" className={`pe-amt num ${active && active !== 'amount' ? '' : 'on'}`} onClick={() => setActive('amount')} aria-label={split ? '總額' : '金額'}>{shownAmount}</button>
               {currency === 'TWD' && type !== 'transfer' ? (
@@ -730,10 +730,10 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
               ) : <span className="pe-cur static">{currency}</span>}
             </div>
           </div>
-          {active && active !== 'amount' && <div className="pe-target">正在輸入：{TARGET[active] ?? '朋友的份'}　<button type="button" className="link" onClick={() => setActive('amount')}>改回金額</button></div>}
+          {active && active !== 'amount' && <div className="pe-target">正在輸入：{TARGET[active] ?? '成員分攤'}　<button type="button" className="link" onClick={() => setActive('amount')}>返回金額</button></div>}
           <div className="pe-row4">
             {type !== 'transfer' && data.useExc
-              ? <button type="button" className="pe-key soft" aria-pressed={isException} onClick={() => { excTouched.current = true; setIsException(!isException); }} aria-label="例外（不規律的大額支出）"><Cute name="face" /><small>例外</small></button>
+              ? <button type="button" className="pe-key soft" aria-pressed={isException} onClick={() => { excTouched.current = true; setIsException(!isException); }} aria-label="例外（不定期的大額支出）"><Cute name="face" /><small>例外</small></button>
               : <span />}
             <label className="pe-key soft pe-date">
               <span className="num">{date === todayStr() ? 'TODAY' : `${mo}/${d}`}</span>
@@ -742,7 +742,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
             {original
               ? <button type="button" className="pe-key soft" onClick={remove} disabled={busy} aria-label="刪除"><Icon name="trash" /></button>
               : canRepeat
-                ? <button type="button" className="pe-key soft" onClick={() => save(true)} disabled={busy} aria-label="存好再記一筆"><span className="pe-plus">＋</span></button>
+                ? <button type="button" className="pe-key soft" onClick={() => save(true)} disabled={busy} aria-label="儲存並新增下一筆"><span className="pe-plus">＋</span></button>
                 : <span />}
             <button type="button" className="pe-key soft" onClick={() => save()} disabled={busy} aria-label="儲存"><span className="pe-check"><Icon name="check" /></span></button>
           </div>
@@ -799,7 +799,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
               </div>
             </div>
             {canGuess && guesses.length > 1 && (
-              <div className="chips guess" role="group" aria-label="猜你要選">
+              <div className="chips guess" role="group" aria-label="建議分類">
                 {guesses.map((g) => <button key={g.id} type="button" className="chip" aria-pressed={categoryId === g.id} onClick={() => chooseCat(g.id)}>{data.tree.byId.get(g.id).name}</button>)}
               </div>
             )}
@@ -861,14 +861,14 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           {optRows}
 
           {currency !== 'TWD' && !cost && autoRate && !manual.fx && autoRate.date !== date && (
-            <p className="small muted">無當日匯率，採用 {autoRate.date} 匯率。</p>
+            <p className="small muted">查無當日匯率，採用 {autoRate.date} 匯率。</p>
           )}
           {error && <div className="error" role="alert">{error}</div>}
 
           {!active && (
             <div className={original || canRepeat ? 'grid2' : ''}>
               {original && <button type="button" className="btn danger" onClick={remove} disabled={busy}><Icon name="trash" className="chev" />刪除</button>}
-              {canRepeat && <button type="button" className="btn" onClick={() => save(true)} disabled={busy}>存好再記一筆</button>}
+              {canRepeat && <button type="button" className="btn" onClick={() => save(true)} disabled={busy}>再記一筆</button>}
               <button type="button" className="btn primary block" onClick={() => save()} disabled={busy}>{busy ? '儲存中…' : '儲存'}</button>
             </div>
           )}

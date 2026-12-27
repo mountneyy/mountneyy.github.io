@@ -25,12 +25,12 @@ export const isFeeRow = (r) => /手續費/.test(r.sub) || /手續費/.test(r.mai
 /** 讀 CSV → 一列一筆紀錄（也可以直接給已經讀好的表格） */
 export function parseCW(input) {
   const rows = typeof input === 'string' ? parseCSV(input) : input;
-  if (rows.length < 2) throw new Error('檔案是空的');
+  if (rows.length < 2) throw new Error('檔案沒有內容');
   const header = rows[0].map((h) => h.trim());
   const col = {};
   for (const [k, name] of Object.entries(COLS)) col[k] = header.indexOf(name);
   const missing = ['date', 'kind', 'account', 'amount'].filter((k) => col[k] < 0).map((k) => COLS[k]);
-  if (missing.length) throw new Error(`這不像 CW 匯出的檔案，缺少欄位：${missing.join('、')}`);
+  if (missing.length) throw new Error(`無法辨識為 CWMoney 匯出檔，缺少欄位：${missing.join('、')}`);
 
   const get = (r, k) => (col[k] >= 0 ? (r[col[k]] ?? '').trim() : '');
   const records = [];
@@ -38,7 +38,7 @@ export function parseCW(input) {
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
     const date = normDate(get(r, 'date'));
-    if (!date) { errors.push(`第 ${line} 行：日期看不懂（${get(r, 'date')}）`); return; }
+    if (!date) { errors.push(`第 ${line} 行：日期格式不正確（${get(r, 'date')}）`); return; }
     const raw = num(get(r, 'amount'));
     const kindText = get(r, 'kind');
     let kind = /支出/.test(kindText) ? 'expense' : /收入/.test(kindText) ? 'income' : null;
@@ -162,7 +162,7 @@ export function buildImport({ items, accountOf, categoryOf, advanceOf, friendsOw
       if (!r) throw new Error(`「${acc.name}」${date} 沒有匯率`);
       return { amount: round2(amount), rate: r };
     }
-    if (cur && cur !== 'TWD') throw new Error(`紀錄是 ${cur}，帳戶「${acc.name}」是 ${acc.currency}，對不起來`);
+    if (cur && cur !== 'TWD') throw new Error(`紀錄是 ${cur}，帳戶「${acc.name}」是 ${acc.currency}，幣別不符`);
     if (acc.currency === 'TWD') return { amount: round2(amount), rate: 1 };
     const rate = rateFor(acc, date);
     if (!rate) throw new Error(`「${acc.name}」${date} 沒有匯率`);
@@ -177,7 +177,7 @@ export function buildImport({ items, accountOf, categoryOf, advanceOf, friendsOw
     try {
       if (it.type === 'transfer') {
         const from = accountOf(it.from); const to = accountOf(it.to);
-        if (!from || !to) throw new Error('帳戶沒有對應');
+        if (!from || !to) throw new Error('帳戶尚未對應');
         if (from.id === to.id) { problems.push(`${it.date} 轉帳的轉出、轉入是同一個帳戶，略過`); continue; }
         const f = conv(from, it.amount, it.date); const t = conv(to, it.toAmount, it.date);
         const id = uid();
@@ -190,7 +190,7 @@ export function buildImport({ items, accountOf, categoryOf, advanceOf, friendsOw
         continue;
       }
       const acc = accountOf(it.account);
-      if (!acc) throw new Error('帳戶沒有對應');
+      if (!acc) throw new Error('帳戶尚未對應');
       const key = catKey(it.type, it.main, it.sub);
       const adv = advanceOf(key);
       const c = conv(acc, it.amount, it.date);
@@ -200,7 +200,7 @@ export function buildImport({ items, accountOf, categoryOf, advanceOf, friendsOw
         txns.push({ id: uid(), type: 'transfer', ...base(it.date, it.note || [it.main, it.sub].filter(Boolean).join('-')), account_id: friendsOwe.id, amount: round2(it.amount), fx_rate: 1, to_account_id: acc.id, to_amount: c.amount, to_fx_rate: c.rate });
       } else {
         const category_id = it.fee ? feeCategoryId : categoryOf(key);
-        if (!category_id) throw new Error('分類沒有對應');
+        if (!category_id) throw new Error('分類尚未對應');
         txns.push({ id: uid(), type: it.type, ...base(it.date, it.note), account_id: acc.id, amount: c.amount, fx_rate: c.rate, category_id });
       }
     } catch (e) {

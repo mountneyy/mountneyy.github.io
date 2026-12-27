@@ -1,204 +1,352 @@
 // 刷卡自動記帳：銀行 App 的刷卡推播 → 送到 Mountney → 首頁「待確認」
-// iPhone 用捷徑的「收到通知」自動化；Android 用 MacroDroid（Android 的步驟照官方說明寫，還沒在實機上跑過）
-// 教學寫得很細：每個捷徑裡的選項都標中文和英文（手機語言不同時看得懂）
-import { useEffect, useState } from 'react';
+// iPhone 用捷徑的「收到通知」自動化（iOS 27 起才有）；Android 用 MacroDroid（步驟照官方說明寫，還沒在實機上跑過）
+// 沒設定過：介紹 → 一步一頁的設定；設定好：看狀態、管理卡片、排解問題
+import { useEffect, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Page, Section, Seg, back, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, accountIcon, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSheet } from './Accounts.jsx';
 import { newToken } from './Inbox.jsx';
 
-/** 捷徑畫面上的字：中文（英文） */
+/** 捷徑、MacroDroid 畫面上的字：中文（英文），手機語言不同時看得懂 */
 const L = ({ zh, en }) => <><b>「{zh}」</b><span className="muted">（{en}）</span></>;
-/** 分享版捷徑（記帳碼用匯入問題填，裡面沒有任何人的記帳碼） */
+/** 分享版捷徑（裡面沒有任何人的記帳碼） */
 export const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/e95ae7f692684b199f19f78b05ed5545';
-
 export const MACRODROID_URL = 'https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid';
 /** MacroDroid 要送的內容：第一行記帳碼，後面是通知標題、內文、展開後的內文 */
 export const macroBody = (token) => `${token}\n{not_title}\n{notification}\n{not_text_big}`;
+export const CARD_LABEL = '刷卡自動記帳';
+
+/** 各家銀行開刷卡推播的位置（2026-12 照各銀行官網的說明）。查不到官方說明的不列，用「其他銀行」 */
+export const BANKS = [
+  { key: 'cathay', name: '國泰世華', app: 'CUBE', path: ['更多', '一般設定', '推播管理'], turn: '信用卡消費推播' },
+  { key: 'esun', name: '玉山', app: '玉山 Wallet', path: ['我的', 'App 設定', '通知設定'], turn: '帳務通知' },
+  { key: 'taishin', name: '台新', app: 'Richart Life', path: ['全功能', 'APP 設定', '訊息通知設定'], turn: '推播通知' },
+  { key: 'other', name: '其他銀行', app: '銀行 App', path: null, turn: '信用卡消費通知' },
+];
 const isAndroid = () => /android/i.test(navigator.userAgent);
 const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+const isCard = (a) => !a.hidden && ['credit_card', 'bank', 'e_payment'].includes(a.type);
+const keysText = (a) => (a.card_keys ?? []).join('、');
 
-function AndroidSteps({ backend, fresh, Copy }) {
+// 設定要在兩個 App 之間切換，網頁可能被系統關掉重開：進度記在這台裝置，設定完就清掉
+const KEY = 'ledger.cardSetup';
+const loadSetup = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const saveSetup = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch { /* 無痕模式 */ } };
+
+/** 設定路徑：更多 › 一般設定 › 推播管理 */
+const Path = ({ items }) => <span className="cap-path">{items.map((x, i) => <span key={x}>{i > 0 && <Icon name="chev" />}{x}</span>)}</span>;
+const Steps = ({ children, start }) => <ol className="card steps" start={start}>{children}</ol>;
+
+/** 示意圖：銀行通知進來，變成待確認的一筆 */
+const Flow = () => (
+  <div className="cap-flow" role="img" aria-label="銀行的刷卡通知會變成一筆待確認的紀錄">
+    <div className="cap-note"><Tile name="bank" size={36} /><div className="grow"><b>銀行 App</b><span>刷卡通知　NT$120　咖啡店</span></div><small>現在</small></div>
+    <Icon name="down" />
+    <div className="cap-note"><Tile name="coffee" size={36} /><div className="grow"><b>咖啡店</b><span>信用卡 · 待確認</span></div><b className="num">$120</b><span className="cap-ok">確認</span></div>
+  </div>
+);
+
+function Copy({ text, label, onCopy }) {
+  const { toast } = useUI();
+  const [done, setDone] = useState(false);
+  // 先複製再存記帳碼：iPhone 只允許在點下去的當下寫剪貼簿
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); } catch { toast('無法複製，請長按選取'); return; }
+    if (onCopy && !(await onCopy())) return;
+    setDone(true); toast(`已複製${label}`);
+  };
+  return <button type="button" className="btn small" onClick={copy}>{done ? '✓ 已複製' : `複製${label}`}</button>;
+}
+const Value = ({ label, text }) => <><div className="kv"><span>{label}</span><code>{text}</code></div><Copy text={text} label={label} /></>;
+
+/** 貼一則通知進來，看能不能解析（不會存） */
+function ParseTest() {
+  const { backend } = useLedger();
   const [run, busy] = useAction();
   const [text, setText] = useState('');
   const [res, setRes] = useState(undefined);
-  const [last, setLast] = useState(undefined);
-  const check = () => run(async () => {
-    const used = (await backend.inboxTokens.list()).map((t) => t.last_used_at).filter(Boolean).sort();
-    setLast(used.at(-1) ?? null);
-  });
-  const parse = () => run(async () => setRes((await backend.parseCardText(text)) ?? null));
   return (
     <>
-      <Section title="3. 設定 MacroDroid">
-        <a className="btn primary block" href={MACRODROID_URL} target="_blank" rel="noreferrer">安裝 MacroDroid（免費）</a>
-        <div className="small" style={{ margin: '12px 4px 4px' }}><b>A. 選銀行 App</b></div>
-        <ol className="card steps">
-          <li>打開 MacroDroid，點 <L zh="新增巨集" en="Add Macro" />。</li>
-          <li>點紅色 <L zh="觸發器" en="Triggers" /> 的 <b>＋</b>，搜尋 <b>notification</b>，選 <L zh="通知" en="Notification" />。</li>
-          <li>選 <L zh="收到通知" en="Notification Received" /> → <L zh="選擇應用程式" en="Select Application(s)" /> → 勾你的銀行 App → <L zh="任何內容" en="Any Content" />。</li>
-          <li>跳出「通知存取權」時，把 MacroDroid 打開，再按返回。</li>
-        </ol>
-        <div className="small" style={{ margin: '12px 4px 4px' }}><b>B. 送到 Mountney</b></div>
-        <ol className="card steps" start={5}>
-          <li>點藍色 <L zh="動作" en="Actions" /> 的 <b>＋</b>，搜尋 <b>http</b>，選 <L zh="HTTP 請求" en="HTTP Request" />。</li>
-          <li>方法（Method）選 <b>POST</b>，網址（URL）貼上：
-            <div className="kv"><span>網址</span><code>{backend.cardTextUrl}</code></div>
-            <Copy text={backend.cardTextUrl} label="網址" /></li>
-          <li>切到 <L zh="標頭參數" en="Header Params" />，按 <b>＋</b>：名稱填 <code>apikey</code>，值貼上：
-            <div className="kv"><span>apikey</span><code style={{ fontSize: 11 }}>{backend.inboxKey}</code></div>
-            <Copy text={backend.inboxKey} label=" apikey" /></li>
-          <li>切到 <L zh="內容主體" en="Content Body" />，類型（Content Type）選 <b>text/plain</b>，內容貼上：
-            {fresh ? <><pre className="code" style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{macroBody(fresh)}</pre><Copy text={macroBody(fresh)} label="內容" /></>
-              : <div className="small muted">先按上面的「產生記帳碼」，這裡就會出現要貼的內容。</div>}</li>
-          <li>按 <b>✓</b> 存好，巨集取名 Mountney，再存檔，確認開關是開的。</li>
-        </ol>
-        <div className="small" style={{ margin: '12px 4px 4px' }}><b>C. 不要讓手機把它關掉</b></div>
-        <div className="card small">手機「設定 › 應用程式 › MacroDroid › 電池」選 <b>不受限制</b>（Unrestricted）。沒改的話，過一陣子可能就收不到。</div>
-      </Section>
-
-      <Section title="4. 試試看">
-        <ol className="card steps">
-          <li>在 MacroDroid 長按剛剛的 HTTP 動作，選 <L zh="測試動作" en="Test Action" />。</li>
-          <li>回來按下面的按鈕，時間是剛剛就代表連上了。
-            <div className="row-flex" style={{ gap: 8, marginTop: 6 }}>
-              <button type="button" className="btn small" disabled={busy} onClick={check}>檢查連線</button>
-              {last !== undefined && <span className="small">{last ? `上次收到：${when(last)}` : '還沒收到過'}</span>}
-            </div></li>
-          <li>刷一筆，看首頁「待確認」。</li>
-        </ol>
-        <details className="card small" style={{ marginTop: 8 }}>
-          <summary>連上了，但刷卡沒進來？</summary>
-          <p>把銀行的刷卡通知貼進來，看抓不抓得到。這裡不會存。</p>
-          <textarea className="input" rows={3} value={text} aria-label="刷卡通知內容" onChange={(e) => { setText(e.target.value); setRes(undefined); }} style={{ width: '100%' }} />
-          <button type="button" className="btn small" style={{ marginTop: 8 }} disabled={busy || !text.trim()} onClick={parse}>試試看</button>
-          {res === null && <p>抓不到。把這則通知截圖（遮掉卡號）傳給 Mountney 的管理者。</p>}
-          {res && <p>抓得到：{res.currency} {res.amount}・{res.merchant ?? '沒有店名'}・{res.last4 ? `末四碼 ${res.last4}` : '沒有末四碼'}</p>}
-        </details>
-      </Section>
+      <Field label="檢測通知格式" hint="內容不會儲存">
+        <textarea className="input" rows={3} value={text} placeholder="貼上銀行的刷卡通知內容" onChange={(e) => { setText(e.target.value); setRes(undefined); }} />
+      </Field>
+      <button type="button" className="btn block" disabled={busy || !text.trim()} onClick={() => run(async () => setRes((await backend.parseCardText(text)) ?? null))}>檢測</button>
+      {res === null && <div className="notice warn">無法辨識此通知格式。請將通知截圖（遮蔽卡號）傳給 Mountney 管理者，以便新增支援。</div>}
+      {res && <div className="notice">可辨識：{res.currency} {res.amount} · {res.merchant ?? '無店名'} · {res.last4 ? `末四碼 ${res.last4}` : '無末四碼'}</div>}
     </>
   );
 }
 
-export default function CardCapture() {
-  const [os, setOs] = useState(() => (isAndroid() ? 'android' : 'iphone'));
-  const { backend, user, data } = useLedger();
+function TroubleSheet({ os, onClose }) {
+  return (
+    <Sheet title="疑難排解" onClose={onClose}>
+      <div className="form">
+        <div className="card cap-qa">
+          <b>手機未顯示刷卡通知</b>
+          <p>請確認銀行 App 的消費推播，以及手機系統的通知權限皆已開啟。</p>
+          <b>有刷卡通知，但未出現在「待確認」</b>
+          <p>{os === 'android' ? '請確認 MacroDroid 的巨集已啟用，且電池用量設為「不受限制」。' : '請確認捷徑 App 的自動化已啟用，並設為「立即執行」。此功能需 iOS 27 以上版本。'}</p>
+          <b>帳戶顯示「末四碼」而非卡片名稱</b>
+          <p>請確認信用卡帳戶已填寫正確的卡號末四碼。</p>
+          <b>仍無法使用</b>
+          <p>請重新設定，並使用新的記帳碼。</p>
+        </div>
+        <ParseTest />
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- 設定精靈 ----------
+function Setup({ reload }) {
+  const { backend, data, actions } = useLedger();
   const { toast } = useUI();
   const [run, busy] = useAction();
-  const [fresh, setFresh] = useState(null);
-  const [count, setCount] = useState(null);
-  const [edit, setEdit] = useState(null);
-  const api = backend.inboxTokens;
-  useEffect(() => { if (api) api.list().then((l) => setCount(l.length)).catch(() => setCount(0)); }, [api]);
+  const [st, setSt] = useState(() => ({ step: 0, os: isAndroid() ? 'android' : 'iphone', bank: 'cathay', started: new Date().toISOString(), ...loadSetup() }));
+  const put = (v) => setSt((s) => { const n = { ...s, ...v }; saveSetup(n); return n; });
+  const [keys, setKeys] = useState({});
+  const [adding, setAdding] = useState(false);
+  const [others, setOthers] = useState(false);
+  const [trouble, setTrouble] = useState(false);
+  const bank = BANKS.find((b) => b.key === st.bank) ?? BANKS[0];
+  const android = st.os === 'android';
 
-  if (user.demo || !api) {
-    return <Page title="刷卡自動記帳" onBack={() => back('auto')}><div className="card">這個功能要登入才能用。</div></Page>;
-  }
-  const copy = async (text, what = '已複製') => {
-    try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('複製失敗，請長按選取'); }
+  // 記帳碼先在手機上產生，按複製時才登記（資料庫只存雜湊）
+  useEffect(() => { if (!st.token) newToken().then(({ token, hash }) => put({ token, hash })); }, []); // eslint-disable-line
+  const register = async () => {
+    if (st.saved) return true;
+    let row = null;
+    const ok = await run(async () => { row = await backend.inboxTokens.add({ token_hash: st.hash, label: CARD_LABEL }); });
+    if (ok) put({ saved: row.id });
+    return ok;
   };
-  async function create() {
-    await run(async () => {
-      const { token, hash } = await newToken();
-      await api.add({ token_hash: hash, label: '刷卡自動記帳' });
-      setFresh(token); setCount((n) => (n ?? 0) + 1);
-    });
-  }
-  const cards = data.accounts.filter((a) => !a.hidden && ['credit_card', 'bank', 'e_payment'].includes(a.type));
-  const Copy = ({ text, label }) => <button type="button" className="btn small" onClick={() => copy(text, `已複製${label}`)}>複製{label}</button>;
+
+  // 最後一步：等第一則通知進來
+  const [linked, setLinked] = useState(null);
+  const last = st.step === 4;
+  useEffect(() => {
+    if (!last || linked) return undefined;
+    let on = true;
+    const look = async () => {
+      if (document.hidden) return;
+      const l = await backend.inboxTokens.list().catch(() => []);
+      const hit = l.find((t) => t.last_used_at && (st.saved ? t.id === st.saved : t.label === CARD_LABEL && t.last_used_at > st.started));
+      if (on && hit) { setLinked(hit.last_used_at); saveSetup(null); reload(); }
+    };
+    look(); const h = setInterval(look, 4000); document.addEventListener('visibilitychange', look);
+    return () => { on = false; clearInterval(h); document.removeEventListener('visibilitychange', look); };
+  }, [last, linked]); // eslint-disable-line
+
+  const cards = data.accounts.filter((a) => isCard(a) && (a.type === 'credit_card' || (a.card_keys ?? []).length || others));
+  const moreCards = data.accounts.some((a) => isCard(a) && a.type !== 'credit_card' && !(a.card_keys ?? []).length);
+  const saveKeys = async () => {
+    for (const a of cards) {
+      const v = keys[a.id]; if (v === undefined || v.trim() === keysText(a)) continue;
+      const list = [...new Set(v.split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean))];
+      if (/^\d+$/.test(v.trim()) && v.trim().length !== 4) throw new Error(`「${a.name}」請輸入 4 位數字`);
+      await actions.updateRow('accounts', a.id, { card_keys: list });
+    }
+    setKeys({});
+  };
+  const next = async () => {
+    if (st.step === 1 && !(await run(saveKeys))) return;
+    put({ step: st.step + 1 }); scrollTo(0, 0);
+  };
+  const prev = () => { if (st.step === 0) back('cards'); else { put({ step: st.step - 1 }); scrollTo(0, 0); } };
+  const noKeys = st.step === 1 && !cards.some((a) => (keys[a.id] ?? keysText(a)).trim());
+
+  const pages = [
+    ['開啟銀行 App 通知', 'Mountney 依據銀行 App 的刷卡推播建立紀錄，請先確認通知已開啟。', () => (
+      <>
+        <div className="chips wrap" role="group" aria-label="銀行">{BANKS.map((b) => <button key={b.key} type="button" className="chip" aria-pressed={bank.key === b.key} onClick={() => put({ bank: b.key })}>{b.name}</button>)}</div>
+        <div className="card cap-do">
+          <Tile name="bank" size={38} />
+          <div><b>於{/^[A-Z]/.test(bank.app) ? ' ' : ''}{bank.app}{/[a-z]$|[A-Z]$/.test(bank.app) ? ' ' : ''}開啟刷卡推播</b>
+            {bank.path ? <Path items={bank.path} /> : <p>前往銀行 App 的「通知設定」或「推播設定」。</p>}
+            <p>開啟「{bank.turn}」。若可設定通知金額，請設為最低。</p></div>
+        </div>
+        <div className="card cap-do">
+          <Tile name="gear" size={38} />
+          <div><b>於手機系統允許通知</b><Path items={['設定', '通知', bank.app]} />
+            <p>開啟「允許通知」。</p></div>
+        </div>
+        <p className="small muted">僅支援銀行 App 推播。簡訊、LINE 與 Email 通知不適用。{bank.key === 'cathay' ? '' : '目前以國泰世華的通知格式驗證，其他銀行若無法辨識，可於設定後使用「檢測通知格式」回報。'}</p>
+      </>
+    )],
+    ['設定卡號末四碼', '用於辨識消費所屬的帳戶。', () => (
+      <>
+        <div className="list">
+          {cards.map((a) => { const v = keys[a.id] ?? keysText(a); return (
+            <div key={a.id} className="item"><Tile name={accountIcon(a)} size={38} /><div className="main"><div className="title">{a.name}</div></div>
+              <input className="input num cap-last4" aria-label={`${a.name}末四碼`} placeholder="末四碼" inputMode={/[^\d]/.test(v) ? 'text' : 'numeric'} maxLength={/[^\d]/.test(v) ? 60 : 4} value={v} onChange={(e) => setKeys((k) => ({ ...k, [a.id]: e.target.value }))} /></div>); })}
+          {!cards.length && <Empty title="尚無信用卡帳戶" />}
+        </div>
+        <div className="chips wrap">
+          <button type="button" className="chip add" onClick={() => setAdding(true)}>＋ 新增信用卡</button>
+          {moreCards && !others && <button type="button" className="chip" onClick={() => setOthers(true)}>使用簽帳金融卡</button>}
+        </div>
+        {adding && <AccountSheet initial={{ type: 'credit_card' }} onClose={() => setAdding(false)} />}
+      </>
+    )],
+    ...(android ? [
+      ['設定觸發條件', '使用免費的 MacroDroid 讀取銀行 App 的通知。', () => (
+        <>
+          <a className="btn primary block" href={MACRODROID_URL} target="_blank" rel="noreferrer">安裝 MacroDroid</a>
+          <Steps>
+            <li>開啟 MacroDroid，點選 <L zh="新增巨集" en="Add Macro" />。</li>
+            <li>點選紅色 <L zh="觸發器" en="Triggers" /> 的 <b>＋</b>，搜尋 <b>notification</b>，選擇 <L zh="通知" en="Notification" />。</li>
+            <li>選擇 <L zh="收到通知" en="Notification Received" /> → <L zh="選擇應用程式" en="Select Application(s)" /> → 勾選「{bank.app}」→ <L zh="任何內容" en="Any Content" />。</li>
+            <li>出現「通知存取權」時，允許 MacroDroid 存取後返回。</li>
+          </Steps>
+        </>
+      )],
+      ['設定傳送動作', '將通知傳送至 Mountney。', () => (
+        <Steps>
+          <li>點選藍色 <L zh="動作" en="Actions" /> 的 <b>＋</b>，搜尋 <b>http</b>，選擇 <L zh="HTTP 請求" en="HTTP Request" />。</li>
+          <li>方法（Method）選擇 <b>POST</b>，網址（URL）貼上：<Value label="網址" text={backend.cardTextUrl} /></li>
+          <li>切換至 <L zh="標頭參數" en="Header Params" />，點選 <b>＋</b>，名稱填入 <code>apikey</code>，值貼上：<Value label="金鑰" text={backend.inboxKey} /></li>
+          <li>切換至 <L zh="內容主體" en="Content Body" />，類型（Content Type）選擇 <b>text/plain</b>，內容貼上：
+            {st.token && <><pre className="code" style={{ whiteSpace: 'pre-wrap', margin: '6px 0' }}>{macroBody(st.token)}</pre><Copy text={macroBody(st.token)} label="內容" onCopy={register} /></>}</li>
+          <li>點選 <b>✓</b> 儲存，將巨集命名為 Mountney 並啟用。</li>
+          <li>前往手機的 <Path items={['設定', '應用程式', 'MacroDroid', '電池']} />，選擇 <L zh="不受限制" en="Unrestricted" />，避免背景執行被系統中止。</li>
+        </Steps>
+      )],
+    ] : [
+      ['加入捷徑', '透過 iPhone 內建的「捷徑」App 接收通知。', () => (
+        <>
+          <div className="card cap-do"><i className="cap-n">1</i><div><b>複製記帳碼</b><p>用於識別你的帳號，請勿提供給他人。</p>{st.token && <Copy text={st.token} label="記帳碼" onCopy={register} />}</div></div>
+          <div className="card cap-do"><i className="cap-n">2</i><div><b>加入捷徑</b><p>開啟後點選「加入捷徑」。</p><a className="btn small" href={SHORTCUT_URL} target="_blank" rel="noreferrer">開啟捷徑</a></div></div>
+          <div className="card cap-do"><i className="cap-n">3</i><div><b>貼上記帳碼</b>
+            <p>在捷徑 App 開啟「Mountney 刷卡自動記帳捷徑」，點選網址旁藍色圓圈的 <b>⌄</b> 展開選項。</p>
+            <p>點選 <b>token</b> 右側的「文字」（Text），貼上記帳碼。</p></div></div>
+          <details className="card small"><summary>無法加入捷徑？改為手動建立</summary><Manual bank={bank} token={st.token} register={register} /></details>
+        </>
+      )],
+      ['啟用自動化', `設定收到${bank.app === '銀行 App' ? '銀行' : ` ${bank.app} `}通知時自動執行。`, () => (
+        <>
+          <div className="card cap-do"><i className="cap-n">1</i><div><b>選擇銀行 App</b><p>在捷徑上方點選藍色的 <b>App</b>，選擇「{bank.app}」，再點選「完成」。</p></div></div>
+          <div className="card cap-do"><i className="cap-n">2</i><div><b>開啟自動化</b><Path items={['捷徑 App', '自動化']} /><p>點選剛才加入的項目，將其開啟。</p></div></div>
+          <div className="card cap-do"><i className="cap-n">3</i><div><b>設為立即執行</b><p>選擇 <L zh="立即執行" en="Run Immediately" />，刷卡後即不需手動確認。</p></div></div>
+        </>
+      )],
+    ]),
+    ['確認連線', '下次刷卡後，通知會自動出現在首頁「待確認」。', () => (
+      <>
+        <div className={`card cap-wait ${linked ? 'ok' : ''}`} role="status">
+          <span className="cap-dot">{linked ? <Icon name="check" /> : <i />}</span>
+          <b>{linked ? '設定完成' : '等待第一則通知'}</b>
+          <p>{linked ? `已於 ${when(linked)} 收到通知` : '收到後會在此顯示。你可以先離開此頁，不影響運作。'}</p>
+        </div>
+        {!linked && android && <p className="small muted">可在 MacroDroid 長按 HTTP 動作並選擇 <L zh="測試動作" en="Test Action" />，立即測試連線。</p>}
+        {!linked && <button type="button" className="btn block" onClick={() => setTrouble(true)}>疑難排解</button>}
+      </>
+    )],
+  ];
+  const [title, desc, body] = pages[Math.min(st.step, 4)];
+  return (
+    <Page title="刷卡自動記帳" onBack={prev} right={<button type="button" className="link" onClick={() => back('cards')}>關閉</button>}>
+      <div className="wiz">
+        <div className="wiz-bar" role="progressbar" aria-label={`步驟 ${st.step + 1}，共 5 步`} aria-valuenow={st.step + 1} aria-valuemin={1} aria-valuemax={5}>{pages.map((p, i) => <i key={p[0]} className={i <= st.step ? 'on' : ''} />)}</div>
+        {!linked && <div><small className="muted">步驟 {st.step + 1}／5</small><h2 className="wiz-h">{title}</h2>{desc && <p className="wiz-p">{desc}</p>}</div>}
+        {st.step === 0 && <Seg label="手機系統" value={st.os} onChange={(v) => put({ os: v })} options={[{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }]} />}
+        {body()}
+      </div>
+      <div className="wiz-foot">
+        {st.step > 0 && !linked && <button type="button" className="btn" onClick={prev}>上一步</button>}
+        {last
+          ? <button type="button" className="btn primary grow" onClick={() => { if (linked) go('home'); else { toast('設定已儲存'); back('cards'); } }}>{linked ? '前往首頁' : '完成'}</button>
+          : <button type="button" className="btn primary grow" disabled={busy || noKeys} onClick={next}>下一步</button>}
+      </div>
+      {trouble && <TroubleSheet os={st.os} onClose={() => setTrouble(false)} />}
+    </Page>
+  );
+}
+
+/** iPhone：分享的捷徑加不進去時，自己一步一步建 */
+function Manual({ bank, token, register }) {
+  const { backend } = useLedger();
+  return (
+    <>
+      <b className="cap-sub">建立自動化</b>
+      <ol className="steps">
+        <li>開啟 <L zh="捷徑" en="Shortcuts" /> App，點選下方 <L zh="自動化" en="Automation" />。</li>
+        <li>點選右上角 <b>＋</b>，選擇 <L zh="通知" en="Notification" />。</li>
+        <li>點選 <L zh="App" en="App" /> 旁的 <L zh="選擇" en="Choose" />，選擇「{bank.app}」，點選 <L zh="完成" en="Done" />。文字篩選請留空，行銷與驗證碼通知會自動略過。</li>
+        <li>選擇 <L zh="立即執行" en="Run Immediately" />，點選 <L zh="下一步" en="Next" />。</li>
+        <li>選擇 <L zh="新增空白自動化" en="New Blank Automation" />。</li>
+      </ol>
+      <b className="cap-sub">新增傳送動作</b>
+      <ol className="steps" start={6}>
+        <li>點選 <L zh="新增動作" en="Add Action" />，搜尋 <b>URL</b>，選擇 <L zh="取得 URL 內容" en="Get Contents of URL" />。</li>
+        <li>點選藍色的 <b>URL</b>，貼上：<Value label="網址" text={backend.cardUrl} /></li>
+        <li>點選 <b>⌄</b> 展開選項，<L zh="方法" en="Method" /> 改為 <b>POST</b>。</li>
+        <li><L zh="標頭" en="Headers" /> → <L zh="新增標頭" en="Add new header" />，<L zh="鍵" en="Key" /> 填入 <code>apikey</code>，<L zh="文字" en="Text" /> 貼上：<Value label="金鑰" text={backend.inboxKey} /></li>
+        <li><L zh="要求本文" en="Request Body" /> 選擇 <b>JSON</b>。</li>
+        <li><L zh="新增欄位" en="Add new field" /> → <L zh="文字" en="Text" />，鍵填入 <code>token</code>，值貼上記帳碼：<br />{token && <Copy text={token} label="記帳碼" onCopy={register} />}</li>
+        <li><L zh="新增欄位" en="Add new field" /> → <L zh="字典" en="Dictionary" />，鍵填入 <code>item</code>。</li>
+        <li>開啟 item，新增兩個 <L zh="文字" en="Text" /> 欄位：
+          <ul>
+            <li>鍵 <code>via</code>，值 <code>notify</code></li>
+            <li>鍵 <code>text</code>，值選擇變數 <L zh="捷徑輸入" en="Shortcut Input" />，再點選該變數並選擇 <L zh="內文" en="Body" /></li>
+          </ul></li>
+        <li>點選 <L zh="完成" en="Done" />。</li>
+      </ol>
+    </>
+  );
+}
+
+// ---------- 介紹／狀態 ----------
+export default function CardCapture({ arg }) {
+  const { backend, user, data } = useLedger();
+  const { confirm } = useUI();
+  const [run, busy] = useAction();
+  const [tokens, setTokens] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [trouble, setTrouble] = useState(false);
+  const api = !user.demo && backend.inboxTokens;
+  const load = useRef(null);
+  load.current = () => (api ? api.list().then((l) => setTokens(l.filter((t) => t.label === CARD_LABEL))).catch(() => setTokens([])) : setTokens([]));
+  useEffect(() => { load.current(); }, [api, arg]); // eslint-disable-line
+
+  if (arg === 'setup' && api) return <Setup reload={() => load.current()} />;
+  const mine = tokens ?? [];
+  const lastUsed = mine.map((t) => t.last_used_at).filter(Boolean).sort().at(-1);
+  const quiet = lastUsed && Date.now() - Date.parse(lastUsed) > 14 * 864e5;
+  const start = (fresh) => { if (fresh) saveSetup(null); go('cards', 'setup'); };
+  const off = async () => {
+    if (!(await confirm('停用刷卡自動記帳？停用後將不再接收銀行通知，既有紀錄會保留。', { ok: '停用', danger: true }))) return;
+    await run(async () => { for (const t of mine) await api.remove(t.id); saveSetup(null); setTokens([]); }, '已停用');
+  };
+  const cards = data.accounts.filter((a) => isCard(a) && (a.type === 'credit_card' || (a.card_keys ?? []).length));
 
   return (
     <Page title="刷卡自動記帳" onBack={() => back('auto')}>
-      <div className="card small">刷卡後，銀行的通知會自動變成首頁「待確認」的一筆，按「記好」就好。做一次，以後都不用再設定。</div>
-      <Seg label="手機" value={os} onChange={setOs} options={[{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }]} />
-
-      <Section title="1. 填卡號末四碼">
-        <div className="list">
-          {cards.map((a) => (
-            <button key={a.id} type="button" className="item" onClick={() => setEdit(a)}>
-              <div className="main"><div className="title">{a.name}</div>
-                <div className="sub">{(a.card_keys ?? []).length ? `末四碼 ${a.card_keys.join('、')}` : '還沒填'}</div></div>
-              <b className="small" style={{ color: 'var(--accent)' }}>{(a.card_keys ?? []).length ? '改' : '填'}</b>
-            </button>
-          ))}
-        </div>
-      </Section>
-
-      {edit && <AccountSheet original={edit} onClose={() => setEdit(null)} />}
-
-      <Section title="2. 複製記帳碼">
-        {fresh ? (
-          <div className="card form token-card">
-            <code className="token">{fresh}</code>
-            <button className="btn primary" onClick={() => copy(fresh, '已複製記帳碼')}>複製記帳碼</button>
+      {api && tokens == null ? <p className="center muted">載入中…</p> : lastUsed ? (
+        <>
+          <div className={`card cap-state ${quiet ? 'warn' : ''}`}><span className="cap-dot"><Icon name={quiet ? 'bell' : 'check'} /></span>
+            <div><b>{quiet ? '近期未收到通知' : '運作中'}</b><p>最近一次收到通知：{when(lastUsed)}</p></div></div>
+          <Section title="卡號末四碼"><div className="list">{cards.map((a) => <Item key={a.id} left={<Tile name={accountIcon(a)} />} title={a.name} value={<span className="small muted">{keysText(a) || '未設定'}</span>} onClick={() => setEdit(a)} />)}</div></Section>
+          <Section title="管理"><div className="list">
+            <Item left={<Tile name="phone" />} title="重新設定" sub="更換手機、新增銀行" onClick={() => start(true)} />
+            <Item left={<Tile name="search" />} title="疑難排解" onClick={() => setTrouble(true)} />
+          </div></Section>
+          <button type="button" className="btn danger block" disabled={busy} onClick={off}>停用</button>
+        </>
+      ) : (
+        <>
+          <Flow />
+          <div className="cap-lead"><h2 className="wiz-h">刷卡後自動建立紀錄</h2><p className="wiz-p">銀行 App 的刷卡通知會自動加入首頁「待確認」，確認後即完成記帳。</p></div>
+          <div className="card cap-req">
+            <b>使用條件</b>
+            <ul><li>已開啟銀行 App 的刷卡消費通知</li><li>iPhone 需 iOS 27 以上；Android 需安裝免費的 MacroDroid</li></ul>
           </div>
-        ) : (
-          <button className="btn primary block" disabled={busy} onClick={create}>產生記帳碼</button>
-        )}
-      </Section>
-
-      {os === 'android' ? <AndroidSteps backend={backend} fresh={fresh} Copy={Copy} /> : (<>
-      <Section title="3. 加入捷徑">
-        <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入捷徑</a>
-        <ol className="card steps" style={{ marginTop: 8 }}>
-          <li>按上面的「加入捷徑」，捷徑 App 打開後再按 <b>加入捷徑</b>。</li>
-          <li>在捷徑 App 點開 <b>Mountney 刷卡自動記帳捷徑</b>。</li>
-          <li>點網址旁邊藍色圓圈裡的 <b>⌄</b> 展開，下面會出現 <b>token</b>。</li>
-          <li>點 token 右邊灰色的「文字」（Text），貼上記帳碼。</li>
-          <li>點上面藍色的 <b>App</b>，選你的銀行 App，按完成。</li>
-          <li>回到捷徑 App，點最下面的 <b>自動化</b>（Automation），點剛剛那個自動化，把它<b>打開</b>，選 <b>立即執行</b>（Run Immediately）。</li>
-        </ol>
-        <details className="card small" style={{ marginTop: 8 }}>
-          <summary>加不進去？改用手動設定</summary>
-      <div className="small" style={{ margin: '10px 4px 4px' }}><b>A. 建立自動化</b></div>
-        <ol className="card steps">
-          <li>打開 iPhone 內建的 <L zh="捷徑" en="Shortcuts" /> App，點最下面的 <L zh="自動化" en="Automation" />。</li>
-          <li>點右上角的 <b>＋</b>，往下找到 <L zh="通知" en="Notification" /> 點進去。</li>
-          <li>點 <L zh="App" en="App" /> 旁邊的 <L zh="選擇" en="Choose" />，選你的銀行 App（例如國泰世華的 <b>CUBE</b>），按 <L zh="完成" en="Done" />。<br />
-            <span className="small muted">下面的文字篩選不要填，留空就好（行銷、驗證碼這類推播 Mountney 會自己略過）。</span></li>
-          <li>下方選 <L zh="立即執行" en="Run Immediately" />（不要選「執行前先確認」），<L zh="執行時通知" en="Notify When Run" /> 可以關掉。按右上角 <L zh="下一步" en="Next" />。</li>
-          <li>選 <L zh="新增空白自動化" en="New Blank Automation" />。</li>
-        </ol>
-
-      <div className="small" style={{ margin: '10px 4px 4px' }}><b>B. 加上「送到 Mountney」的動作</b></div>
-        <ol className="card steps" start={6}>
-          <li>點 <L zh="新增動作" en="Add Action" />，上方搜尋框打 <b>URL</b>，選 <L zh="取得 URL 內容" en="Get Contents of URL" />。</li>
-          <li>點動作裡藍色的 <b>URL</b> 字樣，貼上這個網址：
-            <div className="kv"><span>網址</span><code>{backend.cardUrl}</code></div>
-            <Copy text={backend.cardUrl} label="網址" /></li>
-          <li>點動作右邊的 <b>⌄</b> 或 <L zh="顯示更多" en="Show More" /> 展開設定：
-            <ul style={{ paddingLeft: 18, margin: '6px 0', display: 'grid', gap: 6 }}>
-              <li><L zh="方法" en="Method" /> 從 GET 改成 <b>POST</b>。</li>
-              <li><L zh="標頭" en="Headers" /> → <L zh="新增標頭" en="Add new header" />：<br />
-                <L zh="鍵" en="Key" /> 填 <code>apikey</code>，<L zh="文字" en="Text" /> 貼上：
-                <div className="kv"><span>apikey</span><code style={{ fontSize: 11 }}>{backend.inboxKey}</code></div>
-                <Copy text={backend.inboxKey} label=" apikey" /></li>
-              <li><L zh="要求本文" en="Request Body" /> 選 <b>JSON</b>。</li>
-            </ul>
-          </li>
-          <li>在 JSON 下面點 <L zh="新增欄位" en="Add new field" /> → 選 <L zh="文字" en="Text" />：<br />
-            <L zh="鍵" en="Key" /> 填 <code>token</code>，值貼上步驟 2 的記帳碼。</li>
-          <li>再點一次 <L zh="新增欄位" en="Add new field" /> → 這次選 <L zh="字典" en="Dictionary" />，<L zh="鍵" en="Key" /> 填 <code>item</code>。</li>
-          <li>點進剛剛的 item（字典）裡面，加兩個 <L zh="文字" en="Text" /> 欄位：
-            <ul style={{ paddingLeft: 18, margin: '6px 0', display: 'grid', gap: 6 }}>
-              <li>鍵 <code>via</code>，值填 <code>notify</code></li>
-              <li>鍵 <code>text</code>，值：點值的欄位，鍵盤上方會出現變數列，點 <L zh="捷徑輸入" en="Shortcut Input" />；
-                再點一下變成藍色的「捷徑輸入」，在選單裡選 <L zh="內文" en="Body" />。</li>
-            </ul>
-          </li>
-          <li>按右上角 <L zh="完成" en="Done" />。</li>
-        </ol>
-        <p className="small muted" style={{ margin: '6px 4px 0' }}>
-          弄完 item 裡面會是：via = notify、text = 捷徑輸入的內文。外面是：token = 你的記帳碼。
-        </p>
-
-        </details>
-      </Section>
-
-      <Section title="4. 刷一筆試試">
-        <div className="card small">刷卡後回首頁看「待確認」。沒出現的話：確認銀行 App 通知有開、記帳碼有貼對（貼錯就重新產生一組）。</div>
-      </Section>
-      </>)}
+          {api ? <button type="button" className="btn primary block" onClick={() => start(false)}>{mine.length ? '繼續設定' : '開始設定'}</button>
+            : <div className="notice">登入後即可使用此功能。</div>}
+          {mine.length > 0 && <button type="button" className="btn block" onClick={() => setTrouble(true)}>疑難排解</button>}
+        </>
+      )}
+      {edit && <AccountSheet original={edit} onClose={() => setEdit(null)} />}
+      {trouble && <TroubleSheet os={isAndroid() ? 'android' : 'iphone'} onClose={() => setTrouble(false)} />}
     </Page>
   );
 }

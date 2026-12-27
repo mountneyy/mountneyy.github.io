@@ -153,9 +153,9 @@ describe('分類樹', () => {
   test('規則：三層、同收支、不能掛到子孫、搬移連子樹算', () => {
     expect(validateCategory(tree, { parent_id: 'ming', kind: 'expense', name: '第四層' })).toMatch('三層');
     expect(validateCategory(tree, { parent_id: 'food', kind: 'income', name: 'x' })).toMatch('收支類型');
-    expect(validateCategory(tree, { id: 'food', parent_id: 'bf', kind: 'expense', name: '飲食' })).toMatch('子分類底下');
+    expect(validateCategory(tree, { id: 'food', parent_id: 'bf', kind: 'expense', name: '飲食' })).toMatch('自己的子分類');
     expect(validateCategory(tree, { id: 'ex', parent_id: 'food', kind: 'expense', name: '年度例外' })).toMatch('三層');
-    expect(validateCategory(tree, { parent_id: null, kind: 'expense', name: '飲食' })).toMatch('已經有');
+    expect(validateCategory(tree, { parent_id: null, kind: 'expense', name: '飲食' })).toMatch('已有');
     expect(validateCategory(tree, { id: 'bf', parent_id: 'ex', kind: 'expense', name: '早餐' })).toBeNull();
   });
   test('搬移選單不包含自己的子孫，也不包含會超過三層的位置', () => {

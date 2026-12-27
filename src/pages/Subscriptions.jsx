@@ -9,7 +9,7 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { dayLabel, todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 
-const BILLING = [{ value: 'monthly', label: '每月扣款' }, { value: 'prepaid', label: '一次付好幾個月' }];
+const BILLING = [{ value: 'monthly', label: '每月扣款' }, { value: 'prepaid', label: '預付多個月' }];
 
 export function SubSheet({ original, onClose }) {
   const { data, actions } = useLedger();
@@ -26,27 +26,27 @@ export function SubSheet({ original, onClose }) {
   async function save() {
     if (!f.name.trim()) return setErr('請輸入名稱');
     if (!(Number(f.amount) > 0)) return setErr('請輸入金額');
-    if (prepaid && !(Number(f.period_months) >= 1)) return setErr('請輸入幾個月');
+    if (prepaid && !(Number(f.period_months) >= 1)) return setErr('請輸入月數');
     if (!f.account_id) return setErr('請選擇付款帳戶');
     if (!f.category_id) return setErr('請選擇分類');
     if (!prepaid && splitError(f.split, f.amount)) return setErr(splitError(f.split, f.amount));
     if (await run(() => actions.saveSubscription({ ...f, split: prepaid ? null : normSplit(f.split) }, original), '已儲存')) onClose();
   }
   async function remove() {
-    if (!(await confirm(`刪除「${original.name}」？已經記好的帳不會被刪。`, { ok: '刪除', danger: true }))) return;
+    if (!(await confirm(`刪除「${original.name}」？已記錄的帳目會保留。`, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.deleteSubscription(original), '已刪除')) onClose();
   }
 
   return (
-    <Sheet title={original ? '修改訂閱' : '新增訂閱'} onClose={onClose} onSave={save} saving={busy} full>
+    <Sheet title={original ? '編輯訂閱' : '新增訂閱'} onClose={onClose} onSave={save} saving={busy} full>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} onChange={set('name')} placeholder="例如：Netflix、YouTube Premium" /></Field>
         {!original && <Seg value={f.billing} onChange={set('billing')} options={BILLING} />}
         <div className="grid2">
-          <Field label={prepaid ? '一次付多少' : '每月多少'}><input className="input num" inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
+          <Field label={prepaid ? '預付金額' : '每月金額'}><input className="input num" inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
           {prepaid
-            ? <Field label="付幾個月"><input className="input num" inputMode="numeric" value={f.period_months} onChange={set('period_months')} /></Field>
-            : <Field label={original ? '開始日' : '第一次扣款'}><input className="input" type="date" value={f.start_date} onChange={set('start_date')} disabled={!!original} /></Field>}
+            ? <Field label="預付月數"><input className="input num" inputMode="numeric" value={f.period_months} onChange={set('period_months')} /></Field>
+            : <Field label={original ? '開始日期' : '首次扣款日'}><input className="input" type="date" value={f.start_date} onChange={set('start_date')} disabled={!!original} /></Field>}
         </div>
         {prepaid && !original && <Field label="付款日"><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></Field>}
         <div className="formlist">
@@ -54,16 +54,16 @@ export function SubSheet({ original, onClose }) {
           <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind="expense" value={f.category_id} onChange={set('category_id')} /></div></div>
           {!prepaid && <SplitRow value={f.split} onChange={set('split')} />}
           {prepaid && !original && (
-            <div className="frow"><span className="lbl">記一筆支出</span><span className="grow small muted">已經自己記過就關掉</span><Toggle label="記一筆支出" checked={f.record} onChange={set('record')} /></div>
+            <div className="frow"><span className="lbl">同時記帳</span><span className="grow small muted">已自行記帳請關閉</span><Toggle label="同時記帳" checked={f.record} onChange={set('record')} /></div>
           )}
         </div>
         {!prepaid && <SplitFields value={f.split} amount={f.amount} onChange={set('split')} />}
         {prepaid && Number(f.amount) > 0 && Number(f.period_months) >= 1 && (
           <p className="small muted" style={{ margin: 0 }}>
-            到期日 {prepaidEnd(f.start_date, Number(f.period_months))}；報表每月算 {fmt(Number(f.amount) / Number(f.period_months))}
+            到期日 {prepaidEnd(f.start_date, Number(f.period_months))}；報表每月計入 {fmt(Number(f.amount) / Number(f.period_months))}
           </p>
         )}
-        {!prepaid && !original && <p className="small muted" style={{ margin: 0 }}>每月到期會出現在首頁「待確認」，停訂後就不再產生。</p>}
+        {!prepaid && !original && <p className="small muted" style={{ margin: 0 }}>每月扣款日會加入首頁「待確認」，停訂後停止。</p>}
         {err && <div className="error">{err}</div>}
         {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除訂閱</button>}
       </div>
@@ -87,16 +87,16 @@ function ActionSheet({ sub, mode, onClose }) {
   return (
     <Sheet title={title} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <Field label={mode === 'stop' ? '停訂日（這天之後不再扣款）' : mode === 'restart' ? '下次扣款日' : '付款日'}>
+        <Field label={mode === 'stop' ? '停訂日期' : mode === 'restart' ? '下次扣款日' : '付款日'}>
           <input className="input" type="date" value={f.date} onChange={set('date')} />
         </Field>
         {mode === 'renew' && (
           <>
             <div className="grid2">
-              <Field label="付多少"><input className="input num" inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
-              <Field label="幾個月"><input className="input num" inputMode="numeric" value={f.months} onChange={set('months')} /></Field>
+              <Field label="金額"><input className="input num" inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
+              <Field label="月數"><input className="input num" inputMode="numeric" value={f.months} onChange={set('months')} /></Field>
             </div>
-            <p className="small muted" style={{ margin: 0 }}>會記一筆支出，新的到期日 {renewedEnd(sub, f.date, Number(f.months) || 1)}</p>
+            <p className="small muted" style={{ margin: 0 }}>將建立一筆支出，新到期日為 {renewedEnd(sub, f.date, Number(f.months) || 1)}</p>
           </>
         )}
       </div>
@@ -126,7 +126,7 @@ export function SubSection() {
         <button type="button" className="main" style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', font: 'inherit', color: 'inherit' }} onClick={() => setSheet({ kind: 'edit', sub: s })}>
           <div className="title">{s.name}</div>
           <div className={`sub ${soon ? 'expense' : ''}`}>{when}</div>
-          <div className="sub">{s.billing === 'prepaid' ? `一次 ${fmt(s.amount)}／${s.period_months} 個月` : rule ? `${describe(rule)} ${fmt(rule.amount)}${rule.split ? `，我出 ${fmt(splitMine(rule.amount, rule.split))}` : ''}` : '每月扣款'} · {acc?.name ?? ''}</div>
+          <div className="sub">{s.billing === 'prepaid' ? `預付 ${fmt(s.amount)}／${s.period_months} 個月` : rule ? `${describe(rule)} ${fmt(rule.amount)}${rule.split ? ` · 我的分攤 ${fmt(splitMine(rule.amount, rule.split))}` : ''}` : '每月扣款'} · {acc?.name ?? ''}</div>
         </button>
         <div className="value"><span className="num">{fmt(st.monthly)}</span><span className="small muted">每月</span></div>
         <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
@@ -147,7 +147,7 @@ export function SubSection() {
       <Section title="訂閱" action={active.length ? <span className="small muted num">每月 {fmt(monthly)}</span> : undefined}>
         <div className="list">
           {active.map(row)}
-          {ended.length > 0 && <button type="button" className="item small muted" onClick={() => setShowEnded(!showEnded)}>{showEnded ? '收起停掉的' : `停掉的 ${ended.length} 個`}</button>}
+          {ended.length > 0 && <button type="button" className="item small muted" onClick={() => setShowEnded(!showEnded)}>{showEnded ? '收起已停訂' : `已停訂（${ended.length}）`}</button>}
           {showEnded && ended.map(row)}
         </div>
       </Section>

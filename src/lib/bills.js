@@ -11,7 +11,7 @@ export const BILL_KINDS = {
   tax: { name: '稅金', icon: 'percent' },
   other: { name: '其他', icon: 'receipt' },
 };
-export const EVERY = [[1, '每個月'], [2, '每 2 個月'], [3, '每 3 個月'], [6, '每半年'], [12, '每年'], [0, '只有一次']];
+export const EVERY = [[1, '每個月'], [2, '每 2 個月'], [3, '每 3 個月'], [6, '每半年'], [12, '每年'], [0, '單次']];
 export const everyLabel = (n) => EVERY.find(([v]) => v === Number(n))?.[1] ?? `每 ${n} 個月`;
 
 /** 常見的帳單，點一下就帶好名稱、圖示、週期；cat 用來找已經有的分類 */
@@ -26,11 +26,11 @@ export const BILL_PRESETS = [
 ];
 /** 台灣每年固定的稅費：開徵期間（遇假日會順延，每年以繳款書為準） */
 export const TAX_PRESETS = [
-  { name: '牌照稅', icon: 'car', open: '04-01', to: '04-30', hint: '汽車、151cc 以上的機車', cat: /牌照稅/ },
-  { name: '所得稅', icon: 'percent', open: '05-01', to: '05-31', hint: '申報去年的收入', cat: /所得稅/ },
-  { name: '房屋稅', icon: 'home', open: '05-01', to: '05-31', hint: '名下有房子才有', cat: /房屋稅/ },
-  { name: '燃料費', icon: 'gas', open: '07-01', to: '07-31', hint: '汽車、機車都要', cat: /燃料/ },
-  { name: '地價稅', icon: 'layers', open: '11-01', to: '11-30', hint: '名下有土地才有', cat: /地價稅/ },
+  { name: '牌照稅', icon: 'car', open: '04-01', to: '04-30', hint: '汽車、151cc 以上機車', cat: /牌照稅/ },
+  { name: '所得稅', icon: 'percent', open: '05-01', to: '05-31', hint: '申報前一年度所得', cat: /所得稅/ },
+  { name: '房屋稅', icon: 'home', open: '05-01', to: '05-31', hint: '持有房屋者', cat: /房屋稅/ },
+  { name: '燃料費', icon: 'gas', open: '07-01', to: '07-31', hint: '汽車、機車', cat: /燃料/ },
+  { name: '地價稅', icon: 'layers', open: '11-01', to: '11-30', hint: '持有土地者', cat: /地價稅/ },
 ];
 export const POLICY_TYPES = [
   { v: 'accident', name: '意外險' }, { v: 'medical', name: '醫療險' }, { v: 'life', name: '壽險' }, { v: 'cancer', name: '癌症／重大疾病' },
@@ -71,7 +71,7 @@ export function billState(b, today) {
   const state = left < 0 ? 'late' : left <= (b.remind ?? defaultRemind(b.kind)) ? 'soon' : 'wait';
   return { state, left, openIn };
 }
-export const leftLabel = (n) => (n < 0 ? `過期 ${-n} 天` : n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後`);
+export const leftLabel = (n) => (n < 0 ? `逾期 ${-n} 天` : n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後`);
 
 /** 清單上的短日期：1/6；離今天超過 10 個月才加年份 */
 export const shortDate = (d, today) => `${Math.abs(diff(d, today)) > 300 ? `${d.slice(0, 4)}/` : ''}${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;

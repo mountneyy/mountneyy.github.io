@@ -32,7 +32,7 @@ export function FriendCards() {
       return (
         <div key={k} className="list"><button type="button" className="item" onClick={() => (trip ? go('trips', trip.id) : go('split', book.token))}>
           <Tile name={trip ? 'plane' : 'people'} round size={40} />
-          <div className="main"><div className="title">{p.name}</div><div className="sub">{p.balance > 0 ? '還沒收' : '還沒給'}，點進去看是誰</div></div>
+          <div className="main"><div className="title">{p.name}</div><div className="sub">{p.balance > 0 ? '待收款' : '待還款'}</div></div>
           <b className={`num ${p.balance < 0 ? 'expense' : 'income'}`}>{fmt(Math.abs(p.balance))}</b><Icon name="chev" className="chev" />
         </button></div>
       );
@@ -42,16 +42,16 @@ export function FriendCards() {
       <button type="button" className="friend-head" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
         <Tile name="people" round size={40} />
         <span className="grow">
-          <b>{p.noName ? p.name === NO_NAME ? '沒寫是誰' : p.name.replace(/ · [\d/]+$/, '') : p.name}</b>
+          <b>{p.noName ? p.name === NO_NAME ? '未指定對象' : p.name.replace(/ · [\d/]+$/, '') : p.name}</b>
           <span className="small muted">{p.noName ? (p.name.match(/ · ([\d/]+)$/)?.[1] ?? localDate(p.last).slice(5).replace('-', '/')) : [p.open > 0 && `${p.open} 筆未還`, p.last && `最近 ${localDate(p.last).slice(5).replace('-', '/')}`].filter(Boolean).join(' · ')}</span>
         </span>
         <b className={`num ${p.balance < 0 ? 'expense' : 'income'}`}>{fmt(Math.abs(p.balance))}</b>
         <Icon name="chev" className={`chev ${open === k ? 'up' : 'down'}`} />
       </button>
       {p.balance !== 0 && <div className="friend-acts">
-        {p.noName && p.name !== NO_NAME && <button className="btn small" onClick={() => setNaming(p)}>是誰？</button>}
-        {p.balance > 0 && <button className="btn small primary" onClick={() => setSettle(p)}>他還了</button>}
-        {p.balance < 0 && <button className="btn small primary" onClick={() => setSettle(p)}>我還了</button>}
+        {p.noName && p.name !== NO_NAME && <button className="btn small" onClick={() => setNaming(p)}>指定對象</button>}
+        {p.balance > 0 && <button className="btn small primary" onClick={() => setSettle(p)}>收款</button>}
+        {p.balance < 0 && <button className="btn small primary" onClick={() => setSettle(p)}>還款</button>}
       </div>}
       {open === k && <TxnList txns={p.txns} accountId={fo.id} dayTotals={false} />}
     </div>
@@ -61,11 +61,11 @@ export function FriendCards() {
   if (!people.length) return null;
   return (
     <>
-      {theirs.length > 0 && <Section title="別人欠你"><div className="stack">{theirs.map(card)}</div></Section>}
-      {mine.length > 0 && <Section title="你欠別人"><div className="stack">{mine.map(card)}</div></Section>}
+      {theirs.length > 0 && <Section title="待收款"><div className="stack">{theirs.map(card)}</div></Section>}
+      {mine.length > 0 && <Section title="待還款"><div className="stack">{mine.map(card)}</div></Section>}
       <div className="stack">
-        {!owing.length && <div className="card small muted center">大家都還清了</div>}
-        {done.length > 0 && <button className="link small" style={{ justifySelf: 'start' }} onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已還清的（{done.length}）</button>}
+        {!owing.length && <div className="card small muted center">目前沒有待收或待還款項</div>}
+        {done.length > 0 && <button className="link small" style={{ justifySelf: 'start' }} onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已結清（{done.length}）</button>}
         {showDone && done.map(card)}
       </div>
       {naming && <NameSheet p={naming} known={people.filter((x) => !x.noName && !bookOf(x)).map((x) => x.name)} onClose={() => setNaming(null)} />}
@@ -79,9 +79,9 @@ function NameSheet({ p, known, onClose }) {
   const { actions } = useLedger();
   const [run, busy] = useAction();
   const [name, setName] = useState('');
-  const save = (who) => run(async () => { await actions.nameFriend(p.txns, who); onClose(); }, '改好了');
+  const save = (who) => run(async () => { await actions.nameFriend(p.txns, who); onClose(); }, '已更新');
   return (
-    <Sheet title="是誰？" onClose={onClose} onSave={() => save(name)} saving={busy}>
+    <Sheet title="指定對象" onClose={onClose} onSave={() => save(name)} saving={busy}>
       <div className="form">
         <Field label="名字"><input className="input" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         {known.length > 0 && <div className="chips wrap">{known.slice(0, 12).map((n) => <button key={n} type="button" className="chip" disabled={busy} onClick={() => save(n)}>{n}</button>)}</div>}
@@ -111,12 +111,12 @@ function SettleSheet({ p, onClose }) {
       counterparty: name || null, note: got ? `${what} 還款` : what ? `還 ${what}` : '還款',
     });
     remember.set('lastBack', acc); onClose();
-  }, n < owe - 0.005 ? `記好了，還剩 ${fmt(owe - n)}` : '還清了');
+  }, n < owe - 0.005 ? `已記錄，尚餘 ${fmt(owe - n)}` : '已結清');
   return (
-    <Sheet title={got ? `${name || '他'}還你錢` : `還錢給${name || '他'}`} onClose={onClose} onSave={save} saving={busy} saveLabel="記好">
+    <Sheet title={got ? `收款${name ? `：${name}` : ''}` : `還款${name ? `：${name}` : ''}`} onClose={onClose} onSave={save} saving={busy} saveLabel="確認">
       <div className="form">
-        <Field label="金額" hint={n > 0 && n < owe - 0.005 ? `還剩 ${fmt(owe - n)}` : undefined}><input className="input num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} /></Field>
-        <Field label={got ? '收到哪個帳戶' : '從哪個帳戶付'}><AccountSelect value={acc} filter={usable} onChange={setAcc} /></Field>
+        <Field label="金額" hint={n > 0 && n < owe - 0.005 ? `尚餘 ${fmt(owe - n)}` : undefined}><input className="input num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} /></Field>
+        <Field label={got ? '入帳帳戶' : '付款帳戶'}><AccountSelect value={acc} filter={usable} onChange={setAcc} /></Field>
       </div>
     </Sheet>
   );

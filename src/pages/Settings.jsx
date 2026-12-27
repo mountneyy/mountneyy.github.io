@@ -49,7 +49,7 @@ function BackupSection() {
       const s = opened.summary;
       const when = s.takenAt ? `${ymd(new Date(s.takenAt))}（${updatedLabel(s.takenAt)}）` : '日期不明';
       const ok = await confirm(
-        `${when} 的備份：交易 ${s.transactions} 筆、帳戶 ${s.accounts} 個。會取代目前所有資料（還原前自動存快照）。`,
+        `${when} 的備份：交易 ${s.transactions} 筆、帳戶 ${s.accounts} 個。將取代目前所有資料（還原前會自動建立快照）。`,
         { ok: '還原', danger: true });
       if (!ok) return;
       setBusy('還原中…');
@@ -57,7 +57,7 @@ function BackupSection() {
       await actions.reload();
       toast(`已還原 ${s.transactions} 筆交易`);
     } catch (ex) {
-      setErr(`還原失敗：${ex.message || friendlyError(ex)}（資料沒變）`);
+      setErr(`還原失敗：${ex.message || friendlyError(ex)}（資料未變更）`);
     } finally { setBusy(''); }
   };
 
@@ -92,17 +92,17 @@ function InviteSection() {
   if (!code) return null;
   const share = async () => {
     const url = `${location.origin}${location.pathname}#join/${code}`;
-    try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('複製了'); } } catch { /* 取消 */ }
+    try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); toast('已複製'); } } catch { /* 取消 */ }
   };
   const renew = async () => {
-    if (!(await confirm('換一條新的邀請連結？之前傳出去的就不能註冊了，已經註冊的人不影響。', { ok: '換新的' }))) return;
-    try { setCode(await backend.invite.renew()); toast('換好了'); } catch (e) { toast(friendlyError(e)); }
+    if (!(await confirm('產生新的邀請連結？舊連結將失效，已註冊的使用者不受影響。', { ok: '重新產生' }))) return;
+    try { setCode(await backend.invite.renew()); toast('已更新邀請連結'); } catch (e) { toast(friendlyError(e)); }
   };
   return (
     <Section title="邀請朋友">
       <div className="list">
-        <Item left={<Tile name="people" />} title="傳邀請連結" sub="有連結的人才能註冊帳號" onClick={share} chevron />
-        <Item left={<Tile name="repeat" />} title="換一條新的連結" onClick={renew} chevron />
+        <Item left={<Tile name="people" />} title="分享邀請連結" sub="持有連結者才能註冊帳號" onClick={share} chevron />
+        <Item left={<Tile name="repeat" />} title="重新產生連結" onClick={renew} chevron />
       </div>
     </Section>
   );
@@ -141,7 +141,7 @@ function SecretSheet({ onClose }) {
 const Code = ({ text }) => {
   const { toast } = useUI();
   return (
-    <button type="button" className="code-box" aria-label="複製" onClick={() => navigator.clipboard?.writeText(text).then(() => toast('複製了')).catch(() => {})}>
+    <button type="button" className="code-box" aria-label="複製" onClick={() => navigator.clipboard?.writeText(text).then(() => toast('已複製')).catch(() => {})}>
       {text.split('-').map((x, i) => <span key={i}>{x}</span>)}
     </button>
   );
@@ -170,19 +170,19 @@ export function Export() {
   function out(list, name) {
     const csv = toCSV(transactionsToRows(list, { accById: data.accById, tree: data.tree }));
     setText(csv);
-    if (APP.demoOnly) { toast('試用頁不能下載檔案，請用下面的「複製」'); return; }
-    try { downloadText(name, csv); toast(`已匯出 ${list.length} 筆`); } catch { toast('這裡不能下載，請用下面的「複製」'); }
+    if (APP.demoOnly) { toast('試用模式無法下載檔案，請使用下方「複製」'); return; }
+    try { downloadText(name, csv); toast(`已匯出 ${list.length} 筆`); } catch { toast('此瀏覽器無法下載，請使用下方「複製」'); }
   }
   async function copy() {
     try { await navigator.clipboard.writeText(text.replace(/^﻿/, '')); toast('已複製'); } catch { toast('複製失敗，請手動選取'); }
   }
   return (
     <Page title="匯出 CSV" onBack={() => back('files')}>
-      <Section title="選範圍匯出">
+      <Section title="匯出範圍">
         <div className="card form">
           <div className="grid2">
-            <Field label="從"><input className="input" type="date" value={f.from} onChange={set('from')} /></Field>
-            <Field label="到"><input className="input" type="date" value={f.to} onChange={set('to')} /></Field>
+            <Field label="開始日期"><input className="input" type="date" value={f.from} onChange={set('from')} /></Field>
+            <Field label="結束日期"><input className="input" type="date" value={f.to} onChange={set('to')} /></Field>
           </div>
           <Field label="帳戶"><AccountSelect value={f.accountId} onChange={set('accountId')} includeHidden allowEmpty placeholder="所有帳戶" /></Field>
           <Field label="分類（含子分類）">
@@ -197,7 +197,7 @@ export function Export() {
       </Section>
       <Section title="備份">
         <div className="card form">
-          <p className="small muted" style={{ margin: 0 }}>含隱藏帳戶，Excel 可開。</p>
+          <p className="small muted" style={{ margin: 0 }}>包含隱藏帳戶，可用 Excel 開啟。</p>
           <button className="btn" onClick={() => out(data.transactions, `記帳_全部_${todayStr()}.csv`)}><Icon name="download" className="chev" />匯出全部（{data.transactions.length} 筆）</button>
         </div>
       </Section>
@@ -257,13 +257,13 @@ function Passkeys() {
         {(list ?? []).map((p) => (
           <Item key={p.id} title={p.friendly_name || 'Passkey'} sub={`建立於 ${String(p.created_at).slice(0, 10)}${p.last_used_at ? ` · 上次使用 ${String(p.last_used_at).slice(0, 10)}` : ''}`}>
             <button className="link" style={{ color: 'var(--expense)' }} onClick={async () => {
-              if (await confirm('移除這個 Passkey？之後這台裝置要用 Email 登入。', { ok: '移除', danger: true })) run(async () => { await backend.passkey.remove(p.id); await load(); }, '已移除');
+              if (await confirm('移除此 Passkey？之後此裝置需以 Email 登入。', { ok: '移除', danger: true })) run(async () => { await backend.passkey.remove(p.id); await load(); }, '已移除');
             }}>移除</button>
           </Item>
         ))}
-        {list?.length === 0 && <div className="empty">還沒有綁定 Passkey</div>}
+        {list?.length === 0 && <div className="empty">尚未綁定 Passkey</div>}
       </div>
-      <button className="btn" disabled={busy} onClick={() => run(async () => { await backend.passkey.register(); await load(); }, '已綁定 Passkey，下次可以用 Face ID 登入')}>
+      <button className="btn" disabled={busy} onClick={() => run(async () => { await backend.passkey.register(); await load(); }, '已綁定 Passkey，之後可使用 Face ID 登入')}>
         <Icon name="key" className="chev" />綁定 Passkey（Face ID）
       </button>
     </>
@@ -283,10 +283,10 @@ export function Settings({ arg }) {
 
   async function deleteAccount() {
     if (del !== '刪除') { toast('請輸入「刪除」兩個字確認'); return; }
-    if (!(await confirm(user.device ? '清空這支手機裡的帳？沒有備份就救不回來。' : user.demo ? '清空範例資料？' : '永久刪除帳號和所有資料？這個動作不能復原。', { ok: '永久刪除', danger: true }))) return;
+    if (!(await confirm(user.device ? '清除此裝置上的所有資料？未備份的資料將無法復原。' : user.demo ? '清除範例資料？' : '永久刪除帳號與所有資料？此操作無法復原。', { ok: '永久刪除', danger: true }))) return;
     try { await backend.deleteAccount(); if (user.device || user.demo) { history.replaceState(null, '', location.pathname + location.search); location.reload(); } } catch (e) { toast(friendlyError(e)); }
   }
-  const delTitle = user.device ? '清空資料' : user.demo ? '清空範例' : '刪除帳號';
+  const delTitle = user.device ? '清除資料' : user.demo ? '清除範例' : '刪除帳號';
   const cloud = !user.demo && !user.device;
   // 每一類一頁，設定首頁只列選單
   const pages = {
@@ -310,60 +310,60 @@ export function Settings({ arg }) {
             </div>
           </Group>
           {!look.girly && (
-            <Group label="深淺">
-              <Seg label="深淺" value={look.mode} onChange={(v) => upd({ theme: v })} options={[{ value: 'system', label: '跟著手機' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }]} />
+            <Group label="外觀模式">
+              <Seg label="外觀模式" value={look.mode} onChange={(v) => upd({ theme: v })} options={[{ value: 'system', label: '跟隨系統' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }]} />
             </Group>
           )}
         </div>
     </>],
     entry: ['記帳', <>
         <div className="card form">
-          <Field label="打開記一筆，先選哪個帳戶">
-            <AccountSelect value={s.defaultAccountId} onChange={(v) => upd({ defaultAccountId: v })} allowEmpty placeholder="上次用的帳戶" />
+          <Field label="預設帳戶">
+            <AccountSelect value={s.defaultAccountId} onChange={(v) => upd({ defaultAccountId: v })} allowEmpty placeholder="上次使用的帳戶" />
           </Field>
-          <Group label="先選哪個分類">
-            <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'smart', label: '自動猜' }, { value: 'first', label: '第一個' }, { value: 'last', label: '上次的' }, { value: 'none', label: '自己選' }]} />
-            {s.categoryDefault === 'smart' && <span className="small muted" style={{ fontWeight: 400 }}>看你平常這個時間、這個金額都記什麼，猜不準就用上次的。</span>}
+          <Group label="預設分類">
+            <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'smart', label: '智慧建議' }, { value: 'first', label: '第一項' }, { value: 'last', label: '上次使用' }, { value: 'none', label: '不預選' }]} />
+            {s.categoryDefault === 'smart' && <span className="small muted" style={{ fontWeight: 400 }}>依記帳時間與金額的習慣建議分類，無法判斷時使用上次的分類。</span>}
           </Group>
-          <Switch label="打開記帳就跳出計算機" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
+          <Switch label="自動開啟數字鍵盤" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
         </div>
     </>],
-    home: ['首頁要放什麼', <>
+    home: ['首頁', <>
         <div className="card form">
-          <Switch label="顯示本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
-          <Switch label="顯示淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
-          <Switch label="顯示範本按鈕" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
-          <Switch label="顯示預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
-          {hasStocks && <Switch label="顯示今日股票" hint="有持股才會出現" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />}
-          {s.hamster && <Switch label="顯示倉鼠" checked={s.homeShowHamster !== false} onChange={(v) => upd({ homeShowHamster: v })} />}
+          <Switch label="本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
+          <Switch label="淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
+          <Switch label="範本" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
+          <Switch label="預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
+          {hasStocks && <Switch label="今日股票" hint="持有股票時顯示" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />}
+          {s.hamster && <Switch label="倉鼠" checked={s.homeShowHamster !== false} onChange={(v) => upd({ homeShowHamster: v })} />}
           {hasStocks && <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />}
         </div>
     </>],
     reports: ['報表', <>
         <div className="card form">
-          <Group label="打開報表先看">
+          <Group label="預設期間">
             <Seg label="報表預設" value={s.reportPeriod} onChange={(v) => upd({ reportPeriod: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />
           </Group>
-          <Switch label="把「例外」分開算" hint="不常有的大筆支出，例如機票、家電" checked={s.useExceptions !== false} onChange={(v) => upd({ useExceptions: v })} />
-          {s.useExceptions !== false && <Switch label="平常就把例外算進去" hint="首頁和報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
+          <Switch label="例外支出分開統計" hint="不定期的大額支出，例如機票、家電" checked={s.useExceptions !== false} onChange={(v) => upd({ useExceptions: v })} />
+          {s.useExceptions !== false && <Switch label="預設包含例外支出" hint="套用於首頁與報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
         </div>
     </>],
     stocks: hasStocks && ['股票', <>
         <div className="card form">
-          <Switch label="漲是紅色、跌是綠色" hint="關掉就反過來" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
-          <Field label="買賣台股從哪個帳戶扣"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
-          <Field label="買賣美股從哪個帳戶扣"><AccountSelect value={s.settlementUS} onChange={(v) => upd({ settlementUS: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
+          <Switch label="紅漲綠跌" hint="關閉則為綠漲紅跌" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
+          <Field label="台股交割帳戶"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次使用" /></Field>
+          <Field label="美股交割帳戶"><AccountSelect value={s.settlementUS} onChange={(v) => upd({ settlementUS: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次使用" /></Field>
           <div className="grid2">
             <NumSetting label="手續費折扣" hint="0.6＝六折" value={s.feeDiscount} min={0.01} max={1} onSave={(v) => upd({ feeDiscount: v })} />
-            <NumSetting label="美股股利扣稅" hint="0.3＝30%" value={s.usWithholding} min={0} max={1} onSave={(v) => upd({ usWithholding: v })} />
+            <NumSetting label="美股預扣稅率" hint="0.3＝30%" value={s.usWithholding} min={0} max={1} onSave={(v) => upd({ usWithholding: v })} />
           </div>
           <div className="grid2">
             <NumSetting label="整股最低手續費" value={s.minFeeLot} min={0} max={1000} onSave={(v) => upd({ minFeeLot: v })} />
             <NumSetting label="零股最低手續費" value={s.minFeeOdd} min={0} max={1000} onSave={(v) => upd({ minFeeOdd: v })} />
           </div>
           <div className="grid2">
-            <NumSetting label="台股幾天後扣款" hint="工作天" value={s.twSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ twSettleDays: v })} />
-            <NumSetting label="美股幾天後扣款" hint="工作天" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
+            <NumSetting label="台股交割天數" hint="營業日" value={s.twSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ twSettleDays: v })} />
+            <NumSetting label="美股交割天數" hint="營業日" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
           </div>
         </div>
     </>],
@@ -371,9 +371,9 @@ export function Settings({ arg }) {
     faceid: cloud && ['Face ID 登入', <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>],
     delete: [delTitle, <>
         <div className="card form">
-          <p className="small" style={{ margin: 0 }}>{user.device ? '刪除這支手機裡所有的帳，沒有備份就救不回來。' : user.demo ? '刪除範例，下次會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
+          <p className="small" style={{ margin: 0 }}>{user.device ? '清除此裝置上的所有資料，未備份的資料將無法復原。' : user.demo ? '清除範例資料，下次開啟時會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
           <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
-          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清空資料' : user.demo ? '清空範例' : '永久刪除帳號'}</button>
+          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清除資料' : user.demo ? '清除範例' : '永久刪除帳號'}</button>
         </div>
     </>],
   };
@@ -384,33 +384,33 @@ export function Settings({ arg }) {
   return (
     <Page title="設定" onBack={() => back('more')}>
       {user.device ? (
-        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="只存在這支手機" sub="沒有上傳到任何地方" /></DeviceDataList></Section>
+        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="僅儲存於此裝置" sub="資料不會上傳" /></DeviceDataList></Section>
       ) : (
         <div className="list">
-          <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '裡面的錢和記錄都是編的' : 'Email 登入'} />
-          {row('faceid', 'shield', '不用打密碼')}
-          {row('backup', 'repeat', '每天自動備份，也可以自己下載')}
+          <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '內容皆為虛構資料' : 'Email 登入'} />
+          {row('faceid', 'shield', '免輸入密碼登入')}
+          {row('backup', 'repeat', '每日自動備份、下載與還原')}
         </div>
       )}
       <div className="list">
         {row('look', 'star', [look.girly ? '少女風' : '經典風', colors.find((c) => c.key === look.accent)?.label].filter(Boolean).join(' · '))}
-        {row('home', 'home', '淨資產、預算、範本…要不要顯示')}
-        {row('entry', 'doc', '預設帳戶、自動猜分類、計算機')}
-        {row('reports', 'chart', '看月或看年、例外')}
-        {row('stocks', 'stock', '漲跌顏色、手續費、扣款帳戶')}
+        {row('home', 'home', '選擇首頁顯示的項目')}
+        {row('entry', 'doc', '預設帳戶、預設分類、數字鍵盤')}
+        {row('reports', 'chart', '預設期間、例外支出')}
+        {row('stocks', 'stock', '漲跌顏色、手續費、交割帳戶')}
       </div>
       {TRIAL_SERVER && cloud && <InviteSection />}
       <Section>
         <div className="list">
           {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" chevron />
-          {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} left={<Tile name="book" />} title="看範例" sub="用假資料看看記久了長怎樣" />}
-          <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '這支手機的帳會留著' : undefined} />
+          {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} left={<Tile name="book" />} title="查看範例" sub="以虛構資料預覽完整功能" />}
+          <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '此裝置的資料會保留' : undefined} />
           <Item href="#settings/delete" left={<Tile name="trash" tone="expense" />} title={delTitle} chevron />
         </div>
         {TRIAL_SERVER && user.device && (
           <div className="card form" style={{ marginTop: 10 }}>
-            <Switch label="傳送匿名使用次數" hint="只有今天有沒有打開、有沒有記帳、總共幾筆" checked={!s.statsOff} onChange={(v) => upd({ statsOff: !v })} />
+            <Switch label="傳送匿名使用統計" hint="僅包含是否開啟、是否記帳與總筆數" checked={!s.statsOff} onChange={(v) => upd({ statsOff: !v })} />
           </div>
         )}
         {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
@@ -465,8 +465,8 @@ export function Privacy({ standalone, onClose }) {
       <p>你可以隨時對自己的資料：</p>
       <ul>
         <li>查看、補充或更正：直接在 app 裡修改。</li>
-        <li>取得副本：在「設定」下載資料，或在「匯入和匯出」匯出 CSV。</li>
-        <li>停止使用並刪除：在「設定」刪除帳號，不註冊的話是「清空資料」。</li>
+        <li>取得副本：在「設定」下載資料，或在「匯入與匯出」匯出 CSV。</li>
+        <li>停止使用並刪除：在「設定」刪除帳號，未註冊者請使用「清除資料」。</li>
       </ul>
       <p>在 app 裡無法處理的，可以聯絡我們，不收費用。</p>
       <h3>不提供資料的影響</h3>

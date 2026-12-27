@@ -9,7 +9,7 @@ import { fmt, round2 } from '../lib/money.js';
 import { dayLabel, todayStr } from '../lib/dates.js';
 
 export const CURRENCIES = ['TWD', 'JPY', 'KRW', 'USD', 'EUR', 'THB', 'HKD', 'CNY', 'SGD', 'GBP', 'AUD', 'VND', 'MYR', 'PHP'];
-const CATS = [['food', '吃'], ['coffee', '喝'], ['bag', '買'], ['shirt', '衣服'], ['home', '住'], ['bus', '交通'], ['plane', '機票'], ['film', '玩'], ['receipt', '其他']];
+const CATS = [['food', '餐飲'], ['coffee', '飲料'], ['bag', '購物'], ['shirt', '服飾'], ['home', '住宿'], ['bus', '交通'], ['plane', '機票'], ['film', '娛樂'], ['receipt', '其他']];
 const uuid = () => crypto.randomUUID();
 const num = (s) => { const n = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(n) && String(s ?? '').trim() !== '' ? n : null; };
 const md = (d) => d.slice(5).replace('-', '/');
@@ -79,7 +79,7 @@ export function useBook(api, token) {
 export async function shareBook(token, name, toast) {
   const url = linkOf(token);
   try {
-    if (navigator.share) { await navigator.share({ title: name, text: `一起記「${name}」的分帳`, url }); return; }
+    if (navigator.share) { await navigator.share({ title: name, text: `加入「${name}」的分帳`, url }); return; }
   } catch { return; }
   try { await navigator.clipboard.writeText(url); toast('已複製邀請連結'); } catch { toast(url); }
 }
@@ -99,7 +99,7 @@ export async function createBook(api, { name, currency, me }) {
 async function askDelete(b, name, confirm, run, onDelete) {
   const n = b.status === 'ok' ? await b.reload().catch(() => 2) : 0; // 剛好有人加入也算進去；讀不到就當作還有別人
   const others = n > 1;
-  const yes = await confirm(others ? `刪除「${name}」？你這邊會拿掉，其他人還是能繼續用。已經記進你帳裡的不會動。` : `刪除「${name}」？已經記進你帳裡的不會動。`, { ok: '刪除', danger: true });
+  const yes = await confirm(others ? `刪除「${name}」？僅從你的清單移除，其他成員仍可使用。已記入你帳目的紀錄會保留。` : `刪除「${name}」？已記入你帳目的紀錄會保留。`, { ok: '刪除', danger: true });
   if (yes) await run(() => onDelete(b.status === 'ok' && !others ? b.wipe : null), '已刪除');
 }
 
@@ -117,8 +117,8 @@ export function SplitBookView({ api, token, me, setMe, onBack, onLoaded, onDelet
   useEffect(() => { if (b.status === 'ok') onLoaded?.(b.book); }, [b.status, b.book]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (b.status === 'loading') return <Page title="分帳本" onBack={onBack}><p className="center muted">載入中…</p></Page>;
-  if (b.status === 'missing') return <Page title="分帳本" onBack={onBack} right={delLink}><Empty>找不到這本分帳本，連結可能貼錯了。</Empty></Page>;
-  if (b.status === 'error') return <Page title="分帳本" onBack={onBack}><Empty>讀不到分帳本，確認網路後再試一次。<div style={{ marginTop: 12 }}><button className="btn" onClick={b.reload}>重試</button></div></Empty></Page>;
+  if (b.status === 'missing') return <Page title="分帳本" onBack={onBack} right={delLink}><Empty>找不到此分帳本，請確認連結是否正確。</Empty></Page>;
+  if (b.status === 'error') return <Page title="分帳本" onBack={onBack}><Empty>無法載入分帳本，請確認網路連線後重試。<div style={{ marginTop: 12 }}><button className="btn" onClick={b.reload}>重試</button></div></Empty></Page>;
   const known = b.people.some((p) => p.id === me);
   return (
     <Page title={b.book.name} onBack={onBack} right={known ? <button className="link" onClick={() => setSheet({ type: 'book' })}>設定</button> : delLink}>
@@ -153,7 +153,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
         <div>
           <div className="label">{meP.name}</div>
           <div className={`big num ${mine > 0.005 ? 'income' : mine < -0.005 ? 'expense' : 'muted'}`}>
-            {mine > 0.005 ? `別人要給你 ${fmt(mine, cur)}` : mine < -0.005 ? `你要給別人 ${fmt(-mine, cur)}` : '已結清'}
+            {mine > 0.005 ? `待收 ${fmt(mine, cur)}` : mine < -0.005 ? `待還 ${fmt(-mine, cur)}` : '已結清'}
           </div>
           <div className="small muted">{people.length} 人 · {items.filter((i) => i.kind === 'expense').length} 筆</div>
         </div>
@@ -163,7 +163,7 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
         <button type="button" onClick={() => setSheet({ type: 'settle' })}><Tile name="coins" size={44} /><span>結算</span></button>
         <button type="button" onClick={() => setSheet({ type: 'members' })}><Tile name="people" size={44} /><span>成員</span></button>
       </div>
-      <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 記一筆</button>
+      <button className="btn primary block" onClick={() => setSheet({ type: 'item' })}>＋ 新增花費</button>
       {ledger?.Notice(b)}
 
       {byDate.length ? byDate.map((g) => (
@@ -181,14 +181,14 @@ export function BookBody({ b, api, token, me, setMe, ledger, footer, sheet, setS
                   <div className="value">
                     {it.kind === 'pay' ? <b className="num">{fmt(it.amount, it.currency)}</b>
                       : share > 0 ? <b className="num expense">{fmt(share, it.currency)}</b>
-                        : <span className="small muted">沒分到你</span>}
+                        : <span className="small muted">未參與</span>}
                   </div>
                 </button>
               );
             })}
           </div>
         </Section>
-      )) : <Empty pose="hamster_front" title="還沒有花費">按「邀請」把連結傳給大家，不用註冊也能記</Empty>}
+      )) : <Empty pose="hamster_front" title="尚無花費">以「邀請」分享連結，成員免註冊即可記帳</Empty>}
       {footer}
       </>}
 
@@ -205,7 +205,7 @@ function WhoAmI({ people, onPick, onNew }) {
   const [run, busy] = useAction();
   return (
     <>
-      <div className="card small">你是哪一位？選了之後這台手機會記住。</div>
+      <div className="card small">請選擇你的身分，此裝置會記住選擇。</div>
       <div className="list">
         {people.map((p) => (
           <button key={p.id} type="button" className="item" onClick={() => onPick(p.id)}>
@@ -213,7 +213,7 @@ function WhoAmI({ people, onPick, onNew }) {
           </button>
         ))}
       </div>
-      <Section title="名單裡沒有你">
+      <Section title="不在名單中">
         <div className="row-flex" style={{ gap: 8 }}>
           <input className="input grow" maxLength={20} value={name} placeholder="你的名字" onChange={(e) => setName(e.target.value)} />
           <button className="btn primary" disabled={busy || !name.trim()} onClick={() => run(() => onNew(name.trim()))}>加入</button>
@@ -262,8 +262,8 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
       const r = async (c) => (c === 'TWD' ? 1 : Number(await api.rate(c, date)) || null);
       const [a, z] = await Promise.all([r(currency), r(book.currency)]);
       if (!alive) return;
-      if (a && z) { setRate(String(Math.round((a / z) * 1e6) / 1e6)); setRateNote('自動帶入台銀匯率，可以改'); } else setRateNote('抓不到匯率，請自己填');
-    })().catch(() => alive && setRateNote('抓不到匯率，請自己填'));
+      if (a && z) { setRate(String(Math.round((a / z) * 1e6) / 1e6)); setRateNote('已帶入臺灣銀行匯率，可修改'); } else setRateNote('無法取得匯率，請手動輸入');
+    })().catch(() => alive && setRateNote('無法取得匯率，請手動輸入'));
     return () => { alive = false; };
   }, [currency, date, book.currency, api]);
 
@@ -280,7 +280,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
     const it = isPay
       ? { ...original, amount: total, date, currency, rate: num(rate), note: note.trim() }
       : { kind: 'expense', title: title.trim() || '花費', cat, date, currency, amount: total, rate: num(rate), payer, shares: shareOf, note: note.trim(), ...(payers ? { payers } : {}) };
-    if (restPay < 0) throw new Error('大家付的加起來超過總額了');
+    if (restPay < 0) throw new Error('付款金額合計超過總額');
     if (isPay) it.shares = { [Object.keys(original.shares)[0]]: total };
     const err = checkItem(it);
     if (err) throw new Error(err);
@@ -295,7 +295,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
   const asOwn = !!own && !original && onlyMe; // 旅行裡只有我的：不放進大家的分帳本
   const save = () => run(async () => {
     const it = { ...build(), id: idRef.current };
-    if (related && iPay && !acc) throw new Error(isPay ? '請選帳戶' : '請選用什麼付');
+    if (related && iPay && !acc) throw new Error(isPay ? '請選擇帳戶' : '請選擇付款帳戶');
     const { id, ...body } = it;
     const work = async () => {
       if (asOwn) { own(await ledger.saveOwn(b, it, acc, catId), date); return; }
@@ -307,7 +307,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
     onClose();
   });
   const del = async () => {
-    if (await confirm(`刪除「${isPay ? '這筆還款' : original.title}」？${people.length > 1 ? '其他人那邊也會刪掉。' : ''}`, { ok: '刪除', danger: true }) && await run(async () => {
+    if (await confirm(`刪除「${isPay ? '此筆還款' : original.title}」？${people.length > 1 ? '其他成員的紀錄也會同步刪除。' : ''}`, { ok: '刪除', danger: true }) && await run(async () => {
       const work = async () => {
         await b.put('item', original.id, null, true);
         if (ledger?.has(original.id)) await ledger.sync(b, [{ id: original.id, item: null }]);
@@ -316,7 +316,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
     })) onClose();
   };
   const addPerson = async () => {
-    const n = await prompt('一起分的人叫什麼？', { ok: '加入', placeholder: '名字' });
+    const n = await prompt('新增成員', { ok: '新增', placeholder: '姓名' });
     if (!n?.trim()) return;
     const id = uuid();
     if (await run(() => b.put('person', id, { name: n.trim().slice(0, 20) }))) setWho((x) => new Set([...x, id]));
@@ -325,16 +325,16 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
   const say = (() => {
     if (isPay || !(total > 0) || !list.length) return null;
     const money = (v) => `${fmt(v, currency)}${currency !== book.currency && num(rate) > 0 ? `（約 ${fmt(round2(v * num(rate)), book.currency)}）` : ''}`;
-    if (onlyMe) return people.length > 1 && asOwn ? '只有你的，其他人看不到這筆' : null;
+    if (onlyMe) return people.length > 1 && asOwn ? '個人支出，其他成員不會看到' : null;
     const others = (payers ? people : list).filter((p) => p.id !== me).map((p) => p.name); const them = others.length <= 2 ? others.join('、') : '其他人';
     const paidMe = payers ? Number(payers[me] ?? 0) : payer === me ? total : 0; const diff = round2(paidMe - myShare);
-    if (diff > 0.005) return `${them} ${others.length > 1 ? '一共' : ''}要給你 ${money(diff)}`;
-    if (diff < -0.005) return `你要給 ${payers ? them : nameOf(payer)} ${money(-diff)}`;
-    return myShare > 0 ? '這筆你付的剛好是你的部分' : '這筆跟你沒關係';
+    if (diff > 0.005) return `待收 ${money(diff)}（${them}）`;
+    if (diff < -0.005) return `待還 ${money(-diff)}（${payers ? them : nameOf(payer)}）`;
+    return myShare > 0 ? '付款金額等於你的分攤，無需結算' : '你未參與此筆花費';
   })();
 
   return (
-    <Sheet title={isPay ? '還款' : original ? '修改' : '記一筆'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={isPay ? '還款' : original ? '編輯花費' : '新增花費'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         {isPay && <div className="card center"><b>{nameOf(original.payer)} 給 {nameOf(Object.keys(original.shares)[0])}</b></div>}
         <div className="row-flex it-amt" style={{ gap: 8 }}>
@@ -345,13 +345,13 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
         </div>
         {!isPay && (
           <>
-            <input className="input" maxLength={60} value={title} placeholder="買了什麼" aria-label="買了什麼" onChange={(e) => setTitle(e.target.value)} />
+            <input className="input" maxLength={60} value={title} placeholder="項目名稱" aria-label="項目名稱" onChange={(e) => setTitle(e.target.value)} />
             <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => chooseCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
             {people.length > 1 && (
-              <Group label="誰付的">
+              <Group label="付款人">
                 <div className="chips wrap">
                   {people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={!multi && payer === p.id} onClick={() => { setMulti(false); setPays({}); setPayer(p.id); }}>{nameOf(p.id)}</button>)}
-                  <button type="button" className="chip" aria-pressed={multi} onClick={() => { setMulti(true); setPayer(me); }}>一起付</button>
+                  <button type="button" className="chip" aria-pressed={multi} onClick={() => { setMulti(true); setPayer(me); }}>多人付款</button>
                 </div>
               </Group>
             )}
@@ -359,31 +359,31 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
               <div className="list">
                 {people.map((p) => (
                   <div key={p.id} className="item">
-                    <span className="grow">{nameOf(p.id)}付了</span>
+                    <span className="grow">{nameOf(p.id)}</span>
                     {p.id === payer ? <span className={`num ${restPay < 0 ? 'expense' : ''}`}>{fmt(restPay, currency)}</span>
-                      : <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${p.name}付了多少`} value={pays[p.id] ?? ''} placeholder="0" onChange={(e) => setPays({ ...pays, [p.id]: e.target.value })} />}
+                      : <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${p.name}付款金額`} value={pays[p.id] ?? ''} placeholder="0" onChange={(e) => setPays({ ...pays, [p.id]: e.target.value })} />}
                   </div>
                 ))}
               </div>
             )}
           </>
         )}
-        {ledger && iPay && <Group label={isPay ? (receiver === me ? '收到哪裡' : '用什麼付') : '我用什麼付'}><PayWith ledger={ledger} value={acc} currency={currency} onChange={setAcc} /></Group>}
+        {ledger && iPay && <Group label={isPay ? (receiver === me ? '入帳帳戶' : '付款帳戶') : '我的付款帳戶'}><PayWith ledger={ledger} value={acc} currency={currency} onChange={setAcc} /></Group>}
         {!isPay && (
-          <Group label="分給誰">
+          <Group label="分攤成員">
             <div className="chips wrap">
               {people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={who.has(p.id)} onClick={() => toggle(p.id)}>{nameOf(p.id)}</button>)}
-              <button type="button" className="chip add" onClick={addPerson} disabled={busy}>＋ 加人</button>
+              <button type="button" className="chip add" onClick={addPerson} disabled={busy}>＋ 新增成員</button>
             </div>
             {list.length > 1 && (custom ? (
               <div className="list" style={{ marginTop: 8 }}>
                 {list.map((p) => (
                   <div key={p.id} className="item"><span className="grow">{nameOf(p.id)}</span>
-                    <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${nameOf(p.id)}的部分`} value={fixed[p.id] ?? ''} placeholder={fmt(shareOf[p.id] ?? 0, currency, { symbol: false })} onChange={(e) => setFixed({ ...fixed, [p.id]: e.target.value })} /></div>
+                    <input className="input num" style={{ width: 110 }} inputMode="decimal" aria-label={`${nameOf(p.id)}的分攤`} value={fixed[p.id] ?? ''} placeholder={fmt(shareOf[p.id] ?? 0, currency, { symbol: false })} onChange={(e) => setFixed({ ...fixed, [p.id]: e.target.value })} /></div>
                 ))}
               </div>
             ) : null)}
-{list.length > 1 && <div className="row-flex small muted" style={{ marginTop: 6 }}><span>{custom ? '沒填的人平分剩下的' : total > 0 ? `平分，每人 ${fmt(total / list.length, currency)}` : '平分'}</span><button type="button" className="link small" onClick={() => { setCustom(!custom); setFixed({}); }}>{custom ? '改回平分' : '每人不一樣'}</button></div>}
+{list.length > 1 && <div className="row-flex small muted" style={{ marginTop: 6 }}><span>{custom ? '未填寫者平分剩餘金額' : total > 0 ? `平均分攤，每人 ${fmt(total / list.length, currency)}` : '平均分攤'}</span><button type="button" className="link small" onClick={() => { setCustom(!custom); setFixed({}); }}>{custom ? '平均分攤' : '自訂金額'}</button></div>}
           </Group>
         )}
         {say && <div className="notice it-say">{say}</div>}
@@ -420,22 +420,22 @@ function SettleSheet({ b, nets, me, nameOf, ledger, onClose }) {
       if (ledger && acc && involves(it, me)) await ledger.sync(b, [{ id, item: { ...it, id }, accountId: acc }]);
     };
     await (ledger ? ledger.busyWith(work) : work());
-  }, '記好了');
+  }, '已記錄');
   const mineFirst = [...sugg].sort((x, y) => Number(y.from === me || y.to === me) - Number(x.from === me || x.to === me));
   return (
-    <Sheet title="誰要給誰" onClose={onClose}>
+    <Sheet title="結算" onClose={onClose}>
       <div className="form">
-        {mineIn && <Group label={nets[me] < 0 ? '我用什麼付' : '收到哪裡'}><PayWith ledger={ledger} value={acc} currency={book.currency} onChange={setAcc} /></Group>}
+        {mineIn && <Group label={nets[me] < 0 ? '付款帳戶' : '入帳帳戶'}><PayWith ledger={ledger} value={acc} currency={book.currency} onChange={setAcc} /></Group>}
         {sugg.length ? (
           <div className="list">
             {mineFirst.map((s, i) => (
               <div key={i} className="item">
                 <div className="main"><div className="title">{nameOf(s.from)} 給 {nameOf(s.to)}</div><div className="sub num">{fmt(s.amount, book.currency)}</div></div>
-                <button className="btn small primary" disabled={busy} onClick={() => pay(s)}>{s.to === me ? '收到了' : '給了'}</button>
+                <button className="btn small primary" disabled={busy} onClick={() => pay(s)}>{s.to === me ? '已收款' : '已還款'}</button>
               </div>
             ))}
           </div>
-        ) : <div className="card small muted center">都結清了</div>}
+        ) : <div className="card small muted center">已全部結清</div>}
       </div>
     </Sheet>
   );
@@ -454,9 +454,9 @@ function MembersSheet({ b, me, onClose }) {
             <div key={p.id} className="item">
               <div className="main"><div className="title">{p.name}{p.id === me ? '（你）' : ''}</div></div>
               <button className="link small" onClick={async () => {
-                const n = await prompt('改名字', { value: p.name });
+                const n = await prompt('編輯名稱', { value: p.name });
                 if (n && n.trim()) run(() => b.put('person', p.id, { name: n.trim().slice(0, 20) }));
-              }}>改名</button>
+              }}>編輯</button>
               {!used.has(p.id) && p.id !== me && (
                 <button className="link small" style={{ marginLeft: 10 }} onClick={async () => {
                   if (await confirm(`移除「${p.name}」？`, { ok: '移除', danger: true })) run(() => b.put('person', p.id, null, true));
@@ -465,7 +465,7 @@ function MembersSheet({ b, me, onClose }) {
             </div>
           ))}
         </div>
-        <Field label="先幫還沒加入的人建名字" hint="他用邀請連結打開時，選這個名字就好">
+        <Field label="預先新增成員" hint="對方開啟邀請連結後，選擇此名稱即可">
           <div className="row-flex" style={{ gap: 8 }}>
             <input className="input grow" maxLength={20} value={name} placeholder="名字" onChange={(e) => setName(e.target.value)} />
             <button className="btn" disabled={busy || !name.trim()} onClick={() => run(async () => { await b.put('person', uuid(), { name: name.trim() }); setName(''); })}>新增</button>
@@ -485,11 +485,11 @@ function BookSheet({ b, onClose, onSwitch, onDelete }) {
     <Sheet title="分帳本設定" onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="結算幣別" hint="大家欠多少用這個幣別算；每筆花費可以用不同幣別記">
+        <Field label="結算幣別" hint="結算金額以此幣別計算，每筆花費可使用不同幣別">
           <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
-        {currency !== b.book.currency && <p className="small muted" style={{ margin: 0 }}>改幣別後，已經記的外幣花費匯率不會自動重算。</p>}
-        <button type="button" className="btn block" onClick={onSwitch}>我不是這個人（重新選）</button>
+        {currency !== b.book.currency && <p className="small muted" style={{ margin: 0 }}>變更後，既有外幣花費的匯率不會重新計算。</p>}
+        <button type="button" className="btn block" onClick={onSwitch}>重新選擇身分</button>
         {onDelete && <button type="button" className="btn danger block" onClick={onDelete}>刪除分帳本</button>}
       </div>
     </Sheet>
@@ -516,7 +516,7 @@ export function GuestSplit({ api, token }) {
       <SplitBookView api={api} token={token} me={me} setMe={setMe}
         footer={(
           <div className="card small center" style={{ marginTop: 12 }}>
-            你現在是訪客，不用註冊也能記。想記自己的帳？
+            目前以訪客身分使用。註冊後可管理個人帳目。
             <div style={{ marginTop: 8 }}><button className="btn small" onClick={() => { location.hash = ''; location.reload(); }}>註冊 Mountney</button></div>
           </div>
         )} />

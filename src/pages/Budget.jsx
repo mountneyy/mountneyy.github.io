@@ -23,7 +23,7 @@ export function Meter({ label, m, per, compact = false, onClick }) {
       <div className="small row-flex" style={{ gap: 8 }}>
         {m.over
           ? <span className="grow" style={{ color: 'var(--expense)', fontWeight: 600 }}>超支 {fmt(-m.left)}</span>
-          : <span className="grow muted">還剩 <b className="num" style={{ color: m.level === 'warn' ? 'var(--warn)' : 'var(--ink)' }}>{fmt(m.left)}</b></span>}
+          : <span className="grow muted">剩餘 <b className="num" style={{ color: m.level === 'warn' ? 'var(--warn)' : 'var(--ink)' }}>{fmt(m.left)}</b></span>}
         {!m.over && per?.n ? <span className="muted">{per.text} <b className="num" style={{ color: 'var(--ink)' }}>{fmt(Math.floor(m.left / per.n))}</b></span> : null}
         {!per?.n && <span className="muted">{Math.round(m.ratio * 100)}%</span>}
       </div>
@@ -47,8 +47,8 @@ function useBudgetNumbers(month) {
   return {
     b, s, ys, year,
     mt: meter(s.normal, b.total), me: meter(ys.exception, b.exceptionYear),
-    perDay: days ? { n: days, text: '每天可花' } : null,
-    perMonth: months ? { n: months, text: '之後每月可用' } : null,
+    perDay: days ? { n: days, text: '每日可用' } : null,
+    perMonth: months ? { n: months, text: '每月可用' } : null,
   };
 }
 
@@ -59,7 +59,7 @@ export function BudgetCard({ month }) {
   if (!mt && !me) {
     return (
       <button type="button" className="card row-flex" style={{ border: 0, textAlign: 'left', gap: 12 }} onClick={() => go('budget')}>
-        <Tile name="wallet" /><span className="grow"><b>設定預算</b><div className="small muted">掌握每個月還能花多少</div></span>
+        <Tile name="wallet" /><span className="grow"><b>設定預算</b><div className="small muted">掌握每月剩餘額度</div></span>
         <Icon name="chev" className="chev" />
       </button>
     );
@@ -72,7 +72,7 @@ export function BudgetCard({ month }) {
   );
 }
 
-function MoneyInput({ value, onCommit, label, placeholder = '不設' }) {
+function MoneyInput({ value, onCommit, label, placeholder = '未設定' }) {
   const [v, setV] = useState(value ? String(value) : '');
   const commit = () => { const n = Math.round(Number(v.replace(/[,\s$]/g, ''))); onCommit(n > 0 ? n : 0); setV(n > 0 ? String(n) : ''); };
   return (
@@ -105,25 +105,25 @@ export default function Budget() {
       <PeriodNav mode="month" value={month} onChange={setMonth} label={monthLabel(month)} center />
 
       {(mt || (data.useExc && me)) && (
-        <Section title="狀況">
+        <Section title="使用狀況">
           <div className="card" style={{ display: 'grid', gap: 16 }}>
             <Meter label={`${monthLabel(month)}一般支出`} m={mt} per={perDay} />
             {data.useExc && <Meter label={`${year} 年例外`} m={me} per={perMonth} />}
           </div>
         </Section>
       )}
-      <Section title="想花多少">
+      <Section title="總預算">
         <div className="list">
-          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">每個月</div><div className="sub">{avg.total > 0 ? `平常花 ${fmt(avg.total)}` : data.useExc ? '不含例外' : ''}</div></div>
+          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">每月</div><div className="sub">{avg.total > 0 ? `近期月平均 ${fmt(avg.total)}` : data.useExc ? '不含例外' : ''}</div></div>
             <MoneyInput key={`t${b.total}`} label="一般支出每月預算" value={b.total} onCommit={(n) => n !== b.total && save({ total: n })} /></div>
           {data.useExc && (
-            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外，一整年</div><div className="sub">今年花了 {fmt(ys.exception)}</div></div>
+            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外（全年）</div><div className="sub">今年已支出 {fmt(ys.exception)}</div></div>
               <MoneyInput key={`e${b.exceptionYear}`} label="例外每年預算" value={b.exceptionYear} onCommit={(n) => n !== b.exceptionYear && save({ exceptionYear: n })} /></div>
           )}
         </div>
       </Section>
 
-      <Section title={<>個別分類（可以不設）{catTotal > 0 && <span className="num small muted" style={{ marginLeft: 'auto', fontWeight: 400 }}>合計 {fmt(catTotal)}{b.total > 0 && catTotal > b.total ? '（超過總預算）' : ''}</span>}</>}>
+      <Section title={<>分類預算（選填）{catTotal > 0 && <span className="num small muted" style={{ marginLeft: 'auto', fontWeight: 400 }}>合計 {fmt(catTotal)}{b.total > 0 && catTotal > b.total ? '（超過總預算）' : ''}</span>}</>}>
         <div className="list">
           {roots.map((n) => {
             const m = meter(s.byRoot.get(n.id) ?? 0, b.categories[n.id]);
@@ -131,7 +131,7 @@ export default function Budget() {
               <div key={n.id} className="item" style={{ display: 'grid', gap: 8 }}>
                 <div className="row-flex" style={{ gap: 12 }}>
                   <Tile name={categoryIcon(data.tree, n.id)} />
-                  <div className="main"><div className="title">{n.name}</div>{!m && <div className="sub">{avg.by.get(n.id) > 0 ? `平常一個月 ${fmt(Math.round(avg.by.get(n.id)))}` : '最近沒有花'}</div>}</div>
+                  <div className="main"><div className="title">{n.name}</div>{!m && <div className="sub">{avg.by.get(n.id) > 0 ? `近期月平均 ${fmt(Math.round(avg.by.get(n.id)))}` : '近期無支出'}</div>}</div>
                   <MoneyInput key={`${n.id}${b.categories[n.id] ?? 0}`} label={`${n.name}每月預算`} value={b.categories[n.id]} onCommit={(v) => v !== (b.categories[n.id] ?? 0) && setCat(n.id, v)} />
                 </div>
                 {m && <Meter label="" m={m} per={perDay} compact />}
@@ -140,7 +140,7 @@ export default function Budget() {
           })}
         </div>
       </Section>
-      <Section title="存錢"><div className="list"><Item left={<Tile name="star" />} title="存錢目標" sub={(data.settings.goals ?? []).length ? `${data.settings.goals.length} 個` : '想買什麼，看還差多少'} onClick={() => go('goals')} /></div></Section>
+      <Section title="儲蓄"><div className="list"><Item left={<Tile name="star" />} title="儲蓄目標" sub={(data.settings.goals ?? []).length ? `${data.settings.goals.length} 個` : '設定目標金額並追蹤進度'} onClick={() => go('goals')} /></div></Section>
     </Page>
   );
 }

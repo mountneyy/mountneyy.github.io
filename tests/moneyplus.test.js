@@ -58,7 +58,7 @@ describe('Money+ 匯入', () => {
   });
 
   test('不是 Money+ 的檔案會說清楚', () => {
-    expect(() => analyzeMoneyPlus(parseCSV('a,b\n1,2'))).toThrow('不像 Money+');
+    expect(() => analyzeMoneyPlus(parseCSV('a,b\n1,2'))).toThrow('無法辨識為 Money+');
   });
 
   test('幣別跟帳戶對不起來的列不匯入', () => {

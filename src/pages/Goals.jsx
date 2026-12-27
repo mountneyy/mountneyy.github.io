@@ -29,7 +29,7 @@ export function GoalCard({ goal, p, onClick, compact = false }) {
         <span className="grow" style={{ textAlign: 'left' }}>
           <b>{goal.name}</b>
           <span className="small muted" style={{ display: 'block' }}>
-            {p.done ? '達成了！' : p.late ? '已經過了期限' : goal.deadline ? `${goal.deadline.replace('-', ' 年 ')} 月前` : '沒有期限'}
+            {p.done ? '已達成' : p.late ? '已逾期' : goal.deadline ? `${goal.deadline.replace('-', ' 年 ')} 月前` : '未設定期限'}
           </span>
         </span>
         <span className="num small" style={{ textAlign: 'right' }}><b>{fmt(p.current)}</b><span className="muted"> / {fmt(p.target)}</span></span>
@@ -39,8 +39,8 @@ export function GoalCard({ goal, p, onClick, compact = false }) {
       </div>
       {!compact && (
         <div className="small row-flex">
-          <span className="grow muted">{pct}%{p.done ? '' : ` · 還差 ${fmt(p.left)}`}</span>
-          {p.perMonth != null && <span className="muted">每月要存 <b className="num" style={{ color: 'var(--ink)' }}>{fmt(p.perMonth)}</b></span>}
+          <span className="grow muted">{pct}%{p.done ? '' : ` · 尚差 ${fmt(p.left)}`}</span>
+          {p.perMonth != null && <span className="muted">每月需存 <b className="num" style={{ color: 'var(--ink)' }}>{fmt(p.perMonth)}</b></span>}
         </div>
       )}
     </button>
@@ -63,7 +63,7 @@ function GoalSheet({ original, onClose }) {
     const target = Math.round(Number(String(f.target).replace(/[,\s$]/g, '')));
     if (!f.name.trim()) return setErr('請輸入名稱');
     if (!(target > 0)) return setErr('請輸入目標金額');
-    if (mode === 'account' && !f.accountIds.length) return setErr('請選至少一個帳戶');
+    if (mode === 'account' && !f.accountIds.length) return setErr('請至少選擇一個帳戶');
     const row = {
       id: f.id, name: f.name.trim().slice(0, 30), target, deadline: f.deadline || null, icon: f.icon,
       accountIds: mode === 'account' ? f.accountIds : [], saved: mode === 'manual' ? Math.max(0, Number(String(f.saved).replace(/[,\s$]/g, '')) || 0) : 0,
@@ -77,14 +77,14 @@ function GoalSheet({ original, onClose }) {
   }
   const ICONS = ['star', 'plane', 'gift', 'phone', 'car', 'bank', 'heart', 'shirt'];
   return (
-    <Sheet title={original ? '修改目標' : '新增目標'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={original ? '編輯目標' : '新增目標'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={30} placeholder="例如：日本旅費" onChange={set('name')} /></Field>
         <div className="grid2">
-          <Field label="要存多少"><input className="input num" inputMode="numeric" value={f.target} placeholder="60000" onChange={set('target')} /></Field>
-          <Field label="什麼時候前" hint="可不填"><input className="input" type="month" value={f.deadline ?? ''} onChange={set('deadline')} /></Field>
+          <Field label="目標金額"><input className="input num" inputMode="numeric" value={f.target} placeholder="60000" onChange={set('target')} /></Field>
+          <Field label="目標日期" hint="選填"><input className="input" type="month" value={f.deadline ?? ''} onChange={set('deadline')} /></Field>
         </div>
-        <Group label="現在存了多少"><Seg label="現在存了多少" value={mode} onChange={setMode} options={[{ value: 'manual', label: '我自己填' }, { value: 'account', label: '看帳戶有多少' }]} /></Group>
+        <Group label="進度計算"><Seg label="進度計算" value={mode} onChange={setMode} options={[{ value: 'manual', label: '手動輸入' }, { value: 'account', label: '連結帳戶餘額' }]} /></Group>
         {mode === 'account' ? (
           <div className="list">
             {data.accounts.filter((a) => !a.hidden && a.type !== 'credit_card' && a.type !== 'friends_owe' && a.type !== 'loan').map((a) => (
@@ -95,7 +95,7 @@ function GoalSheet({ original, onClose }) {
             ))}
           </div>
         ) : (
-          <Field label="已經存了" hint="之後按「存一筆」加上去"><input className="input num" inputMode="numeric" value={f.saved} placeholder="0" onChange={set('saved')} /></Field>
+          <Field label="已存金額" hint="之後可用「存入」累加"><input className="input num" inputMode="numeric" value={f.saved} placeholder="0" onChange={set('saved')} /></Field>
         )}
         <div className="iconpick" role="radiogroup" aria-label="圖示">
           {ICONS.map((n) => <button key={n} type="button" className="ip" role="radio" aria-checked={f.icon === n} onClick={() => setF((x) => ({ ...x, icon: n }))}><Tile name={n} size={36} /></button>)}
@@ -115,20 +115,20 @@ export default function Goals() {
   const [edit, setEdit] = useState(null);
 
   async function addSaved(goal) {
-    const v = await prompt(`「${goal.name}」存入多少？`, { placeholder: '金額', inputMode: 'numeric' });
+    const v = await prompt(`存入「${goal.name}」`, { placeholder: '金額', inputMode: 'numeric' });
     const n = Math.round(Number(String(v ?? '').replace(/[,\s$]/g, '')));
     if (!n) return;
     const next = (data.settings.goals ?? []).map((g) => (g.id === goal.id ? { ...g, saved: Math.max(0, (Number(g.saved) || 0) + n) } : g));
-    run(() => actions.updateSettings({ goals: next }), n > 0 ? `已存入 ${fmt(n)}` : `已扣掉 ${fmt(-n)}`);
+    run(() => actions.updateSettings({ goals: next }), n > 0 ? `已存入 ${fmt(n)}` : `已提取 ${fmt(-n)}`);
   }
 
   return (
-    <Page title="存錢目標" onBack={() => back('budget')} right={<button className="iconbtn" aria-label="新增目標" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
-      {goals.length === 0 && <Empty pose="hamster_cheeks" title="想存錢買什麼？" action={<button type="button" className="btn primary" onClick={() => setEdit({})}>新增目標</button>}>例如「日本旅費 60,000，明年 3 月前」，會算出每個月要存多少</Empty>}
+    <Page title="儲蓄目標" onBack={() => back('budget')} right={<button className="iconbtn" aria-label="新增目標" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
+      {goals.length === 0 && <Empty pose="hamster_cheeks" title="尚無儲蓄目標" action={<button type="button" className="btn primary" onClick={() => setEdit({})}>新增目標</button>}>設定目標金額與日期，自動計算每月需存金額</Empty>}
       {goals.map(({ goal, p }) => (
         <div key={goal.id} className="goal-wrap">
           <GoalCard goal={goal} p={p} onClick={() => setEdit({ original: goal })} />
-          {!p.linked && !p.done && <button className="btn small" aria-label={`${goal.name}存一筆`} onClick={() => addSaved(goal)}>存一筆</button>}
+          {!p.linked && !p.done && <button className="btn small" aria-label={`存入${goal.name}`} onClick={() => addSaved(goal)}>存入</button>}
         </div>
       ))}
       {edit && <GoalSheet original={edit.original} onClose={() => setEdit(null)} />}
