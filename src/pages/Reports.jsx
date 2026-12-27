@@ -101,13 +101,11 @@ export default function Reports() {
 
   return (
     <Page title="報表">
-      <Seg value={rs.view} onChange={(v) => set({ view: v })} options={[{ value: 'cat', label: '分類報表' }, { value: 'trend', label: '收支趨勢' }]} />
-
+      <div className="utabs" role="tablist">
+        {[['expense', '支出'], ['income', '收入'], ['trend', '趨勢']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={(rs.view === 'trend' ? 'trend' : kind) === v} onClick={() => set(v === 'trend' ? { view: 'trend' } : { view: 'cat', kind: v })}>{l}</button>)}
+      </div>
       {rs.view === 'cat' ? (
         <>
-          <div className="utabs" role="tablist">
-            {[['expense', '支出'], ['income', '收入']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={kind === v} onClick={() => set({ kind: v })}>{l}</button>)}
-          </div>
           <div className="row-flex period-row">
             <PeriodBar rs={rs} set={set} label={label} />
             <PeriodUnit rs={rs} set={set} />

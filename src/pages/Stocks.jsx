@@ -8,7 +8,7 @@ import { allocation, currencyOfMarket, dayChange, priceFreshness, defaultSettleD
 import { fmt, pct, round2, shares as fmtShares } from '../lib/money.js';
 import { dayLabel, todayStr, updatedLabel } from '../lib/dates.js';
 
-const SIDE = { opening: '期初持股', buy: '買進', sell: '賣出' };
+const SIDE = { opening: '原本就有', buy: '買進', sell: '賣出' };
 
 /** 股價什麼時候更新：「股價 11/26 · 更新於 今天 13:50」；舊資料沒有更新時間就只顯示股價日期 */
 function priceStamp(rows, { short = false } = {}) {
@@ -37,13 +37,13 @@ export function TradeSheet({ original, initial = {}, onClose }) {
   const brk0 = data.accById.get(firstBrk);
   const st = data.settings;
   const market0 = src.market ?? marketOfAccount(brk0);
+  const settleOf = (m) => (m === 'US' ? st.settlementUS : st.settlementTW) ?? data.stock_trades.findLast?.((t) => t.settlement_account_id && t.market === m)?.settlement_account_id ?? null;
   const [f, setF] = useState({
     side: src.side ?? 'buy', brokerage_account_id: firstBrk, market: market0,
     symbol: src.symbol ?? '', name: src.name ?? '', kind: src.kind ?? 'stock', trade_date: src.trade_date ?? todayStr(),
     settle_date: src.settle_date ?? '', shares: src.shares != null ? String(src.shares) : '', price: src.price != null ? String(src.price) : '',
     fee: src.fee != null ? String(src.fee) : '', tax: src.tax != null ? String(src.tax) : '',
-    settlement_account_id: src.settlement_account_id ?? (market0 === 'US' ? st.settlementUS : st.settlementTW)
-      ?? data.stock_trades.findLast?.((t) => t.settlement_account_id && t.market === market0)?.settlement_account_id ?? null,
+    settlement_account_id: src.settlement_account_id ?? settleOf(market0),
     settle_amount: src.settle_amount != null ? String(src.settle_amount) : '', order_no: src.order_no ?? '', note: src.note ?? '',
   });
   const [touched, setTouched] = useState({ fee: src.fee != null, tax: src.tax != null, settle: !!src.settle_date, name: !!src.name, kind: !!src.kind });
@@ -63,84 +63,101 @@ export function TradeSheet({ original, initial = {}, onClose }) {
     settle_date: touched.settle ? f.settle_date : defaultSettleDate(f.trade_date, f.market === 'US' ? st.usSettleDays : st.twSettleDays),
   };
   const settleAcc = data.accById.get(f.settlement_account_id);
+  const [initialSettle] = useState(() => !!f.settlement_account_id); // 已經知道扣哪個帳戶，就收進「其他」
+  const [more, setMore] = useState(!!original);
   const net = gross > 0 ? tradeNetAmount({ ...view, shares: Number(f.shares), price: Number(f.price) }) : 0;
   const currency = currencyOfMarket(f.market); // 美股一律美金計價，台幣交割時用交割金額或匯率換算
   const cross = settleAcc && settleAcc.currency !== currency;
 
   function changeBrokerage(id) {
-    const a = data.accById.get(id);
-    setF((x) => ({ ...x, brokerage_account_id: id, market: marketOfAccount(a) }));
+    const m = marketOfAccount(data.accById.get(id));
+    setF((x) => ({ ...x, brokerage_account_id: id, market: m, ...(m !== x.market ? { symbol: '', name: '', settlement_account_id: settleOf(m) } : {}) }));
   }
+  // 手上有的：點一下就帶入，不用打代號
+  const held = [...data.positions.values()].filter((p) => p.shares > 1e-9 && p.accountId === f.brokerage_account_id);
+  const pickHeld = (p) => { setErr(''); setF((x) => ({ ...x, symbol: p.symbol, name: p.name ?? '', kind: p.kind ?? x.kind, market: p.market })); setTouched((t) => ({ ...t, name: false, kind: !!p.kind })); };
+  const mineNow = (data.positions.get(`${f.brokerage_account_id}|${f.market}|${sym}`)?.shares ?? 0) + (original?.side === 'sell' && original.symbol === sym ? Number(original.shares) : 0);
+  const nowPrice = data.holdings.find((h) => h.symbol === sym && h.market === f.market && h.priceSource !== 'cost')?.price ?? null;
 
   async function save() {
-    if (!f.brokerage_account_id) return setErr('請先在「帳戶」新增一個證券戶（例如：國泰台股）');
+    if (!f.brokerage_account_id) return setErr('請先到「帳戶」新增一個證券戶');
     if (!/^[A-Z0-9.\-]{1,12}$/.test(sym)) return setErr('請輸入股票代號（例如 2330、0050、VOO）');
     if (!(Number(f.shares) > 0)) return setErr('請輸入股數');
-    if (!(Number(f.price) >= 0) || f.price === '') return setErr(f.side === 'opening' ? '請輸入均價' : '請輸入成交價');
-    if (f.side !== 'opening' && !f.settlement_account_id) return setErr('請選擇交割戶（扣款／入帳的銀行帳戶）');
+    if (!(Number(f.price) >= 0) || f.price === '') return setErr(f.side === 'opening' ? '請輸入平均買在多少' : '請輸入一股多少');
+    if (f.side !== 'opening' && !f.settlement_account_id) return setErr('請選擇扣款或入帳的銀行帳戶');
     if (f.side === 'sell') {
       const pos = data.positions.get(`${f.brokerage_account_id}|${f.market}|${sym}`);
       const held = (pos?.shares ?? 0) + (original?.side === 'sell' ? Number(original.shares) : 0);
       if (Number(f.shares) > held + 1e-9 && !(await confirm(`目前只有 ${fmtShares(held)} 股，確定要賣 ${f.shares} 股？`))) return;
     }
-    const ok = await run(() => actions.saveTrade({ ...view, currency, symbol: sym, pending_item_id: initial.pending_item_id }, original), original ? '已更新' : '已記錄成交');
+    const ok = await run(() => actions.saveTrade({ ...view, currency, symbol: sym, pending_item_id: initial.pending_item_id }, original), original ? '已更新' : '已記好');
     if (ok) onClose();
   }
   async function remove() {
-    if (!(await confirm('刪除這筆成交？交割戶的扣款／入帳也會一起刪除。', { ok: '刪除', danger: true }))) return;
+    if (!(await confirm('刪除這筆買賣？銀行帳戶的扣款或入帳也會一起刪除。', { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.deleteTrade(original), '已刪除')) onClose();
   }
 
   return (
-    <Sheet title={original ? '修改成交' : initial.pending_item_id ? '確認券商成交' : '記錄成交'} onClose={onClose} onSave={save} saving={busy} full>
-      <Seg value={f.side} onChange={set('side')} options={[{ value: 'buy', label: '買進' }, { value: 'sell', label: '賣出' }, { value: 'opening', label: '期初持股' }]} />
-      {f.side === 'opening' && <div className="notice">以目前股數與均價建立持股，不產生交割款。</div>}
+    <Sheet title={original ? '修改這筆買賣' : initial.pending_item_id ? '確認這筆買賣' : '買賣股票'} onClose={onClose} onSave={save} saving={busy} full>
+      <Seg value={f.side} onChange={set('side')} options={[{ value: 'buy', label: '買進' }, { value: 'sell', label: '賣出' }, { value: 'opening', label: '原本就有' }]} />
+      {f.side === 'opening' && <div className="notice">把手上已經有的加進來，不會扣錢。</div>}
       <div className="form">
-        <Field label="證券戶">
-          {brokerages.length ? (
-            <select className="input" value={f.brokerage_account_id ?? ''} onChange={(e) => changeBrokerage(e.target.value)}>
-              {brokerages.map((a) => <option key={a.id} value={a.id}>{a.name}（{a.currency}）</option>)}
-            </select>
-          ) : <div className="notice warn">還沒有證券戶，請先到「帳戶」新增，類型選「證券戶」。</div>}
-        </Field>
-        <div className="grid2">
-          <Field label="代號"><input className="input" value={f.symbol} onChange={set('symbol')} placeholder={f.market === 'US' ? 'VOO' : '2330'} autoCapitalize="characters" /></Field>
-          <Field label="名稱"><input className="input" value={view.name} onChange={set('name')} placeholder="選填" /></Field>
-        </div>
-        <div className="grid2">
-          <Field label="市場"><select className="input" value={f.market} onChange={set('market')}><option value="TW">台股</option><option value="US">美股（複委託）</option></select></Field>
-          <Field label="種類"><select className="input" value={view.kind} onChange={set('kind')}><option value="stock">股票</option><option value="etf">ETF</option></select></Field>
-        </div>
-        <div className="grid2">
-          <Field label={f.side === 'opening' ? '基準日' : '成交日'}><input className="input" type="date" value={f.trade_date} onChange={set('trade_date')} /></Field>
-          {f.side !== 'opening' && <Field label="交割日"><input className="input" type="date" value={view.settle_date} onChange={set('settle_date')} /></Field>}
-        </div>
+        {!brokerages.length && <div className="notice warn">還沒有證券戶，先到「帳戶」新增，選「證券戶」。</div>}
+        {brokerages.length > 1 && (brokerages.length <= 3
+          ? <Seg label="證券戶" value={f.brokerage_account_id} onChange={changeBrokerage} options={brokerages.map((a) => ({ value: a.id, label: a.name }))} />
+          : <Field label="證券戶"><select className="input" value={f.brokerage_account_id ?? ''} onChange={(e) => changeBrokerage(e.target.value)}>{brokerages.map((a) => <option key={a.id} value={a.id}>{a.name}（{a.currency}）</option>)}</select></Field>)}
+        {!original && f.side !== 'opening' && held.length > 0 && (
+          <div className="chips" role="group" aria-label="手上有的">
+            {held.map((p) => <button key={p.key} type="button" className="chip" aria-pressed={sym === p.symbol} onClick={() => pickHeld(p)}>{p.name || data.priceBook.name(p.market, p.symbol) || p.symbol}</button>)}
+          </div>
+        )}
+        <Field label="股票代號" hint={view.name || undefined}><input className="input" value={f.symbol} onChange={set('symbol')} placeholder={f.market === 'US' ? '例如 VOO' : '例如 2330'} autoCapitalize="characters" /></Field>
         <div className="grid2">
           <Field label="股數" hint={f.market === 'TW' ? '一張＝1000 股' : ''}><input className="input num" inputMode="decimal" value={f.shares} onChange={set('shares')} /></Field>
-          <Field label={f.side === 'opening' ? `均價（${currency}）` : `成交價（${currency}）`}><input className="input num" inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
+          <Field label={`${f.side === 'opening' ? '平均買在多少' : '一股多少'}${currency === 'TWD' ? '' : `（${currency}）`}`}><input className="input num" inputMode="decimal" value={f.price} placeholder={nowPrice ? `現在 ${nowPrice}` : ''} onChange={set('price')} /></Field>
         </div>
+        {f.side === 'sell' && mineNow > 0 && <button type="button" className="chip" style={{ justifySelf: 'start' }} aria-pressed={Number(f.shares) === mineNow} onClick={() => set('shares')(String(mineNow))}>全部賣掉（{fmtShares(mineNow)} 股）</button>}
+        <Field label={f.side === 'opening' ? '從哪天開始算' : '哪一天'}><input className="input" type="date" value={f.trade_date} onChange={set('trade_date')} /></Field>
         {f.side !== 'opening' && (
           <>
-            <div className="grid2">
-              <Field label="手續費" hint={f.market === 'TW' && !touched.fee ? '已估算' : ''}><input className="input num" inputMode="decimal" value={view.fee} onChange={set('fee')} /></Field>
-              <Field label="交易稅" hint={f.market === 'TW' && f.side === 'sell' && !touched.tax ? '已估算' : ''}><input className="input num" inputMode="decimal" value={view.tax} onChange={set('tax')} disabled={f.side === 'buy'} /></Field>
-            </div>
-            <Field label="交割戶"><AccountSelect value={f.settlement_account_id} onChange={set('settlement_account_id')} filter={(a) => a.type === 'bank'} placeholder="選擇交割戶" /></Field>
+            {(!settleAcc || !initialSettle) && <Field label={f.side === 'buy' ? '從哪個銀行帳戶扣' : '錢進哪個銀行帳戶'}><AccountSelect value={f.settlement_account_id} onChange={set('settlement_account_id')} filter={(a) => a.type === 'bank'} placeholder="選擇銀行帳戶" /></Field>}
             {cross && (
-              <Field label={`實際${f.side === 'buy' ? '扣款' : '入帳'}（${settleAcc.currency}）`} hint="依對帳單，留空以匯率換算">
+              <Field label={`實際${f.side === 'buy' ? '扣了' : '進來'}多少（${settleAcc.currency}）`} hint="看對帳單，不填就用匯率算">
                 <input className="input num" inputMode="decimal" value={f.settle_amount} onChange={set('settle_amount')} />
               </Field>
             )}
-            <div className="notice">
-              {f.side === 'buy' ? '交割扣款' : '交割入帳'} <b className="num">{fmt(net, currency)}</b>{cross ? `（${settleAcc.currency} 交割）` : ''}
-              （{f.side === 'buy' ? '價金＋手續費' : '價金－手續費－稅'}）
-            </div>
-            <Field label="委託書號" hint="選填"><input className="input" value={f.order_no} onChange={set('order_no')} /></Field>
+            {gross > 0 && (
+              <div className="notice">
+                {f.side === 'buy' ? '會扣' : '會進來'} <b className="num">{fmt(net, currency)}</b>{settleAcc ? `，${f.side === 'buy' ? '從' : '進'}「${settleAcc.name}」` : ''}{Number(view.fee) > 0 ? `，手續費 ${fmt(view.fee, currency)}` : ''}{f.side === 'sell' && Number(view.tax) > 0 ? `、稅 ${fmt(view.tax, currency)}` : ''}
+              </div>
+            )}
           </>
         )}
-        <Field label="備註"><input className="input" value={f.note} onChange={set('note')} /></Field>
+        <button type="button" className="adv-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span>{f.side === 'opening' ? '名稱、備註' : '手續費、扣款帳戶、備註'}</span><Icon name="chev" className={`chev ${more ? 'up' : 'down'}`} /></button>
+        {more && (
+          <>
+            {f.side !== 'opening' && (
+              <>
+                <div className="grid2">
+                  <Field label="手續費" hint={f.market === 'TW' && !touched.fee ? '自動算的' : ''}><input className="input num" inputMode="decimal" value={view.fee} onChange={set('fee')} /></Field>
+                  {f.side === 'sell' && <Field label="交易稅" hint={f.market === 'TW' && !touched.tax ? '自動算的' : ''}><input className="input num" inputMode="decimal" value={view.tax} onChange={set('tax')} /></Field>}
+                </div>
+                {settleAcc && initialSettle && <Field label={f.side === 'buy' ? '從哪個銀行帳戶扣' : '錢進哪個銀行帳戶'}><AccountSelect value={f.settlement_account_id} onChange={set('settlement_account_id')} filter={(a) => a.type === 'bank'} placeholder="選擇銀行帳戶" /></Field>}
+                <Field label={f.side === 'buy' ? '哪天扣款' : '哪天入帳'} hint="交割日"><input className="input" type="date" value={view.settle_date} onChange={set('settle_date')} /></Field>
+              </>
+            )}
+            <Field label="股票名稱" hint="查不到才要填"><input className="input" value={view.name} onChange={set('name')} /></Field>
+            <div className="grid2">
+              <Field label="台股還是美股"><select className="input" value={f.market} onChange={set('market')}><option value="TW">台股</option><option value="US">美股</option></select></Field>
+              <Field label="種類"><select className="input" value={view.kind} onChange={set('kind')}><option value="stock">股票</option><option value="etf">ETF</option></select></Field>
+            </div>
+            {f.side !== 'opening' && <Field label="委託書號" hint="可不填"><input className="input" value={f.order_no} onChange={set('order_no')} /></Field>}
+            <Field label="備註"><input className="input" value={f.note} onChange={set('note')} /></Field>
+          </>
+        )}
         {err && <div className="error" role="alert">{err}</div>}
-        {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除這筆成交</button>}
+        {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除這筆買賣</button>}
       </div>
     </Sheet>
   );
@@ -157,11 +174,16 @@ export function DividendSheet({ original, initial = {}, onClose }) {
   const txn = original ? data.transactions.find((t) => t.id === original.transaction_id) : null;
   const src = original ?? initial;
   const brk = data.accById.get(src.brokerage_account_id ?? brokerages[0]?.id);
+  // 入帳帳戶：上次股利進哪就帶哪，沒有就用買賣股票的銀行帳戶
+  const lastDeposit = (m) => {
+    const d = data.dividends.filter((x) => x.market === m).sort((a, b) => b.pay_date.localeCompare(a.pay_date))[0];
+    return data.transactions.find((t) => t.id === d?.transaction_id)?.account_id ?? (m === 'US' ? data.settings.settlementUS : data.settings.settlementTW) ?? data.stock_trades.findLast?.((t) => t.settlement_account_id && t.market === m)?.settlement_account_id ?? null;
+  };
   const [f, setF] = useState({
     brokerage_account_id: brk?.id ?? null, market: src.market ?? marketOfAccount(brk), symbol: src.symbol ?? '',
     pay_date: src.pay_date ?? todayStr(), gross: src.gross != null ? String(src.gross) : '', withholding: src.withholding != null ? String(src.withholding) : '',
     nhi_premium: src.nhi_premium != null ? String(src.nhi_premium) : '',
-    deposit_account_id: txn?.account_id ?? src.deposit_account_id ?? null, note: src.note ?? '',
+    deposit_account_id: txn?.account_id ?? src.deposit_account_id ?? lastDeposit(src.market ?? marketOfAccount(brk)), note: src.note ?? '',
     pending_item_id: original ? null : src.pending_item_id ?? null,
   });
   const [err, setErr] = useState('');
@@ -175,9 +197,9 @@ export function DividendSheet({ original, initial = {}, onClose }) {
   async function save() {
     if (!f.brokerage_account_id) return setErr('請先新增證券戶');
     if (!f.symbol.trim()) return setErr('請輸入代號');
-    if (!(gross > 0)) return setErr('請輸入股利總額');
-    if (!f.deposit_account_id) return setErr('請選擇入帳帳戶');
-    const ok = await run(() => actions.saveDividend({ ...f, currency: divCur, withholding: wh, nhi_premium: nhi }, original), original ? '已更新' : '已記錄股利');
+    if (!(gross > 0)) return setErr('請輸入股利多少');
+    if (!f.deposit_account_id) return setErr('請選擇錢進哪個帳戶');
+    const ok = await run(() => actions.saveDividend({ ...f, currency: divCur, withholding: wh, nhi_premium: nhi }, original), original ? '已更新' : '已記好');
     if (ok) onClose();
   }
   async function remove() {
@@ -185,27 +207,27 @@ export function DividendSheet({ original, initial = {}, onClose }) {
     if (await run(() => actions.deleteDividend(original), '已刪除')) onClose();
   }
   return (
-    <Sheet title={original ? '修改股利' : '記錄股利'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={original ? '修改股利' : '記股利'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <Field label="證券戶">
-          <select className="input" value={f.brokerage_account_id ?? ''} onChange={(e) => { const a = data.accById.get(e.target.value); setF((x) => ({ ...x, brokerage_account_id: a.id, market: marketOfAccount(a) })); }}>
-            {brokerages.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </Field>
-        <div className="grid2">
-          <Field label="代號">
-            <input className="input" list="held-symbols" value={f.symbol} onChange={set('symbol')} autoCapitalize="characters" />
-            <datalist id="held-symbols">{held.map((p) => <option key={p.key} value={p.symbol}>{p.name}</option>)}</datalist>
+        {brokerages.length > 1 && (
+          <Field label="證券戶">
+            <select className="input" value={f.brokerage_account_id ?? ''} onChange={(e) => { const a = data.accById.get(e.target.value); const m = marketOfAccount(a); setF((x) => ({ ...x, brokerage_account_id: a.id, market: m, deposit_account_id: m !== x.market ? lastDeposit(m) : x.deposit_account_id })); }}>
+              {brokerages.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
           </Field>
-          <Field label="發放日"><input className="input" type="date" value={f.pay_date} onChange={set('pay_date')} /></Field>
-        </div>
-        <Field label={`股利總額（${divCur}）`}><input className="input num" inputMode="decimal" value={f.gross} onChange={set('gross')} /></Field>
+        )}
+        {!original && held.length > 0 && <div className="chips" role="group" aria-label="哪一檔">{held.map((p) => <button key={p.key} type="button" className="chip" aria-pressed={f.symbol.trim().toUpperCase() === p.symbol} onClick={() => setF((x) => ({ ...x, symbol: p.symbol }))}>{p.name || data.priceBook.name(p.market, p.symbol) || p.symbol}</button>)}</div>}
         <div className="grid2">
-          <Field label={f.market === 'US' ? '預扣稅' : '匯費'} hint={f.market === 'US' && f.withholding === '' ? `預設 ${Math.round(data.settings.usWithholding * 100)}%` : ''}><input className="input num" inputMode="decimal" value={f.withholding} placeholder={String(wh)} onChange={set('withholding')} /></Field>
-          <Field label="二代健保" hint={f.market === 'TW' && f.nhi_premium === '' ? '滿 2 萬扣 2.11%' : ''}><input className="input num" inputMode="decimal" value={f.nhi_premium} placeholder={String(nhi)} onChange={set('nhi_premium')} /></Field>
+          <Field label="股票代號"><input className="input" value={f.symbol} onChange={set('symbol')} autoCapitalize="characters" /></Field>
+          <Field label="哪天發"><input className="input" type="date" value={f.pay_date} onChange={set('pay_date')} /></Field>
         </div>
-        <Field label="入帳帳戶"><AccountSelect value={f.deposit_account_id} onChange={set('deposit_account_id')} filter={(a) => a.type !== 'brokerage'} /></Field>
-        <div className="notice">實拿 <b className="num">{fmt(gross - wh - nhi, divCur)}</b>，記為「投資收入-股利」</div>
+        <Field label={`股利多少${divCur === 'TWD' ? '' : `（${divCur}）`}`} hint="還沒扣稅的"><input className="input num" inputMode="decimal" value={f.gross} onChange={set('gross')} /></Field>
+        <div className="grid2">
+          <Field label={f.market === 'US' ? '扣掉的稅' : '匯費'} hint={f.market === 'US' && f.withholding === '' ? `先算 ${Math.round(data.settings.usWithholding * 100)}%` : ''}><input className="input num" inputMode="decimal" value={f.withholding} placeholder={String(wh)} onChange={set('withholding')} /></Field>
+          <Field label="二代健保" hint={f.market === 'TW' && f.nhi_premium === '' ? '滿 2 萬才扣' : ''}><input className="input num" inputMode="decimal" value={f.nhi_premium} placeholder={String(nhi)} onChange={set('nhi_premium')} /></Field>
+        </div>
+        <Field label="錢進哪個帳戶"><AccountSelect value={f.deposit_account_id} onChange={set('deposit_account_id')} filter={(a) => a.type !== 'brokerage'} /></Field>
+        {gross > 0 && <div className="notice">實拿 <b className="num">{fmt(gross - wh - nhi, divCur)}</b></div>}
         <Field label="備註"><input className="input" value={f.note} onChange={set('note')} /></Field>
         {err && <div className="error">{err}</div>}
         {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除這筆股利</button>}
@@ -226,9 +248,9 @@ function PriceSheet({ market: m0 = 'TW', symbol: s0 = '', onClose }) {
     if (await run(() => actions.saveManualPrice({ ...f, symbol: f.symbol.trim().toUpperCase() }), '已更新股價')) onClose();
   }
   return (
-    <Sheet title="手動輸入股價" onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title="自己填股價" onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <p className="small muted" style={{ margin: 0 }}>股價每天自動更新；同一天以手動輸入為準。</p>
+        <p className="small muted" style={{ margin: 0 }}>股價每天會自動更新。查不到的，或想用自己的價格才要填。</p>
         <div className="grid2">
           <Field label="市場"><select className="input" value={f.market} onChange={set('market')}><option value="TW">台股</option><option value="US">美股</option></select></Field>
           <Field label="代號"><input className="input" value={f.symbol} onChange={set('symbol')} autoCapitalize="characters" /></Field>
@@ -271,7 +293,7 @@ export function StockTiles({ rows }) {
   );
 }
 
-function LiveBoard({ rows }) {
+function LiveBoard({ rows, children }) {
   const { data } = useLedger();
   const pnlCls = usePnl();
   const changes = rows.map((r) => dayChange(r, data.priceBook));
@@ -295,8 +317,9 @@ function LiveBoard({ rows }) {
           <div><span className="label">成本</span><b className="num">{fmt(totalCost)}</b></div>
         </div>
       </div>
+      {children}
       {rows.length > 0 && (
-        <Seg label="顯示方式" value={view} onChange={pick} options={[{ value: 'today', label: '今日' }, { value: 'list', label: '明細' }]} />
+        <Seg label="顯示方式" value={view} onChange={pick} options={[{ value: 'today', label: '今天漲跌' }, { value: 'list', label: '賺賠' }]} />
       )}
       {rows.length > 0 && view === 'today' && (
         <StockTiles rows={rows} />
@@ -324,6 +347,22 @@ function LiveBoard({ rows }) {
       )}
       {stamp && <p className="small muted right" style={{ margin: 0 }}>{stamp}</p>}
     </>
+  );
+}
+
+/** 股票頁最常按的：買、賣；其他的放第二排 */
+function TradeButtons({ initial = {}, canSell = true, canAdd = true, onDiv, onPrice }) {
+  const { openTrade } = useUI();
+  const t = (side) => openTrade({ initial: { ...initial, side } });
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="grid2"><button type="button" className="btn primary" onClick={() => t('buy')}>買進</button><button type="button" className="btn" disabled={!canSell} onClick={() => t('sell')}>賣出</button></div>
+      <div className="chips">
+        <button type="button" className="chip" onClick={onDiv}>記股利</button>
+        {canAdd && <button type="button" className="chip" onClick={() => t('opening')}>加入原本就有的</button>}
+        <button type="button" className="chip" onClick={onPrice}>自己填股價</button>
+      </div>
+    </div>
   );
 }
 
@@ -375,13 +414,7 @@ export default function Stocks() {
   }
   return (
     <Page title="股票" onBack={() => back('more')}>
-      <LiveBoard rows={rows} />
-      <div className="chips">
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'buy' } })}>＋ 買進／賣出</button>
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'opening' } })}>＋ 期初持股</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'div' })}>＋ 股利</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'price' })}>手動股價</button>
-      </div>
+      <LiveBoard rows={rows}><TradeButtons canSell={rows.length > 0} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} /></LiveBoard>
       {noPrice.length > 0 && <div className="notice warn">{noPrice.map((r) => r.symbol).join('、')} 還沒有股價，市值暫時用成本計算。</div>}
 
       {brokerages.length > 0 && (
@@ -402,7 +435,7 @@ export default function Stocks() {
           </div>
         </Section>
       )}
-      {!rows.length && <div className="list"><Empty pose="hamster_t_look" title="還沒有持股">按「期初持股」輸入手上已經有的，之後買賣再用「買進／賣出」</Empty></div>}
+      {!rows.length && <div className="list"><Empty pose="hamster_t_look" title="還沒有股票">手上已經有的按「加入原本就有的」，新買的按「買進」</Empty></div>}
 
       {alloc.length > 0 && (
         <Section title="資產配置">
@@ -471,12 +504,7 @@ export function StockDetail({ id }) {
           <div><span className="label">未實現</span><b className={`num ${pnlCls(row?.unrealized ?? 0)}`}>{fmt(row?.unrealized ?? 0, cur, { sign: true })}</b></div>
         </div>
       </div>
-      <div className="chips">
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'buy', brokerage_account_id: accountId, market, symbol, name: pos.name, kind: pos.kind, currency: cur } })}>＋ 買進</button>
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'sell', brokerage_account_id: accountId, market, symbol, name: pos.name, kind: pos.kind, currency: cur } })}>＋ 賣出</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'div' })}>＋ 股利</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'price' })}>手動股價</button>
-      </div>
+      <TradeButtons canAdd={false} initial={{ brokerage_account_id: accountId, market, symbol, name: pos.name, kind: pos.kind, currency: cur }} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} />
       <Section title="交易紀錄">
         <div className="list">
           {trades.map((t) => {
@@ -534,12 +562,7 @@ export function BrokerageView({ account }) {
           <div><b className={`num ${pnlCls(pnl)}`}>{fmt(pnl, cur, { sign: true })}</b><span className="small muted">未實現損益</span></div>
         </div>
       </div>
-      <div className="chips">
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'buy', brokerage_account_id: account.id, market } })}>＋ 買進／賣出</button>
-        <button className="chip" onClick={() => openTrade({ initial: { side: 'opening', brokerage_account_id: account.id, market } })}>＋ 期初持股</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'div' })}>＋ 股利</button>
-        <button className="chip" onClick={() => setSheet({ kind: 'price' })}>手動股價</button>
-      </div>
+      <TradeButtons canSell={rows.length > 0} initial={{ brokerage_account_id: account.id, market }} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} />
       {noPrice.length > 0 && <div className="notice warn">{noPrice.map((r) => r.symbol).join('、')} 還沒有股價，市值暫時用成本計算。</div>}
       <Section title={`持股（${rows.length}）`}>
         <div className="list">

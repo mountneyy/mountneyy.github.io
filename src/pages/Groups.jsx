@@ -26,7 +26,9 @@ function myLine(v) {
 /** 分帳與欠款：旅行、一起記的分帳本、誰還沒還，都在這一頁 */
 export default function People() {
   const { data, backend, user } = useLedger();
+  const { openEntry } = useUI();
   const [sheet, setSheet] = useState(null);
+  const once = () => { setSheet(null); openEntry({ initial: { type: 'expense', split: true } }); };
   const groups = groupsOf(data);
   const trips = useTripRows();
   const tripBooks = new Set(readTrips(data.settings).map((t) => t.book).filter(Boolean));
@@ -41,7 +43,9 @@ export default function People() {
         <Empty pose="a_walk_1" title="一起花的錢記這裡" action={<button type="button" className="btn primary" onClick={() => setSheet('add')}>開始</button>}>出去玩、和室友分攤，或是幫人先付的，最後會算好誰要給誰</Empty>
       ) : (
         <>
-          {fo && Math.abs(bal) >= 0.005 && <div className="card bill-hero"><span className="small muted">{bal > 0 ? '別人還沒給你' : '你還沒給別人'}</span><b className={`num ${bal > 0 ? 'income' : 'expense'}`}>{fmt(Math.abs(bal))}</b></div>}
+          {fo && Math.abs(bal) >= 0.005 && <div className="card bill-hero"><span className="small muted">{bal > 0 ? '全部算起來，別人要給你' : '全部算起來，你要給別人'}</span><b className={`num ${bal > 0 ? 'income' : 'expense'}`}>{fmt(Math.abs(bal))}</b></div>}
+          <button type="button" className="btn primary block" onClick={once}><Icon name="plus" className="chev" />記一筆分帳</button>
+          <FriendCards />
           {trips.length > 0 && <Section title="旅行"><div className="list">{trips.map((t) => <Item key={t.id} left={<Tile name="plane" />} title={t.name} sub={t.sub} value={<span className="num">{fmt(t.total)}</span>} onClick={() => go('trips', t.id)} />)}</div></Section>}
           {(books.length > 0 || groups.length > 0) && (
             <Section title="分帳本">
@@ -51,17 +55,16 @@ export default function People() {
               </div>
             </Section>
           )}
-          <FriendCards />
         </>
       )}
       {sheet === 'add' && (
         <Sheet title="要記什麼" onClose={close}>
           <div className="list">
+            <Item left={<Tile name="receipt" />} title="這次一起花的" sub="吃飯、買東西，誰先付都能記" onClick={once} />
             <Item left={<Tile name="plane" />} title="旅行" sub={shared ? '看整趟花多少，也能一起分' : '看整趟花了多少'} onClick={() => setSheet('trip')} />
             {shared && <Item left={<Tile name="people" />} title="分帳本" sub="室友水電、常一起吃飯" onClick={() => setSheet('new')} />}
             {shared && <Item left={<Tile name="download" />} title="朋友傳連結給我" sub="加入他們的分帳" onClick={() => setSheet('join')} />}
           </div>
-          <p className="small muted" style={{ margin: '10px 4px 0' }}>偶爾幫人付一次，記一筆時打開「分帳」就好。</p>
         </Sheet>
       )}
       {sheet === 'trip' && <TripSheet onClose={close} />}
@@ -89,7 +92,7 @@ function NewBookSheet({ onClose }) {
       <div className="form">
         <Field label="名稱"><input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="你的名字" hint="其他人會看到這個名字"><input className="input" maxLength={20} value={me} onChange={(e) => setMe(e.target.value)} /></Field>
-        <Field label="結算幣別" hint="大家欠多少用這個算；每筆可以用不同幣別記">
+        <Field label="最後用哪種錢算" hint="每筆還是可以記不同的錢">
           <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
       </div>

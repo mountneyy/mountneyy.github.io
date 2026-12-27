@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Icon, Item, Page, Section, Tile, categoryIcon, go, useAction } from '../ui/kit.jsx';
 import { fmt } from '../lib/money.js';
-import { monthLabel, monthRange, thisMonth, todayStr } from '../lib/dates.js';
+import { lastMonths, monthLabel, monthRange, thisMonth, todayStr } from '../lib/dates.js';
 import { PeriodNav } from '../ui/PeriodPicker.jsx';
 import { daysLeft, meter, monthsLeft, readBudget, spending } from '../lib/budget.js';
 
@@ -85,7 +85,13 @@ export default function Budget() {
   const { data, actions } = useLedger();
   const [run] = useAction();
   const [month, setMonth] = useState(thisMonth());
-  const { b, s, mt, me, perDay, perMonth, year } = useBudgetNumbers(month);
+  const { b, s, ys, mt, me, perDay, perMonth, year } = useBudgetNumbers(month);
+  // 平常花多少：前 3 個有記帳的月份平均，設額度時有個底
+  const avg = useMemo(() => {
+    const rows = lastMonths(thisMonth(), 4).slice(0, 3).map((m) => spending({ txns: data.statTxns, accById: data.accById, tree: data.tree, ...monthRange(m) })).filter((x) => x.normal > 0);
+    const n = rows.length || 1; const by = new Map(); rows.forEach((x) => x.byRoot.forEach((v, k) => by.set(k, (by.get(k) ?? 0) + v / n)));
+    return { total: Math.round(rows.reduce((a, x) => a + x.normal, 0) / n), by };
+  }, [data]);
   const save = (patch) => {
     const next = { total: b.total, exceptionYear: b.exceptionYear, categories: b.categories, ...patch };
     return run(() => actions.updateSettings({ budget: next }), '預算已更新');
@@ -98,17 +104,6 @@ export default function Budget() {
     <Page title="預算" onBack={() => go('more')}>
       <PeriodNav mode="month" value={month} onChange={setMonth} label={monthLabel(month)} center />
 
-      <Section title="預算額度">
-        <div className="list">
-          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">一般支出</div><div className="sub">每月{data.useExc ? '，不含例外' : ''}</div></div>
-            <MoneyInput key={`t${b.total}`} label="一般支出每月預算" value={b.total} onCommit={(n) => n !== b.total && save({ total: n })} /></div>
-          {data.useExc && (
-            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外</div><div className="sub">每年</div></div>
-              <MoneyInput key={`e${b.exceptionYear}`} label="例外每年預算" value={b.exceptionYear} onCommit={(n) => n !== b.exceptionYear && save({ exceptionYear: n })} /></div>
-          )}
-        </div>
-      </Section>
-
       {(mt || (data.useExc && me)) && (
         <Section title="狀況">
           <div className="card" style={{ display: 'grid', gap: 16 }}>
@@ -117,7 +112,18 @@ export default function Budget() {
           </div>
         </Section>
       )}
-      <Section title={<>分類預算（選填）{catTotal > 0 && <span className="num small muted" style={{ marginLeft: 'auto', fontWeight: 400 }}>合計 {fmt(catTotal)}{b.total > 0 && catTotal > b.total ? '（超過總預算）' : ''}</span>}</>}>
+      <Section title="想花多少">
+        <div className="list">
+          <div className="item"><Tile name="wallet" /><div className="main"><div className="title">每個月</div><div className="sub">{avg.total > 0 ? `平常花 ${fmt(avg.total)}` : data.useExc ? '不含例外' : ''}</div></div>
+            <MoneyInput key={`t${b.total}`} label="一般支出每月預算" value={b.total} onCommit={(n) => n !== b.total && save({ total: n })} /></div>
+          {data.useExc && (
+            <div className="item"><Tile name="calendar" /><div className="main"><div className="title">例外，一整年</div><div className="sub">今年花了 {fmt(ys.exception)}</div></div>
+              <MoneyInput key={`e${b.exceptionYear}`} label="例外每年預算" value={b.exceptionYear} onCommit={(n) => n !== b.exceptionYear && save({ exceptionYear: n })} /></div>
+          )}
+        </div>
+      </Section>
+
+      <Section title={<>個別分類（可以不設）{catTotal > 0 && <span className="num small muted" style={{ marginLeft: 'auto', fontWeight: 400 }}>合計 {fmt(catTotal)}{b.total > 0 && catTotal > b.total ? '（超過總預算）' : ''}</span>}</>}>
         <div className="list">
           {roots.map((n) => {
             const m = meter(s.byRoot.get(n.id) ?? 0, b.categories[n.id]);
@@ -125,7 +131,7 @@ export default function Budget() {
               <div key={n.id} className="item" style={{ display: 'grid', gap: 8 }}>
                 <div className="row-flex" style={{ gap: 12 }}>
                   <Tile name={categoryIcon(data.tree, n.id)} />
-                  <div className="main"><div className="title">{n.name}</div>{!m && <div className="sub">本月 {fmt(s.byRoot.get(n.id) ?? 0)}</div>}</div>
+                  <div className="main"><div className="title">{n.name}</div>{!m && <div className="sub">{avg.by.get(n.id) > 0 ? `平常一個月 ${fmt(Math.round(avg.by.get(n.id)))}` : '最近沒有花'}</div>}</div>
                   <MoneyInput key={`${n.id}${b.categories[n.id] ?? 0}`} label={`${n.name}每月預算`} value={b.categories[n.id]} onCommit={(v) => v !== (b.categories[n.id] ?? 0) && setCat(n.id, v)} />
                 </div>
                 {m && <Meter label="" m={m} per={perDay} compact />}
@@ -133,7 +139,6 @@ export default function Budget() {
             );
           })}
         </div>
-        <p className="small muted" style={{ margin: '6px 4px 0' }}>{data.useExc ? '不含例外，包含子分類。' : '包含子分類。'}</p>
       </Section>
       <Section title="存錢"><div className="list"><Item left={<Tile name="star" />} title="存錢目標" sub={(data.settings.goals ?? []).length ? `${data.settings.goals.length} 個` : '想買什麼，看還差多少'} onClick={() => go('goals')} /></div></Section>
     </Page>

@@ -480,3 +480,13 @@ test('分帳當場就給錢：代墊和還款一起記，打開還原得回來�
   expect(many.length).toBe(4); expect(splitGroupOf(many[0], many, 'F').mates.map((m) => m.paid)).toEqual([true, false]);
   const usd = buildSplit({ ...base, total: 30, mine: 10, fxRate: 32, paid: true, paidTo: 'cash' }); expect(usd[2]).toMatchObject({ amount: 640, to_amount: 640 }); expect(splitGroupOf(usd[0], usd, 'F').mates[0].paid).toBe(true);
 });
+
+test('分帳怎麼分：沒填的平分，台幣分到整數、零頭算我的，填錯會說差多少', async () => {
+  const { shareOut } = await import('../src/lib/ledger.js');
+  expect(shareOut(100, null, [null, null])).toEqual({ mine: 34, mates: [33, 33], diff: 0 });
+  expect(shareOut(300, 100, [null, null])).toEqual({ mine: 100, mates: [100, 100], diff: 0 });
+  expect(shareOut(300, null, [50, null])).toEqual({ mine: 125, mates: [50, 125], diff: 0 });
+  expect(shareOut(300, 0, [null])).toEqual({ mine: 0, mates: [300], diff: 0 });
+  expect(shareOut(300, 100, [100]).diff).toBe(100); expect(shareOut(300, 200, [150]).diff).toBe(-50);
+  expect(shareOut(25, null, [null], 'USD')).toEqual({ mine: 12.5, mates: [12.5], diff: 0 }); expect(shareOut(10.5, null, [null], 'TWD').mine).toBe(5.25);
+});

@@ -270,7 +270,7 @@ function Passkeys() {
   );
 }
 
-export function Settings() {
+export function Settings({ arg }) {
   const { data, actions, user, backend } = useLedger();
   const { confirm, toast } = useUI();
   const [run, busy] = useAction();
@@ -286,25 +286,11 @@ export function Settings() {
     if (!(await confirm(user.device ? '清空這支手機裡的帳？沒有備份就救不回來。' : user.demo ? '清空範例資料？' : '永久刪除帳號和所有資料？這個動作不能復原。', { ok: '永久刪除', danger: true }))) return;
     try { await backend.deleteAccount(); if (user.device || user.demo) { history.replaceState(null, '', location.pathname + location.search); location.reload(); } } catch (e) { toast(friendlyError(e)); }
   }
-  return (
-    <Page title="設定" onBack={() => back('more')}>
-      {user.device ? (
-        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="只存在這支手機" sub="沒有上傳到任何地方" /></DeviceDataList></Section>
-      ) : (
-        <Section title="帳號">
-          <div className="list">
-            <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '裡面的錢和記錄都是編的' : 'Email 登入'} />
-          </div>
-        </Section>
-      )}
-      {!user.demo && !user.device && <BackupSection />}
-      {TRIAL_SERVER && !user.demo && !user.device && <InviteSection />}
-      {!user.demo && !user.device && (
-        <Section title="Passkey（Face ID 登入）">
-          <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>
-        </Section>
-      )}
-      <Section title="外觀">
+  const delTitle = user.device ? '清空資料' : user.demo ? '清空範例' : '刪除帳號';
+  const cloud = !user.demo && !user.device;
+  // 每一類一頁，設定首頁只列選單
+  const pages = {
+    look: ['外觀', <>
         <div className="card form">
           <Group label="風格">
             <Seg label="風格" value={look.girly ? 'girly' : 'classic'} options={[{ value: 'classic', label: '經典風' }, { value: 'girly', label: '少女風' }]}
@@ -329,20 +315,20 @@ export function Settings() {
             </Group>
           )}
         </div>
-      </Section>
-      <Section title="記帳">
+    </>],
+    entry: ['記帳', <>
         <div className="card form">
-          <Field label="預設帳戶">
+          <Field label="打開記一筆，先選哪個帳戶">
             <AccountSelect value={s.defaultAccountId} onChange={(v) => upd({ defaultAccountId: v })} allowEmpty placeholder="上次用的帳戶" />
           </Field>
-          <Group label="預設分類">
+          <Group label="先選哪個分類">
             <Seg label="預設分類" value={s.categoryDefault} onChange={(v) => upd({ categoryDefault: v })} options={[{ value: 'smart', label: '自動猜' }, { value: 'first', label: '第一個' }, { value: 'last', label: '上次的' }, { value: 'none', label: '自己選' }]} />
             {s.categoryDefault === 'smart' && <span className="small muted" style={{ fontWeight: 400 }}>看你平常這個時間、這個金額都記什麼，猜不準就用上次的。</span>}
           </Group>
           <Switch label="打開記帳就跳出計算機" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
         </div>
-      </Section>
-      <Section title="首頁">
+    </>],
+    home: ['首頁要放什麼', <>
         <div className="card form">
           <Switch label="顯示本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
           <Switch label="顯示淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
@@ -352,41 +338,75 @@ export function Settings() {
           {s.hamster && <Switch label="顯示倉鼠" checked={s.homeShowHamster !== false} onChange={(v) => upd({ homeShowHamster: v })} />}
           {hasStocks && <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />}
         </div>
-      </Section>
-      <Section title="報表">
+    </>],
+    reports: ['報表', <>
         <div className="card form">
-          <Group label="預設看">
+          <Group label="打開報表先看">
             <Seg label="報表預設" value={s.reportPeriod} onChange={(v) => upd({ reportPeriod: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />
           </Group>
-          <Switch label="例外" hint="不規律的大額支出分開算" checked={s.useExceptions !== false} onChange={(v) => upd({ useExceptions: v })} />
-          {s.useExceptions !== false && <Switch label="預設含例外" hint="套用到首頁與報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
+          <Switch label="把「例外」分開算" hint="不常有的大筆支出，例如機票、家電" checked={s.useExceptions !== false} onChange={(v) => upd({ useExceptions: v })} />
+          {s.useExceptions !== false && <Switch label="平常就把例外算進去" hint="首頁和報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
         </div>
-      </Section>
-      {hasStocks && <Section title="股票">
+    </>],
+    stocks: hasStocks && ['股票', <>
         <div className="card form">
-          <Switch label="漲紅跌綠" hint="關閉為漲綠跌紅" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
-          <Field label="台股預設交割戶"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
-          <Field label="美股預設交割戶"><AccountSelect value={s.settlementUS} onChange={(v) => upd({ settlementUS: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
+          <Switch label="漲是紅色、跌是綠色" hint="關掉就反過來" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
+          <Field label="買賣台股從哪個帳戶扣"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
+          <Field label="買賣美股從哪個帳戶扣"><AccountSelect value={s.settlementUS} onChange={(v) => upd({ settlementUS: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次用的" /></Field>
           <div className="grid2">
             <NumSetting label="手續費折扣" hint="0.6＝六折" value={s.feeDiscount} min={0.01} max={1} onSave={(v) => upd({ feeDiscount: v })} />
-            <NumSetting label="美股預扣稅率" hint="0.3＝30%" value={s.usWithholding} min={0} max={1} onSave={(v) => upd({ usWithholding: v })} />
+            <NumSetting label="美股股利扣稅" hint="0.3＝30%" value={s.usWithholding} min={0} max={1} onSave={(v) => upd({ usWithholding: v })} />
           </div>
           <div className="grid2">
             <NumSetting label="整股最低手續費" value={s.minFeeLot} min={0} max={1000} onSave={(v) => upd({ minFeeLot: v })} />
             <NumSetting label="零股最低手續費" value={s.minFeeOdd} min={0} max={1000} onSave={(v) => upd({ minFeeOdd: v })} />
           </div>
           <div className="grid2">
-            <NumSetting label="台股交割 T+" hint="工作天" value={s.twSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ twSettleDays: v })} />
-            <NumSetting label="美股交割 T+" hint="工作天" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
+            <NumSetting label="台股幾天後扣款" hint="工作天" value={s.twSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ twSettleDays: v })} />
+            <NumSetting label="美股幾天後扣款" hint="工作天" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
           </div>
         </div>
-      </Section>}
-      <Section title="其他">
+    </>],
+    backup: cloud && ['備份', <BackupSection />],
+    faceid: cloud && ['Face ID 登入', <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>],
+    delete: [delTitle, <>
+        <div className="card form">
+          <p className="small" style={{ margin: 0 }}>{user.device ? '刪除這支手機裡所有的帳，沒有備份就救不回來。' : user.demo ? '刪除範例，下次會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
+          <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
+          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清空資料' : user.demo ? '清空範例' : '永久刪除帳號'}</button>
+        </div>
+    </>],
+  };
+  const sub = pages[arg];
+  if (sub) return <Page title={sub[0]} onBack={() => back('settings')}>{sub[1]}</Page>;
+  const colors = look.girly ? GIRLY_COLORS : CLASSIC_COLORS;
+  const row = (key, icon, hint) => pages[key] && <Item key={key} href={`#settings/${key}`} left={<Tile name={icon} />} title={pages[key][0]} sub={hint} chevron />;
+  return (
+    <Page title="設定" onBack={() => back('more')}>
+      {user.device ? (
+        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="只存在這支手機" sub="沒有上傳到任何地方" /></DeviceDataList></Section>
+      ) : (
+        <div className="list">
+          <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '裡面的錢和記錄都是編的' : 'Email 登入'} />
+          {row('faceid', 'shield', '不用打密碼')}
+          {row('backup', 'repeat', '每天自動備份，也可以自己下載')}
+        </div>
+      )}
+      <div className="list">
+        {row('look', 'star', [look.girly ? '少女風' : '經典風', colors.find((c) => c.key === look.accent)?.label].filter(Boolean).join(' · '))}
+        {row('home', 'home', '淨資產、預算、範本…要不要顯示')}
+        {row('entry', 'doc', '預設帳戶、自動猜分類、計算機')}
+        {row('reports', 'chart', '看月或看年、例外')}
+        {row('stocks', 'stock', '漲跌顏色、手續費、扣款帳戶')}
+      </div>
+      {TRIAL_SERVER && cloud && <InviteSection />}
+      <Section>
         <div className="list">
           {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
-          <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" />
-          <Item onClick={() => backend.signOut()} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '這支手機的帳會留著' : undefined} />
-          {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} title="看範例" sub="用假資料看看記久了長怎樣" />}
+          <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" chevron />
+          {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} left={<Tile name="book" />} title="看範例" sub="用假資料看看記久了長怎樣" />}
+          <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '這支手機的帳會留著' : undefined} />
+          <Item href="#settings/delete" left={<Tile name="trash" tone="expense" />} title={delTitle} chevron />
         </div>
         {TRIAL_SERVER && user.device && (
           <div className="card form" style={{ marginTop: 10 }}>
@@ -394,13 +414,6 @@ export function Settings() {
           </div>
         )}
         {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
-      </Section>
-      <Section title={user.device ? '清空資料' : user.demo ? '清空範例' : '刪除帳號'}>
-        <div className="card form">
-          <p className="small" style={{ margin: 0 }}>{user.device ? '刪除這支手機裡所有的帳，沒有備份就救不回來。' : user.demo ? '刪除範例，下次會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
-          <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
-          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清空資料' : user.demo ? '清空範例' : '永久刪除帳號'}</button>
-        </div>
       </Section>
       <p className="small muted center">{APP.name} · 版本 {APP.version}</p>
     </Page>

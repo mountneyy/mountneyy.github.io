@@ -309,13 +309,19 @@ export default function Bills({ arg }) {
         sub={<span className={st.state === 'late' ? 'expense' : st.state === 'soon' ? 'warn-ink' : ''}>{sub}</span>} value={amt == null ? <span className="small muted">未填金額</span> : <span className="num">{fmt(amt)}</span>} />
     );
   };
+  // 點哪一筆就打開哪一筆
+  const openRow = (r) => {
+    if (r.bill) { open(r.bill); return; }
+    const sub = data.subscriptions.find((x) => x.id === r.sub || (r.rule && x.recurring_id === r.rule)); const rule = data.recurring_rules.find((x) => x.id === r.rule);
+    if (sub) setSheet({ kind: 'sub', original: sub }); else if (rule) setSheet({ kind: 'rule', original: rule }); else setTab('bill');
+  };
   const soonRow = (r) => {
     const left = Math.round((Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5);
     const hit = r.bill && left <= Math.max(7, r.bill.remind ?? 0);
     return (
       <div key={r.key} className="item">
         <Tile name={r.icon} />
-        <button type="button" className="main plain" onClick={() => (r.bill ? open(r.bill) : setTab('bill'))}>
+        <button type="button" className="main plain" onClick={() => openRow(r)}>
           <div className="title">{r.name}</div>
           <div className={`sub ${left < 0 ? 'expense' : ''}`}>{leftLabel(left)} · {shortDate(r.date, today)}{r.kind === 'rule' ? ' · 固定收支' : r.kind === 'sub' ? ' · 訂閱' : ''}</div>
         </button>
@@ -390,8 +396,8 @@ export default function Bills({ arg }) {
       )}
 
       {sheet?.kind === 'add' && <AddSheet onClose={() => setSheet(null)} onPick={(kind, draft) => (kind === 'bill' ? add(draft) : setSheet({ kind, draft }))} />}
-      {sheet?.kind === 'rule' && <RecurringSheet draft={sheet.draft} onClose={() => { setSheet(null); setTab('bill'); }} />}
-      {sheet?.kind === 'sub' && <SubSheet onClose={() => { setSheet(null); setTab('bill'); }} />}
+      {sheet?.kind === 'rule' && <RecurringSheet original={sheet.original} draft={sheet.draft} onClose={() => { setSheet(null); if (!sheet.original) setTab('bill'); }} />}
+      {sheet?.kind === 'sub' && <SubSheet original={sheet.original} onClose={() => { setSheet(null); if (!sheet.original) setTab('bill'); }} />}
       {sheet?.kind === 'edit' && <BillSheet original={sheet.bill && readBills(data.settings).find((b) => b.id === sheet.bill.id)} draft={sheet.draft} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'detail' && <DetailSheet bill={sheet.bill} onPay={() => pay(sheet.bill)} onEdit={() => setSheet({ kind: 'edit', bill: sheet.bill })} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'pay' && <PaySheet bill={sheet.bill} onClose={() => setSheet(null)} />}

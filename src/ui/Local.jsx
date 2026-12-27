@@ -15,7 +15,7 @@ import { APP, TRIAL_SERVER } from '../config.js';
 import { todayStr } from '../lib/dates.js';
 
 export function Steps({ list }) {
-  return <ol className="steps">{list.map((s, i) => <li key={s.title}><i aria-hidden="true">{i + 1}</i><div className="grow"><b>{s.title}</b>{s.text && <p>{s.text}</p>}{s.body}</div></li>)}</ol>;
+  return <ol className="howto">{list.map((s, i) => <li key={s.title}><i aria-hidden="true">{i + 1}</i><div className="grow"><b>{s.title}</b>{s.text && <p>{s.text}</p>}{s.body}</div></li>)}</ol>;
 }
 
 /** 複製整本帳：打開畫面時就先準備好，按下去馬上複製（iPhone 規定要在按的當下） */

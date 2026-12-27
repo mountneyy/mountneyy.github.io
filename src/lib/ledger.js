@@ -185,16 +185,24 @@ export function netWorthSeries({ accounts, txns, monthKeys, fx, stockValueAt, no
  */
 /**
  * 多人代墊：rest＝總額−自己的部分；fixed＝每個人自己填的金額（沒填是 null）。
- * 沒填的人平分剩下的錢（最後一個人吸收零頭）。回傳每個人的金額。
+ * 沒填的人平分剩下的錢（最後一個人吸收零頭）。step＝1 是只分到整數元。回傳每個人的金額。
  */
-export function splitShares(rest, fixed) {
+export function splitShares(rest, fixed, step = 0.01) {
   const autos = fixed.map((v, i) => (v == null ? i : -1)).filter((i) => i >= 0);
   const left = round2(Number(rest) - fixed.reduce((a, v) => a + (v ?? 0), 0));
-  const share = autos.length ? round2(left / autos.length) : 0;
+  const share = !autos.length ? 0 : step === 1 ? Math.floor(left / autos.length) : round2(left / autos.length);
   return fixed.map((v, i) => {
     if (v != null) return round2(v);
     return i === autos[autos.length - 1] ? round2(left - share * (autos.length - 1)) : share;
   });
+}
+
+/** 一筆錢大家怎麼分：mine、每個朋友填了就照填的，沒填（null）就平分；台幣這種沒有小數的分到整數，零頭算我的 */
+export function shareOut(total, mine, mates, currency = 'TWD') {
+  const step = ['TWD', 'JPY', 'KRW'].includes(currency) && Number.isInteger(Number(total)) ? 1 : 0.01;
+  const all = splitShares(total, [...mates, mine], step);
+  const sum = round2(all.reduce((a, v) => a + v, 0));
+  return { mine: all[all.length - 1], mates: all.slice(0, -1), diff: round2(Number(total) - sum) };
 }
 
 export function buildSplit({ accountId, total, mine, categoryId, occurredAt, note = '', friendsOweId, fxRate = 1, isException = false, counterparty = null, people = null, paid = false, paidTo = null }) {

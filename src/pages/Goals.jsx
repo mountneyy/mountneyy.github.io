@@ -1,7 +1,7 @@
 // 存錢目標：例如「日本旅費 6 萬，明年 3 月前」→ 進度、每月要存多少
 import { useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Page, Seg, Sheet, Tile, back, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Page, Seg, Sheet, Tile, back, useAction, useUI } from '../ui/kit.jsx';
 import { goalProgress } from '../lib/goals.js';
 import { thisMonth } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
@@ -80,14 +80,11 @@ function GoalSheet({ original, onClose }) {
     <Sheet title={original ? '修改目標' : '新增目標'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" value={f.name} maxLength={30} placeholder="例如：日本旅費" onChange={set('name')} /></Field>
-        <div className="iconpick" role="radiogroup" aria-label="圖示">
-          {ICONS.map((n) => <button key={n} type="button" className="ip" role="radio" aria-checked={f.icon === n} onClick={() => setF((x) => ({ ...x, icon: n }))}><Tile name={n} size={36} /></button>)}
-        </div>
         <div className="grid2">
-          <Field label="目標金額"><input className="input num" inputMode="numeric" value={f.target} placeholder="60000" onChange={set('target')} /></Field>
-          <Field label="期限（可不填）"><input className="input" type="month" value={f.deadline ?? ''} onChange={set('deadline')} /></Field>
+          <Field label="要存多少"><input className="input num" inputMode="numeric" value={f.target} placeholder="60000" onChange={set('target')} /></Field>
+          <Field label="什麼時候前" hint="可不填"><input className="input" type="month" value={f.deadline ?? ''} onChange={set('deadline')} /></Field>
         </div>
-        <Seg value={mode} onChange={setMode} options={[{ value: 'account', label: '看帳戶餘額' }, { value: 'manual', label: '自己記已存多少' }]} />
+        <Group label="現在存了多少"><Seg label="現在存了多少" value={mode} onChange={setMode} options={[{ value: 'manual', label: '我自己填' }, { value: 'account', label: '看帳戶有多少' }]} /></Group>
         {mode === 'account' ? (
           <div className="list">
             {data.accounts.filter((a) => !a.hidden && a.type !== 'credit_card' && a.type !== 'friends_owe' && a.type !== 'loan').map((a) => (
@@ -98,8 +95,11 @@ function GoalSheet({ original, onClose }) {
             ))}
           </div>
         ) : (
-          <Field label="目前已存" hint="之後在目標頁按「存一筆」累加"><input className="input num" inputMode="numeric" value={f.saved} placeholder="0" onChange={set('saved')} /></Field>
+          <Field label="已經存了" hint="之後按「存一筆」加上去"><input className="input num" inputMode="numeric" value={f.saved} placeholder="0" onChange={set('saved')} /></Field>
         )}
+        <div className="iconpick" role="radiogroup" aria-label="圖示">
+          {ICONS.map((n) => <button key={n} type="button" className="ip" role="radio" aria-checked={f.icon === n} onClick={() => setF((x) => ({ ...x, icon: n }))}><Tile name={n} size={36} /></button>)}
+        </div>
         {err && <div className="error">{err}</div>}
         {original && <button className="btn danger block" onClick={remove} disabled={busy}>刪除目標</button>}
       </div>
@@ -124,7 +124,7 @@ export default function Goals() {
 
   return (
     <Page title="存錢目標" onBack={() => back('budget')} right={<button className="iconbtn" aria-label="新增目標" onClick={() => setEdit({})}><Icon name="plus" /></button>}>
-      {goals.length === 0 && <Empty pose="hamster_cheeks" title="想存錢買什麼？">按右上角 ＋，例如「日本旅費 60,000，明年 3 月前」</Empty>}
+      {goals.length === 0 && <Empty pose="hamster_cheeks" title="想存錢買什麼？" action={<button type="button" className="btn primary" onClick={() => setEdit({})}>新增目標</button>}>例如「日本旅費 60,000，明年 3 月前」，會算出每個月要存多少</Empty>}
       {goals.map(({ goal, p }) => (
         <div key={goal.id} className="goal-wrap">
           <GoalCard goal={goal} p={p} onClick={() => setEdit({ original: goal })} />

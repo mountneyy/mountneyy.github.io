@@ -70,7 +70,7 @@ export default function Transactions() {
 
   return (
     <Page title="明細" onBack={() => back('home')}>
-      <Seg value={period} onChange={setPeriod} options={[{ value: 'month', label: '按月' }, { value: 'custom', label: '自訂期間' }, { value: 'all', label: '全部' }]} />
+      <Seg value={period} onChange={setPeriod} options={[{ value: 'month', label: '一個月' }, { value: 'custom', label: '自己選日期' }, { value: 'all', label: '全部' }]} />
       {period === 'month' && (
         <PeriodNav mode="month" value={month} onChange={setMonth} label={monthLabel(month)} center />
       )}
@@ -88,17 +88,11 @@ export default function Transactions() {
       </div>
       {showAdv && (
         <div className="card form adv-filter">
-          <div className="grid2">
-            <AccountSelect value={accountId} onChange={setAccountId} includeHidden placeholder="所有帳戶" allowEmpty />
-            <div className="input row-flex" style={{ padding: '0 8px' }}>
-              <select aria-label="分類類型" value={kind} onChange={(e) => { setKind(e.target.value); setCategoryId(null); }} style={{ border: 0, background: 'none', width: 'auto' }}>
-                <option value="expense">支出</option><option value="income">收入</option>
-              </select>
-              <div className="frow" style={{ padding: 0, minHeight: 0, flex: 1 }}><div className="ctrl"><CategoryButton kind={kind} value={categoryId} onChange={setCategoryId} placeholder="所有分類" /></div></div>
-              {categoryId && <button className="link" onClick={() => setCategoryId(null)} aria-label="清除分類">✕</button>}
-            </div>
+          <Seg label="類型" value={adv.type} onChange={(v) => { setA('type')(v); if (v !== 'all' && v !== kind) { setKind(v === 'income' ? 'income' : 'expense'); setCategoryId(null); } }} options={[{ value: 'all', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '轉帳' }]} />
+          <div className="formlist inset">
+            {adv.type !== 'transfer' && <div className="frow"><span className="lbl">分類</span><div className="ctrl"><CategoryButton kind={adv.type === 'income' ? 'income' : 'expense'} value={categoryId} onChange={setCategoryId} placeholder="全部" /></div>{categoryId && <button type="button" className="link" onClick={() => setCategoryId(null)} aria-label="清除分類">✕</button>}</div>}
+            <div className="frow"><span className="lbl">帳戶</span><div className="ctrl"><AccountSelect className="" value={accountId} onChange={setAccountId} includeHidden placeholder="全部" allowEmpty /></div></div>
           </div>
-          <Seg label="類型" value={adv.type} onChange={setA('type')} options={[{ value: 'all', label: '全部' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '轉帳' }]} />
           {data.useExc && <Seg label="例外" value={adv.exc} onChange={setA('exc')} options={[{ value: 'all', label: '含例外' }, { value: 'no', label: '不含例外' }, { value: 'only', label: '只看例外' }]} />}
           <div className="row-flex">
             <span className="small muted" style={{ flex: 'none' }}>金額</span>

@@ -511,7 +511,7 @@ export function LedgerProvider({ backend, user, children }) {
         } else if (child) await removeRows('transactions', [child.id]);
       }
       if (form.split?.paidTo) remember.set('lastBack', form.split.paidTo);
-      remember.set('lastAccount', base.account_id);
+      if (base.account_id !== d.friendsOwe?.id) remember.set('lastAccount', base.account_id);
       if (base.category_id) remember.set(`lastCategory.${base.type}`, base.category_id);
     }
 

@@ -47,24 +47,23 @@ export default function Inbox() {
 
   return (
     <Page title="iPhone 捷徑" onBack={() => back('auto')}>
-      {fresh && (
-        <div className="card form token-card">
-          <b>你的記帳碼</b>
-          <code className="token">{fresh.token}</code>
-          <div className="small muted">只會顯示這一次，離開這頁就看不到了。不要給別人，外流的話在下面停用就好。</div>
-          <button className="btn primary" onClick={() => copy(fresh.token, '已複製記帳碼')}>複製記帳碼</button>
-        </div>
-      )}
-
-      <Section title="做好之後">
+      <Section title="做好之後會這樣">
         <div className="card small">
-          跟 Siri 說「<b>記一筆</b>」→ 說金額 → 選分類，不用打開 App 就記好了。
-          分類、帳戶對得到會直接記；對不到的會進首頁「待確認」，點一下補完。
+          跟 Siri 說「<b>記一筆</b>」→ 說金額 → 選分類，不用打開 App 就記好了。對不到分類的會放在首頁「待確認」。
         </div>
       </Section>
-      <Section title="設定步驟">
+      <Section title="1. 拿記帳碼">
+        {fresh && (
+          <div className="card form token-card">
+            <code className="token">{fresh.token}</code>
+            <div className="small muted">只會顯示這一次，離開這頁就看不到了。不要給別人，外流的話在下面停用就好。</div>
+            <button className="btn primary" onClick={() => copy(fresh.token, '已複製記帳碼')}>複製記帳碼</button>
+          </div>
+        )}
+        {!fresh && <button className="btn primary block" disabled={busy} onClick={() => create('iPhone 捷徑')}>產生記帳碼</button>}
+      </Section>
+      <Section title="2. 做捷徑">
         <ol className="card steps">
-          <li>下面按「產生 iPhone 捷徑用的記帳碼」，複製起來。</li>
           <li>打開「捷徑」App › 右上角 <b>＋</b>，名稱改成「記一筆」。</li>
           <li>加入「<b>要求輸入</b>」：類型選「數字」，提示寫「金額」。</li>
           <li>加入「<b>從清單中選擇</b>」：清單放你常用的分類（例如 早餐、午餐、晚餐、飲料、交通），可以用「飲食-午餐」這樣寫完整路徑。</li>
@@ -79,8 +78,6 @@ export default function Inbox() {
           <li>最後加「<b>顯示通知</b>」，內容選「URL 的內容」，記好會顯示 recorded（已記）或 pending（待確認）。</li>
         </ol>
       </Section>
-      {!fresh && <button className="btn primary block" disabled={busy} onClick={() => create('iPhone 捷徑')}>產生 iPhone 捷徑用的記帳碼</button>}
-
       <Section title="使用中的記帳碼">
         <div className="list">
           {tokens == null ? <div className="item muted">讀取中…</div>

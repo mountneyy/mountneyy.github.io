@@ -133,14 +133,17 @@ const ICON_LABELS = { food: '餐點', coffee: '飲料', beer: '喝酒', cart: '�
   people: '朋友', briefcase: '工作', star: '獎金', coins: '股利', percent: '利息', stock: '股票', cash: '現金', bank: '銀行', card: '信用卡', wallet: '錢包',
   doc: '文件', wrench: '維修', calendar: '日曆', tag: '標籤' };
 /** 圖示選單：value 空著＝自動（auto 是自動時會顯示的圖示） */
+/** 圖示：平常只顯示現在這個，要換才打開整排（不然一整片圖示會把表單擠到看不到） */
 export function IconPicker({ value, auto, onChange, tone = '' }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="iconnow" onClick={() => setOpen(true)}><Tile name={value || auto} tone={tone} round size={40} /><span className="grow">{value ? ICON_LABELS[value] ?? '自己選的' : '自動'}</span><b>換一個</b></button>;
   return (
     <div className="iconpick" role="radiogroup" aria-label="圖示">
-      <button type="button" role="radio" aria-checked={!value} className="ip auto" onClick={() => onChange(null)} title="自動">
+      <button type="button" role="radio" aria-checked={!value} className="ip auto" onClick={() => { onChange(null); setOpen(false); }} title="自動">
         <Tile name={auto} tone={tone} round size={40} /><span>自動</span>
       </button>
       {ICON_CHOICES.filter((n) => PATHS[n]).map((n) => (
-        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={ICON_LABELS[n] ?? n} title={ICON_LABELS[n] ?? n} className="ip" onClick={() => onChange(n)}>
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={ICON_LABELS[n] ?? n} title={ICON_LABELS[n] ?? n} className="ip" onClick={() => { onChange(n); setOpen(false); }}>
           <Tile name={n} tone={tone} round size={40} />
         </button>
       ))}

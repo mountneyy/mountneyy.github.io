@@ -166,7 +166,7 @@ function Shell({ openEntry }) {
     case 'trips': page = route.arg ? <Trips id={route.arg} key={route.arg} /> : <People />; break;
     case 'year': page = <Year />; break;
     case 'export': page = <Export />; break;
-    case 'settings': page = <Settings />; break;
+    case 'settings': page = <Settings arg={route.arg} />; break;
     case 'privacy': page = <Privacy />; break;
     default: page = pink ? <PinkHome /> : <Home />;
   }

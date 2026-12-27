@@ -124,8 +124,8 @@ export function PendingList() {
             <Money value={x.net} tone="income" />
             <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
               <button className="btn small" disabled={busy} onClick={async () => { if (await confirm('這次股利不記？', { ok: '跳過' })) run(() => actions.skipTwDividend(x), '已跳過'); }}>跳過</button>
-              <button className="btn small" disabled={busy} onClick={() => openDiv(x)}>改金額</button>
-              <button className="btn small primary" disabled={busy} onClick={() => (x.deposit_account_id ? run(() => actions.confirmTwDividend(x), '已記好') : openDiv(x))}>入帳了</button>
+              <button className="btn small" disabled={busy} onClick={() => openDiv(x)}>修改</button>
+              <button className="btn small primary" disabled={busy} onClick={() => (x.deposit_account_id ? run(() => actions.confirmTwDividend(x), '已記好') : openDiv(x))}>記好</button>
             </div>
           </div>
         ))}
@@ -134,6 +134,7 @@ export function PendingList() {
           const acc = data.accById.get(rule?.account_id ?? p.payload?.brokerage_account_id);
           const card = p.source === 'card';
           const inbox = p.source === 'shortcut' || card;
+          const quick = p.source === 'recurring' ? () => quickConfirm(p) : card && p.payload?.account_id && p.payload?.category_id ? () => quickCard(p) : null; // 按一下就能記好的
           const cardAcc = card ? data.accById.get(p.payload?.account_id) : null;
           const title = card ? (p.payload?.merchant || p.payload?.bank_category || '刷卡')
             : p.source === 'broker' && p.payload?.kind === 'dividend' ? `${p.payload.symbol} 股息`
@@ -156,11 +157,16 @@ export function PendingList() {
               {rule && <Money value={rule.split && rule.type === 'expense' ? splitMine(rule.amount, rule.split) : rule.amount} currency={acc?.currency} tone={rule.type === 'expense' ? 'expense' : rule.type === 'income' ? 'income' : ''} />}
               {inbox && <Money value={p.payload?.amount} currency={p.payload?.currency ?? 'TWD'} tone={p.payload?.type === 'income' ? 'income' : 'expense'} />}
               <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
-                <button className="btn small" onClick={() => skip(p)} disabled={busy}>跳過</button>
-                {p.match && <button className="btn small primary" onClick={() => same(p)} disabled={busy}>同一筆</button>}
-                <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>{p.source === 'broker' ? '檢查後確認' : p.match ? '另外記' : inbox ? '確認' : '改金額'}</button>
-                {p.source === 'recurring' && <button className="btn small primary" onClick={() => quickConfirm(p)} disabled={busy}>確認</button>}
-                {card && !p.match && p.payload?.account_id && p.payload?.category_id && <button className="btn small primary" onClick={() => quickCard(p)} disabled={busy}>記好</button>}
+                {p.match ? <>
+                  <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>不是，另外記</button>
+                  <button className="btn small primary" onClick={() => same(p)} disabled={busy}>同一筆</button>
+                </> : <>
+                  <button className="btn small" onClick={() => skip(p)} disabled={busy}>跳過</button>
+                  {quick
+                    ? <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>修改</button>
+                    : <button className="btn small primary" onClick={() => openFromPending(p)} disabled={busy}>{!inbox ? '看一下再記' : !p.payload?.account_id ? '選帳戶' : !p.payload?.category_id ? '選分類' : '看一下再記'}</button>}
+                  {quick && <button className="btn small primary" onClick={quick} disabled={busy}>記好</button>}
+                </>}
               </div>
             </div>
           );
@@ -324,7 +330,7 @@ export function HomeNotices() {
       )}
       {showBackup && (
         <div className="notice warn row-flex" style={{ padding: 0, gap: 0 }}>
-          <button type="button" className="row-flex grow" style={{ background: 'none', border: 0, color: 'inherit', textAlign: 'left', font: 'inherit', cursor: 'pointer', padding: '10px 4px 10px 14px', gap: 6 }} onClick={() => go('settings')}>
+          <button type="button" className="row-flex grow" style={{ background: 'none', border: 0, color: 'inherit', textAlign: 'left', font: 'inherit', cursor: 'pointer', padding: '10px 4px 10px 14px', gap: 6 }} onClick={() => go('settings', 'backup')}>
             <span className="grow">備份提醒：{backup.warning}</span><Icon name="chev" className="chev" />
           </button>
           <button type="button" className="iconbtn" aria-label="關閉備份提醒" onClick={dismissBackup} style={{ color: 'inherit', flex: 'none' }}><Icon name="x" /></button>
@@ -436,6 +442,7 @@ export default function Home() {
         {dayTxns.length
           ? <div className="list">{dayTxns.map((t) => <TxnRow key={t.id} t={t} />)}</div>
           : <div className="list"><Empty pose="hamster_t_low" title={data.transactions.length ? '這天沒有花錢' : '從第一筆開始'} /></div>}
+        {data.transactions.length > 0 && <button type="button" className="link small" style={{ justifySelf: 'center' }} onClick={() => go('transactions')}>看全部、搜尋</button>}
       </Section>
 
       {homeShowTemplates && <TemplateBar />}

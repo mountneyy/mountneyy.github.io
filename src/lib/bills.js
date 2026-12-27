@@ -191,12 +191,12 @@ export function upcoming({ bills, rules = [], subs = [], accById, txns = [], rat
       const d = occurrenceDate(r, k);
       if (d > end || (r.end_date && d > r.end_date)) break;
       if (d < today) continue;
-      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule', ...(onCard(r.account_id) ? { onCard: true } : {}) });
+      out.push({ key: `r${r.id}${k}`, date: d, name: r.name, icon: 'repeat', amount: Math.round(each), kind: linked.has(r.id) ? 'sub' : 'rule', rule: r.id, ...(onCard(r.account_id) ? { onCard: true } : {}) });
     }
   }
   for (const s of subs) {
     if (s.billing !== 'prepaid' || !s.end_date || s.end_date < today || s.end_date > end) continue;
-    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub', ...(onCard(s.account_id) ? { onCard: true } : {}) });
+    out.push({ key: `s${s.id}`, date: s.end_date, name: `${s.name} 續訂`, icon: 'calendar', amount: Number(s.amount), kind: 'sub', sub: s.id, ...(onCard(s.account_id) ? { onCard: true } : {}) });
   }
   return out.sort((a, b) => cmp(a.date, b.date) || cmp(a.name, b.name));
 }

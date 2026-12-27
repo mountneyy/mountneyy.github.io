@@ -3,7 +3,7 @@ import { cardOwed, currentBill, readBills } from '../lib/bills.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useBal, useUI, Tile, accountIcon, IconPicker } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useBal, useUI, Tile, accountIcon, IconPicker } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { BrokerageView } from './Stocks.jsx';
 import { WorthCard } from './Home.jsx';
@@ -33,7 +33,7 @@ export function AccountSheet({ original, onClose }) {
     if (await run(() => actions.saveAccount({ ...f, opening_balance: !original && debt ? -Math.abs(n) : n }, original), original ? '已更新' : '已新增帳戶')) onClose();
   }
   async function remove() {
-    if (used) { setErr('這個帳戶已經有交易，不能刪除。可以打開「隱藏」。'); return; }
+    if (used) { setErr('這個帳戶已經有交易，不能刪除。可以打開「不用了，藏起來」。'); return; }
     if (!(await confirm(`刪除「${original.name}」？用到它的範本、固定收支也會一起刪除。`, { ok: '刪除', danger: true }))) return;
     if (await run(() => actions.removeRows('accounts', [original.id]), '已刪除')) { onClose(); go('accounts'); }
   }
@@ -41,12 +41,12 @@ export function AccountSheet({ original, onClose }) {
   return (
     <Sheet title={original ? '修改帳戶' : '新增帳戶'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
-        <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={set('name')} placeholder="例如：國泰 Cube 卡" /></Field>
-        <Field label="類型">
-          <select className="input" value={f.type} onChange={set('type')} disabled={!!sys}>
-            {ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe' || sys || f.type === 'friends_owe').map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-        </Field>
+        {!sys && (
+          <Group label="哪一種">
+            <div className="chips wrap">{ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe').map((t) => <button key={t.value} type="button" className="chip" aria-pressed={f.type === t.value} onClick={() => set('type')(t.value)}>{t.label}</button>)}</div>
+          </Group>
+        )}
+        <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={set('name')} placeholder={{ cash: '例如：錢包', bank: '例如：郵局', credit_card: '例如：國泰 Cube 卡', e_payment: '例如：LINE Pay', brokerage: '例如：國泰台股', loan: '例如：學貸' }[f.type] ?? '自己看得懂就好'} /></Field>
         <div className="grid2">
           <Field label="幣別">
             <select className="input" value={f.currency} onChange={set('currency')} disabled={used || !!sys}>
@@ -54,7 +54,7 @@ export function AccountSheet({ original, onClose }) {
             </select>
           </Field>
           {original ? (
-            <Field label="期初餘額" hint={debt ? '欠款填負數' : ''}>
+            <Field label="剛開始記的時候" hint={debt ? '欠款填負數' : '有多少'}>
               <input className="input num" inputMode="decimal" value={f.opening_balance} onChange={set('opening_balance')} />
             </Field>
           ) : f.type !== 'brokerage' && (
@@ -69,16 +69,16 @@ export function AccountSheet({ original, onClose }) {
           </Field>
         )}
         {['credit_card', 'bank', 'e_payment'].includes(f.type) && (
-          <Field label="刷卡自動記帳" hint="卡號末四碼、Apple Pay 卡片名稱，用頓號分開">
-            <input className="input" value={f.card_text ?? ''} maxLength={200} onChange={set('card_text')} placeholder="例如：1234、國泰 Cube" />
+          <Field label="卡號末四碼" hint="刷卡自動記帳用，沒有就不用填">
+            <input className="input" value={f.card_text ?? ''} maxLength={200} onChange={set('card_text')} placeholder="例如：1234，兩張以上用頓號分開" />
           </Field>
         )}
-        {f.type === 'brokerage' && <div className="notice">淨資產以股票市值計算。</div>}
+        {f.type === 'brokerage' && <div className="notice">股票在「股票」頁加，這裡會自動算市值。</div>}
         <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
-        {original && <div className="row-flex"><span className="grow">隱藏<div className="small muted">不顯示在帳戶列表和記帳選單、不計入淨資產；收支照樣算進報表</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>}
+        {original && <div className="row-flex"><span className="grow">不用了，藏起來<div className="small muted">記帳時不出現、不算進淨資產，以前的紀錄都還在</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>}
         {err && <div className="error">{err}</div>}
         {original && !sys && <button className="btn danger block" onClick={remove} disabled={busy}>刪除帳戶</button>}
-        {sys && <p className="small muted">系統帳戶無法刪除。</p>}
+        {sys && <p className="small muted">這個帳戶是內建的，不能刪。</p>}
       </div>
     </Sheet>
   );
@@ -120,7 +120,7 @@ function BalanceSheet({ account: a, balance, onClose }) {
             <Seg label="怎麼補" value={how} onChange={setHow} options={[{ value: 'txn', label: '中間有漏記' }, { value: 'open', label: '一開始就填錯' }]} />
             {how === 'txn'
               ? <div className="frow"><span className="lbl">記成{kind === 'expense' ? '支出' : '收入'}</span><div className="ctrl"><CategoryButton kind={kind} value={picked?.id} onChange={setCat} /></div></div>
-              : <p className="small muted" style={{ margin: 0 }}>改期初餘額，不會影響收支。</p>}
+              : <p className="small muted" style={{ margin: 0 }}>改剛開始的金額，不會影響收支。</p>}
           </>
         )}
         {ok && diff === 0 && <p style={{ margin: 0 }}>跟帳上一樣，不用改。</p>}
@@ -239,7 +239,7 @@ export function AccountDetail({ id }) {
           <div className="label">餘額{a.hidden ? '（已隱藏）' : ''}</div>
           <div className={`big num ${bal < 0 ? 'expense' : ''}`}>{mask(fmt(bal, a.currency, { exact: true }))}</div>
           {a.currency !== 'TWD' && data.fx.latest(a.currency) && <div className="small muted">≈ {mask(fmt(bal * data.fx.latest(a.currency)))}（匯率 {data.fx.latest(a.currency)}）</div>}
-          <div className="small muted">期初 {mask(fmt(a.opening_balance, a.currency))}{a.type !== 'friends_owe' && <> · <button type="button" className="link small" style={{ padding: 0, minHeight: 0 }} onClick={() => setFix(true)}>餘額不對？</button></>}</div>
+          <div className="small muted">剛開始 {mask(fmt(a.opening_balance, a.currency))}{a.type !== 'friends_owe' && <> · <button type="button" className="link small" style={{ padding: 0, minHeight: 0 }} onClick={() => setFix(true)}>餘額不對？</button></>}</div>
         </div>
         {a.type === 'friends_owe'
           ? <a className="btn primary" href="#people"><Icon name="people" className="chev" />按對象查看</a>
@@ -250,7 +250,7 @@ export function AccountDetail({ id }) {
             </div>
           )}
       </div>
-      {hasFuture && <Seg value={kind} onChange={setKind} options={[{ value: 'all', label: '全部' }, { value: 'past', label: '已發生' }, { value: 'future', label: '未到（交割）' }]} />}
+      {hasFuture && <Seg value={kind} onChange={setKind} options={[{ value: 'all', label: '全部' }, { value: 'past', label: '已經發生' }, { value: 'future', label: '還沒到' }]} />}
       <TxnList txns={txns} accountId={id} dayTotals={false} />
       {fix && <BalanceSheet account={a} balance={bal} onClose={() => setFix(false)} />}
       {edit && <AccountSheet original={a} onClose={() => setEdit(false)} />}

@@ -3,7 +3,8 @@
 // 教學寫得很細：每個捷徑裡的選項都標中文和英文（手機語言不同時看得懂）
 import { useEffect, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Page, Section, Seg, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Page, Section, Seg, back, useAction, useUI } from '../ui/kit.jsx';
+import { AccountSheet } from './Accounts.jsx';
 import { newToken } from './Inbox.jsx';
 
 /** 捷徑畫面上的字：中文（英文） */
@@ -86,6 +87,7 @@ export default function CardCapture() {
   const [run, busy] = useAction();
   const [fresh, setFresh] = useState(null);
   const [count, setCount] = useState(null);
+  const [edit, setEdit] = useState(null);
   const api = backend.inboxTokens;
   useEffect(() => { if (api) api.list().then((l) => setCount(l.length)).catch(() => setCount(0)); }, [api]);
 
@@ -107,19 +109,22 @@ export default function CardCapture() {
 
   return (
     <Page title="刷卡自動記帳" onBack={() => back('auto')}>
-      <div className="card small">刷卡後銀行跳通知，Mountney 首頁「待確認」就會多一筆，按確認就記好。</div>
+      <div className="card small">刷卡後，銀行的通知會自動變成首頁「待確認」的一筆，按「記好」就好。做一次，以後都不用再設定。</div>
       <Seg label="手機" value={os} onChange={setOs} options={[{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }]} />
 
       <Section title="1. 填卡號末四碼">
         <div className="list">
           {cards.map((a) => (
-            <button key={a.id} type="button" className="item" onClick={() => go('account', a.id)}>
+            <button key={a.id} type="button" className="item" onClick={() => setEdit(a)}>
               <div className="main"><div className="title">{a.name}</div>
-                <div className="sub">{(a.card_keys ?? []).length ? `末四碼 ${a.card_keys.join('、')}` : '還沒填，點進去填'}</div></div>
+                <div className="sub">{(a.card_keys ?? []).length ? `末四碼 ${a.card_keys.join('、')}` : '還沒填'}</div></div>
+              <b className="small" style={{ color: 'var(--accent)' }}>{(a.card_keys ?? []).length ? '改' : '填'}</b>
             </button>
           ))}
         </div>
       </Section>
+
+      {edit && <AccountSheet original={edit} onClose={() => setEdit(null)} />}
 
       <Section title="2. 複製記帳碼">
         {fresh ? (
@@ -136,7 +141,7 @@ export default function CardCapture() {
       <Section title="3. 加入捷徑">
         <a className="btn primary block" href={SHORTCUT_URL} target="_blank" rel="noreferrer">加入捷徑</a>
         <ol className="card steps" style={{ marginTop: 8 }}>
-          <li>按上面的按鈕，捷徑 App 打開後按 <b>加入捷徑</b>。</li>
+          <li>按上面的「加入捷徑」，捷徑 App 打開後再按 <b>加入捷徑</b>。</li>
           <li>在捷徑 App 點開 <b>Mountney 刷卡自動記帳捷徑</b>。</li>
           <li>點網址旁邊藍色圓圈裡的 <b>⌄</b> 展開，下面會出現 <b>token</b>。</li>
           <li>點 token 右邊灰色的「文字」（Text），貼上記帳碼。</li>

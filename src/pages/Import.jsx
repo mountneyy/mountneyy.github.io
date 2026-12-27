@@ -143,7 +143,7 @@ export default function Import() {
       await actions.bulkInsert('transactions', txns, (done, total) => setProgress({ label: '寫入交易', done, total }));
 
       // 4. 期初餘額＝原本 App 的目前餘額 − 流水加總（含這個帳戶原本就有的交易）
-      setProgress({ label: '計算期初餘額', done: 0, total: 1 });
+      setProgress({ label: '計算剛開始的餘額', done: 0, total: 1 });
       const allTx = [...data.transactions, ...txns];
       const flows = computeBalances(Object.values(byName).map((a) => ({ id: a.id, opening_balance: 0 })), allTx, null);
       for (const [name, a] of Object.entries(acc)) {
@@ -296,10 +296,10 @@ export default function Import() {
           {result.problems.length > 0 && (
             <details><summary style={{ color: 'var(--warn)' }}>{result.problems.length} 筆沒有匯入</summary><ul className="small">{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></details>
           )}
-          <p>{src.name} 沒有股票買賣明細，有股票的話請到股票頁用「期初持股」輸入目前的股數和均價。</p>
+          <p>{src.name} 沒有股票買賣明細，有股票的話請到股票頁按「加入原本就有的」，填現在的股數和平均買在多少。</p>
           <div className="grid2">
             <button className="btn" onClick={() => go('accounts')}>看帳戶</button>
-            <button className="btn primary" onClick={() => go('stocks')}>輸入期初持股</button>
+            <button className="btn primary" onClick={() => go('stocks')}>去加股票</button>
           </div>
         </div>
       )}
