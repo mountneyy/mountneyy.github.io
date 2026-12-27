@@ -168,7 +168,8 @@ export function estimateTwTax(amount, kind = 'stock') {
   return Math.floor(amount * (kind === 'etf' ? 0.001 : 0.003));
 }
 
-/** 預設交割日：T+N 個工作天（台股 T+2） */
+/** 預設交割日：T+N 個工作天。台股 T+2；美股買進、賣出分開設定 */
+export const settleDays = (market, side, s = {}) => (market !== 'US' ? s.twSettleDays ?? 2 : side === 'sell' ? s.usSellDays ?? 2 : s.usSettleDays ?? 1);
 export const defaultSettleDate = (tradeDate, days = 2) => addBusinessDays(tradeDate, days);
 
 /** 證券戶預設的市場：名字有「美股／複委託／US」或帳戶是美金 → 美股；其他台股 */
@@ -267,7 +268,7 @@ export function botTradeForm(p, pendingId, settings = {}) {
     brokerage_account_id: p.brokerage_account_id, settlement_account_id: p.settlement_account_id,
     market, symbol, name: p.name ?? '', kind: guessKind(market, symbol), side: p.side,
     trade_date: p.trade_date,
-    settle_date: p.settle_date || defaultSettleDate(p.trade_date, market === 'US' ? settings.usSettleDays ?? 1 : settings.twSettleDays ?? 2),
+    settle_date: p.settle_date || defaultSettleDate(p.trade_date, settleDays(market, p.side, settings)),
     shares: Number(p.shares), price: Number(p.price), fee: Number(p.fee) || 0, tax: Number(p.tax) || 0,
     currency: currencyOfMarket(market), settle_amount: p.settle_amount ?? '', order_no: p.order_no ?? '',
     note: '查帳機器人', pending_item_id: pendingId,

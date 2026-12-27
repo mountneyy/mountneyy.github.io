@@ -1,5 +1,6 @@
 // 不常用的頁面分開打包，用到才執行；開 app 幾秒後在背景先載好，點進去不用等
 import { Component, Suspense, lazy as reactLazy } from 'react';
+import { reportError } from '../data/report.js';
 
 const loaders = [];
 const RELOADED = 'ledger.chunkReload';
@@ -34,10 +35,11 @@ export function warmPages() {
 export class PageFrame extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err) { reportError(err); }
   render() {
     const { err } = this.state;
-    if (err && !err.chunk) return <div className="auth"><p className="center">這一頁出了點問題<br />你記的帳沒有不見，可以先用別頁</p><button type="button" className="btn primary" onClick={() => location.reload()}>重新整理</button></div>;
-    if (err) return <div className="auth"><p className="center">這一頁沒載到，可能是網路不穩</p><button type="button" className="btn primary" onClick={() => location.reload()}>再試一次</button></div>;
+    if (err && !err.chunk) return <div className="auth"><p className="center">此頁面發生錯誤<br />你的資料不受影響，可先使用其他頁面</p><button type="button" className="btn primary" onClick={() => location.reload()}>重新整理</button></div>;
+    if (err) return <div className="auth"><p className="center">頁面載入失敗，請確認網路連線</p><button type="button" className="btn primary" onClick={() => location.reload()}>再試一次</button></div>;
     return <Suspense fallback={null}>{this.props.children}</Suspense>;
   }
 }

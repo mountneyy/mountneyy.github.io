@@ -183,6 +183,14 @@ textarea.input { min-height: 72px; resize: vertical; }
 .field { display: grid; gap: 6px; }
 .field > span { font-size: 13px; color: var(--ink-2); font-weight: 600; }
 .field .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.unit-in { position: relative; display: block; }
+.unit-in .input { width: 100%; padding-right: 34px; }
+.unit-in i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 14px; color: var(--muted); pointer-events: none; }
+.unit-in.bad .input { border-color: var(--expense); }
+.fee-eg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.fee-eg span { font-size: 13px; color: var(--muted); }
+.fee-eg b { display: block; font-size: 17px; color: var(--ink); }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 11px; padding: 3px; gap: 3px; }
 .seg button { border: 0; background: none; min-height: 36px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--ink-2); }

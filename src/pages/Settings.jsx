@@ -2,13 +2,15 @@
 import { CLASSIC_COLORS, GIRLY_COLORS, appearanceOf } from '../lib/themes.js';
 import { useEffect, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
+import { currentSub, forgetDevice, pushSupport, turnOn } from '../data/push.js';
 import { Field, Group, Icon, Item, Page, Section, Seg, Toggle, back, downloadText, useAction, useUI, Tile } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { Sheet } from '../ui/kit.jsx';
+import { StockSettings } from './StockSettings.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
 import { monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
-import { APP, CONTACT_EMAIL, POLICY_DATE, TRIAL_SERVER } from '../config.js';
+import { APP, CONTACT_EMAIL, POLICY_DATE, TRIAL_SERVER, TRIAL_STATS } from '../config.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { DeviceDataList, FeedbackSheet } from '../ui/Local.jsx';
 import { makeMyBackup, openBackupFile } from '../lib/backupFile.js';
@@ -223,24 +225,6 @@ function Switch({ label, hint, checked, onChange }) {
   );
 }
 
-/** 數字設定：離開輸入框時檢查範圍再存 */
-function NumSetting({ label, hint, value, min, max, step, onSave }) {
-  const [v, setV] = useState(String(value));
-  const [bad, setBad] = useState(false);
-  useEffect(() => { setV(String(value)); }, [value]);
-  const commit = () => {
-    const n = Number(v);
-    const ok = v !== '' && Number.isFinite(n) && n >= min && n <= max && (!step || Number.isInteger(n));
-    setBad(!ok);
-    if (ok && n !== Number(value)) onSave(n);
-  };
-  return (
-    <Field label={label} hint={hint}>
-      <input className="input num" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} aria-invalid={bad} style={bad ? { borderColor: 'var(--expense)' } : undefined} />
-    </Field>
-  );
-}
-
 function Passkeys() {
   const { backend } = useLedger();
   const { confirm } = useUI();
@@ -266,6 +250,45 @@ function Passkeys() {
       <button className="btn" disabled={busy} onClick={() => run(async () => { await backend.passkey.register(); await load(); }, '已綁定 Passkey，之後可使用 Face ID 登入')}>
         <Icon name="key" className="chev" />綁定 Passkey（Face ID）
       </button>
+    </>
+  );
+}
+
+const PUSH_HELP = {
+  install: '請先將 Mountney 加入主畫面，並從主畫面開啟後再設定通知。',
+  denied: '通知權限已關閉。請前往手機「設定 › 通知 › Mountney」開啟後，再返回此頁。',
+  no: '此瀏覽器不支援通知。',
+};
+/** 手機通知：總開關是這台裝置的，下面三個跟著帳號走 */
+function NotifySection() {
+  const { backend } = useLedger();
+  const [run, busy] = useAction();
+  const support = pushSupport();
+  const [on, setOn] = useState(false);
+  const [p, setP] = useState(null);
+  const push = backend.push;
+  useEffect(() => {
+    if (!push || support !== 'ok') return undefined;
+    let alive = true;
+    Promise.all([currentSub(), push.get()]).then(([sub, prefs]) => { if (alive) { setOn(!!sub); setP(prefs); } }).catch(() => {});
+    return () => { alive = false; };
+  }, [push, support]);
+  const toggle = (v) => run(async () => {
+    if (v) { await turnOn(push); setP(await push.get()); dispatchEvent(new Event('mountney-push')); } else await forgetDevice(push);
+    setOn(v);
+  }, v ? '已開啟，稍後會收到一則測試通知' : '已關閉通知');
+  const set = (k) => (v) => { setP({ ...p, [k]: v }); run(async () => { try { await push.sync({ [k]: v }); } catch (e) { setP(p); throw e; } }); };
+  if (support !== 'ok') return <div className="notice">{PUSH_HELP[support]}</div>;
+  return (
+    <>
+      <div className="card form"><Switch label="手機通知" hint="每晚 8:35，有提醒事項時才傳送" checked={on} onChange={(v) => { if (!busy) toggle(v); }} /></div>
+      {on && p && (
+        <Section title="通知項目"><div className="card form">
+          <Switch label="帳單到期" hint="依各帳單的提醒天數，以及到期前一天" checked={p.bills} onChange={set('bills')} />
+          <Switch label="分帳更新" hint="其他成員新增花費時" checked={p.trips} onChange={set('trips')} />
+          <Switch label="記帳提醒" hint="當日尚未記帳時；連續 3 天未記帳則暫停" checked={p.daily} onChange={set('daily')} />
+        </div></Section>
+      )}
     </>
   );
 }
@@ -348,25 +371,8 @@ export function Settings({ arg }) {
           {s.useExceptions !== false && <Switch label="預設包含例外支出" hint="套用於首頁與報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
         </div>
     </>],
-    stocks: hasStocks && ['股票', <>
-        <div className="card form">
-          <Switch label="紅漲綠跌" hint="關閉則為綠漲紅跌" checked={s.twColors} onChange={(v) => upd({ twColors: v })} />
-          <Field label="台股交割帳戶"><AccountSelect value={s.settlementTW} onChange={(v) => upd({ settlementTW: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次使用" /></Field>
-          <Field label="美股交割帳戶"><AccountSelect value={s.settlementUS} onChange={(v) => upd({ settlementUS: v })} filter={(a) => a.type === 'bank'} allowEmpty placeholder="上次使用" /></Field>
-          <div className="grid2">
-            <NumSetting label="手續費折扣" hint="0.6＝六折" value={s.feeDiscount} min={0.01} max={1} onSave={(v) => upd({ feeDiscount: v })} />
-            <NumSetting label="美股預扣稅率" hint="0.3＝30%" value={s.usWithholding} min={0} max={1} onSave={(v) => upd({ usWithholding: v })} />
-          </div>
-          <div className="grid2">
-            <NumSetting label="整股最低手續費" value={s.minFeeLot} min={0} max={1000} onSave={(v) => upd({ minFeeLot: v })} />
-            <NumSetting label="零股最低手續費" value={s.minFeeOdd} min={0} max={1000} onSave={(v) => upd({ minFeeOdd: v })} />
-          </div>
-          <div className="grid2">
-            <NumSetting label="台股交割天數" hint="營業日" value={s.twSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ twSettleDays: v })} />
-            <NumSetting label="美股交割天數" hint="營業日" value={s.usSettleDays} min={0} max={10} step={1} onSave={(v) => upd({ usSettleDays: v })} />
-          </div>
-        </div>
-    </>],
+    stocks: hasStocks && ['股票', <StockSettings />],
+    notify: cloud && ['通知', <NotifySection />],
     backup: cloud && ['備份', <BackupSection />],
     faceid: cloud && ['Face ID 登入', <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>],
     delete: [delTitle, <>
@@ -389,6 +395,7 @@ export function Settings({ arg }) {
         <div className="list">
           <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '內容皆為虛構資料' : 'Email 登入'} />
           {row('faceid', 'shield', '免輸入密碼登入')}
+          {row('notify', 'bell', '帳單到期、分帳更新、記帳提醒')}
           {row('backup', 'repeat', '每日自動備份、下載與還原')}
         </div>
       )}
@@ -397,7 +404,7 @@ export function Settings({ arg }) {
         {row('home', 'home', '選擇首頁顯示的項目')}
         {row('entry', 'doc', '預設帳戶、預設分類、數字鍵盤')}
         {row('reports', 'chart', '預設期間、例外支出')}
-        {row('stocks', 'stock', '漲跌顏色、手續費、交割帳戶')}
+        {row('stocks', 'stock', '券商手續費、交割帳戶、漲跌顏色')}
       </div>
       {TRIAL_SERVER && cloud && <InviteSection />}
       <Section>
@@ -408,7 +415,7 @@ export function Settings({ arg }) {
           <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '此裝置的資料會保留' : undefined} />
           <Item href="#settings/delete" left={<Tile name="trash" tone="expense" />} title={delTitle} chevron />
         </div>
-        {TRIAL_SERVER && user.device && (
+        {TRIAL_STATS && user.device && (
           <div className="card form" style={{ marginTop: 10 }}>
             <Switch label="傳送匿名使用統計" hint="僅包含是否開啟、是否記帳與總筆數" checked={!s.statsOff} onChange={(v) => upd({ statsOff: !v })} />
           </div>
@@ -432,26 +439,28 @@ export function Privacy({ standalone, onClose }) {
         <li>受邀註冊：帳本存在我們的資料庫，換手機也看得到。</li>
       </ul>
       <h3>我們蒐集的資料</h3>
-      {TRIAL_SERVER ? (
-        <>
-          <p>不註冊時，每天最多傳送兩次匿名使用次數：一組隨機編號、當天有沒有打開和記帳、總筆數、手機系統、是否放到主畫面、是否想要正式 App。不含任何帳目，可以在「設定」關閉。</p>
-          <p>你送出意見回饋時，會收到你寫的內容、版本和手機系統。</p>
-        </>
-      ) : <p>不註冊時，我們不會收到你的任何資料。</p>}
+      <p>不註冊時，除了下列項目，我們不會收到你的任何資料：</p>
+      <ul>
+        {TRIAL_STATS && <li>匿名使用次數，每天最多傳送兩次匿名使用次數：一組隨機編號、當天有沒有打開和記帳、總筆數、手機系統、是否放到主畫面、是否想要正式 App。不含任何帳目，可以在「設定」關閉。</li>}
+        {TRIAL_SERVER && <li>送出意見回饋時：你填寫的內容、app 版本與手機系統。</li>}
+        <li>app 出錯時：出錯的頁面、程式位置與手機系統版本，不含帳號與記帳內容，30 天後刪除。</li>
+      </ul>
       <p>註冊時另外包含：</p>
       <ul>
         <li>帳號資料：Email、經雜湊處理的密碼、Passkey 公鑰。</li>
         <li>你輸入的記帳資料：帳戶、分類、交易、固定收支、股票與設定。</li>
+        <li>開啟手機通知時：這台裝置的推播位址、要提醒的日期，以及上次開啟 app 的時間。帳單名稱和金額只留在你的手機。</li>
         <li>啟用自動記帳時，銀行通知或捷徑送入的內容。處理後即刪除，未處理的於 30 天後刪除。</li>
       </ul>
       <p>我們不會要求你的銀行帳號密碼，也不會讀取 Face ID 資料。</p>
       <h3>資料的使用</h3>
-      <p>僅用於提供與維護記帳服務，包括登入、同步、備份、更新股價匯率{TRIAL_SERVER ? '，以及了解有多少人持續使用。' : '。'}帳號資料使用到你刪除帳號為止。{TRIAL_SERVER ? '匿名使用次數在測試結束後刪除。' : ''}我們不使用廣告或第三方分析工具。</p>
+      <p>僅用於提供與維護記帳服務，包括登入、同步、備份、更新股價匯率{TRIAL_STATS ? '，以及了解有多少人持續使用。' : '。'}帳號資料使用到你刪除帳號為止。{TRIAL_STATS ? '匿名使用次數在測試結束後刪除。' : ''}我們不使用廣告或第三方分析工具。</p>
       <h3>資料存放與第三方服務</h3>
       <ul>
         <li>資料庫與登入由 Supabase 提供，主機位於日本東京。</li>
         <li>網頁與加密備份由 GitHub 提供，主機可能位於美國等其他國家。</li>
         <li>部分字型由 Google Fonts 提供。</li>
+        <li>手機通知由你的手機或瀏覽器廠商（例如 Apple、Google）傳送。</li>
       </ul>
       <p>這些服務可能會收到連線所需的資訊，例如 IP 位址。除此之外，只有法律要求時才會提供資料給第三人。</p>
       <h3>資料的保護</h3>

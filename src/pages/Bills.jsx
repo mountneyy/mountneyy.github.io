@@ -10,6 +10,7 @@ import { subscriptionStatus } from '../lib/subscriptions.js';
 import { addDays, dayLabel, localDate, todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 import { uid } from '../lib/ledger.js';
+import { currentSub, pushSupport } from '../data/push.js';
 
 const clean = (v) => Number(String(v ?? '').replace(/[,\s$]/g, ''));
 const payable = (a) => a.currency === 'TWD' && !['brokerage', 'friends_owe', 'loan'].includes(a.type);
@@ -277,6 +278,15 @@ function DetailSheet({ bill, onPay, onEdit, onClose }) {
 
 // ---------------------------------------------------------------- 頁面
 const TABS = [{ value: 'soon', label: '即將到期' }, { value: 'bill', label: '訂閱與帳單' }, { value: 'ins', label: '保險' }, { value: 'tax', label: '稅金' }];
+/** 還沒開手機通知的人：提一下可以開 */
+function NotifyHint() {
+  const { backend } = useLedger();
+  const [show, setShow] = useState(false);
+  useEffect(() => { if (backend.push && pushSupport() === 'ok') currentSub().then((x) => setShow(!x)).catch(() => {}); }, [backend.push]);
+  if (!show) return null;
+  return <div className="list"><Item left={<Tile name="phone" size={34} />} title="開啟到期通知" sub="繳費期限前以手機通知提醒" onClick={() => go('settings', 'notify')} chevron /></div>;
+}
+
 export default function Bills({ arg }) {
   const { data, actions } = useLedger();
   const bal = useBal();
@@ -345,6 +355,7 @@ export default function Bills({ arg }) {
     <Page title="固定收支" onBack={() => back('more')} right={<button className="iconbtn" aria-label="新增" onClick={() => (tab === 'ins' ? add({ kind: 'insurance', every: 12, category_id: findCat(data.tree, /保險|保費/) }) : tab === 'tax' ? add({ kind: 'tax', every: 12, icon: 'percent' }) : setSheet({ kind: 'add' }))}><Icon name="plus" /></button>}>
       <Seg label="固定收支" value={tab} onChange={setTab} options={TABS} />
 
+      {tab === 'soon' && next.length > 0 && <NotifyHint />}
       {tab === 'soon' && (next.length ? (
         <>
           <div className="card bill-hero">

@@ -11,7 +11,7 @@ import { packText, unpackText } from '../data/transfer.js';
 import { seedBlank } from '../data/blank.js';
 import { friendlyError } from '../data/errors.js';
 import { remote } from '../data/remote.js';
-import { APP, TRIAL_SERVER } from '../config.js';
+import { APP, TRIAL_STATS } from '../config.js';
 import { todayStr } from '../lib/dates.js';
 
 export function Steps({ list }) {
@@ -291,7 +291,7 @@ export function DeviceGuide() {
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, [backend, user.device]);
-  const ping = useMemo(() => (TRIAL_SERVER && user.device && data ? pingOf(data, env(), todayStr()) : null), [data, user.device]);
+  const ping = useMemo(() => (TRIAL_STATS && user.device && data ? pingOf(data, env(), todayStr()) : null), [data, user.device]);
   useEffect(() => {
     if (!ping) return undefined;
     const t = setTimeout(async () => {

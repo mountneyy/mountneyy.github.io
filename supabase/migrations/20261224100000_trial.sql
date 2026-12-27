@@ -26,8 +26,7 @@ begin
   return new;
 end $$;
 revoke all on function private.check_signup() from public, anon, authenticated;
-drop trigger if exists mountney_check_signup on auth.users;
-create trigger mountney_check_signup before insert on auth.users for each row execute function private.check_signup();
+create or replace trigger mountney_check_signup before insert on auth.users for each row execute function private.check_signup();
 
 create or replace function public.signup_ok(p_code text) returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.signup s where s.open and s.code = p_code and (select count(*) from auth.users) < s.max_users);

@@ -25,11 +25,13 @@ export const DEFAULT_SETTINGS = {
   reportPeriod: 'month',      // 報表預設看「月」或「年」
   // 股票
   twColors: true,             // 漲跌顏色：true＝台股習慣（漲紅跌綠）
+  broker: null,               // 券商（lib/brokers.js 的 key；'other'＝自己填）
   feeDiscount: 1,             // 台股手續費折扣（1＝不打折、0.6＝六折）
   minFeeLot: 20,              // 整股最低手續費
   minFeeOdd: 1,               // 零股最低手續費
   twSettleDays: 2,            // 台股交割：T+幾個工作天
-  usSettleDays: 2,            // 美股（複委託）交割：T+幾個工作天
+  usSettleDays: 1,            // 美股（複委託）買進扣款：T+幾個工作天
+  usSellDays: 2,              // 美股（複委託）賣出入帳：T+幾個工作天
   usWithholding: 0.3,         // 美股股利預扣稅率
   settlementTW: null,         // 台股預設交割戶
   settlementUS: null,         // 美股預設交割戶

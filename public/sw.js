@@ -55,6 +55,33 @@ async function hamFirst(req) {
   return res;
 }
 
+// ---------- 手機通知 ----------
+// 伺服器只說「有帳單、分帳多了幾筆、今天沒記」，帳單和旅行的名稱在手機上（app 存在 notify 這個快取）
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let m = {}; let plan = {};
+    try { m = e.data.json(); } catch { /* 空的 */ }
+    try { plan = await (await (await caches.open('notify')).match('./notify-plan')).json(); } catch { /* 這台還沒存過 */ }
+    const lines = []; let url = '#home';
+    if (m.hi) lines.push('通知已開啟', '有提醒事項時，會於每晚 8:35 通知，每日最多一則。');
+    if (m.bill) { lines.push(plan.bill?.[m.d] ?? '有帳單即將到期'); url = '#bills'; }
+    for (const [k, n] of Object.entries(m.trips ?? {})) { lines.push(plan.book?.[k] ? `「${plan.book[k]}」新增 ${n} 筆花費` : `分帳本新增 ${n} 筆花費`); if (url === '#home') url = '#people'; }
+    if (m.none) lines.push('今天還沒記帳，阿山在等你');
+    if (m.err) lines.push(`過去 24 小時有 ${m.err} 種程式錯誤，可請 Claude 查看`);
+    if (!lines.length) lines.push('開啟 Mountney 查看');
+    await self.registration.showNotification(lines[0], { body: lines.slice(1).join('\n'), icon: 'icons/icon-192.png?v=3', tag: 'mountney', data: { url } });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const url = new URL(`./${e.notification.data?.url ?? ''}`, self.registration.scope).href;
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))[0];
+    if (open) { await open.focus().catch(() => {}); open.postMessage({ go: e.notification.data?.url }); return; }
+    await self.clients.openWindow(url);
+  })());
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;

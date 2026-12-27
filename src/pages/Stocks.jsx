@@ -4,7 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { Donut } from '../ui/charts.jsx';
 import { AccountSelect } from '../ui/pickers.jsx';
-import { allocation, currencyOfMarket, dayChange, priceFreshness, defaultSettleDate, estimateNhi, estimateTwFee, estimateTwTax, guessKind, marketOfAccount, tradeNetAmount } from '../lib/stocks.js';
+import { allocation, currencyOfMarket, dayChange, priceFreshness, defaultSettleDate, settleDays, estimateNhi, estimateTwFee, estimateTwTax, guessKind, marketOfAccount, tradeNetAmount } from '../lib/stocks.js';
 import { fmt, pct, round2, shares as fmtShares } from '../lib/money.js';
 import { dayLabel, todayStr, updatedLabel } from '../lib/dates.js';
 
@@ -60,7 +60,7 @@ export function TradeSheet({ original, initial = {}, onClose }) {
     kind: touched.kind ? f.kind : guessKind(f.market, sym),
     fee: touched.fee || f.market !== 'TW' || f.side === 'opening' ? f.fee : String(estimateTwFee(gross, { discount: st.feeDiscount, oddLot: Number(f.shares) % 1000 !== 0, minLot: st.minFeeLot, minOdd: st.minFeeOdd })),
     tax: touched.tax || f.market !== 'TW' || f.side !== 'sell' ? f.tax : String(estimateTwTax(gross, touched.kind ? f.kind : guessKind(f.market, sym))),
-    settle_date: touched.settle ? f.settle_date : defaultSettleDate(f.trade_date, f.market === 'US' ? st.usSettleDays : st.twSettleDays),
+    settle_date: touched.settle ? f.settle_date : defaultSettleDate(f.trade_date, settleDays(f.market, f.side, st)),
   };
   const settleAcc = data.accById.get(f.settlement_account_id);
   const [initialSettle] = useState(() => !!f.settlement_account_id); // 已經知道扣哪個帳戶，就收進「其他」
