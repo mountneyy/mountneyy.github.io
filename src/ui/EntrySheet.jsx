@@ -119,7 +119,12 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const [spread, setSpread] = useState(src.spread_months ? String(src.spread_months) : '');
   const [who, setWho] = useState(src.counterparty ?? '');
   // 分帳幫好幾個人代墊：每個人一列（名字＋金額；金額沒填就平分）。金額放在 ex[`p_${id}`]，跟計算機共用
-  const [mates, setMates] = useState(() => (whole ? whole.mates.map((m, i) => ({ id: i + 1, name: m.name })) : [{ id: 1, name: src.counterparty ?? '' }]));
+  const [mates, setMates] = useState(() => (whole ? whole.mates.map((m, i) => ({ id: i + 1, name: m.name, paid: m.paid })) : [{ id: 1, name: src.counterparty ?? '' }]));
+  // 當場就給錢的：收到哪個帳戶（預設上次收的，沒有就現金）
+  const canReceive = (a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', 'credit_card'].includes(a.type);
+  const [paidTo, setPaidTo] = useState(() => whole?.paidTo ?? (() => {
+    const l = data.accounts.filter((a) => !a.hidden && canReceive(a)); return (l.find((a) => a.id === remember.get('lastBack')) ?? l.find((a) => a.type === 'cash') ?? l[0])?.id ?? null;
+  })());
   const [fxRate, setFxRate] = useState(original ? String(Number(original.fx_rate)) : '');
   const [toFxRate, setToFxRate] = useState(original?.to_fx_rate ? String(Number(original.to_fx_rate)) : '');
   const [manual, setManual] = useState({ fx: !!original, toFx: !!original, toAmount: !!original, twd: !!original?.orig_currency });
@@ -279,6 +284,11 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
         form.note = `${note}${note ? ' ' : ''}（${foreignPay} ${amount}）`;
         form.orig_currency = null; form.orig_amount = null;
       }
+      if (mates.some((m) => m.paid) && amount > mine) {
+        if (!accById.get(paidTo)) throw new Error('請選擇錢收到哪個帳戶');
+        form.split.paidTo = paidTo;
+        if (form.split.people) form.split.people.forEach((p, i) => { p.paid = !!mates[i].paid; }); else form.split.paid = true;
+      }
     }
     return form;
   }
@@ -402,6 +412,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const shares = splitShares(rest, mates.map((m) => evaluate(ex[`p_${m.id}`] ?? '')));
   const cur = foreignPay ?? currency;
   const removeMate = (id) => { setMates((ms) => ms.filter((m) => m.id !== id)); setEx((e) => { const { [`p_${id}`]: _, ...r } = e; return r; }); setActive(null); };
+  const togglePaid = (id, v) => { setActive(null); setMates((ms) => ms.map((m) => (m.id === id ? { ...m, paid: v } : m))); };
   const addMate = () => setMates((ms) => [...ms, { id: Math.max(...ms.map((m) => m.id)) + 1, name: '' }]);
   const splitBlock = (
     <>
@@ -428,10 +439,18 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           ))}
           <datalist id="who-list">{people.map((n) => <option key={n} value={n} />)}</datalist>
           <button type="button" className="frow" style={{ color: 'var(--accent)', border: 0, background: 'none', width: '100%', font: 'inherit', boxShadow: 'none', borderRadius: 0 }} onClick={addMate}>＋ 再加一個人（幫好幾個人代墊）</button>
+          {mates.length > 1 ? (
+            <div className="frow"><span className="lbl">已經給我</span><div className="chips wrap grow">{mates.map((m, i) => <button key={m.id} type="button" className="chip" aria-pressed={!!m.paid} onClick={() => togglePaid(m.id, !m.paid)}>{m.name.trim() || `第 ${i + 1} 個`}</button>)}</div></div>
+          ) : (
+            <div className="frow"><span className="lbl">已經給我了</span><span className="grow" /><Toggle label="已經給我了" checked={!!mates[0].paid} onChange={(v) => togglePaid(mates[0].id, v)} /></div>
+          )}
+          {mates.some((m) => m.paid) && (
+            <div className="frow"><span className="lbl">收到</span><div className="ctrl"><AccountSelect className="" value={paidTo} filter={canReceive} onChange={setPaidTo} /></div></div>
+          )}
           <div className="frow small muted" style={{ minHeight: 40 }}>
             {mates.length > 1
-              ? `支出 ${fmt(evaluate(ex.mine) ?? 0, cur)}；應收款：${mates.map((m, i) => `${m.name.trim() || '？'} ${fmt(shares[i], cur)}`).join('、')}`
-              : `支出 ${fmt(evaluate(ex.mine) ?? 0, cur)}，${fmt(rest, cur)} 記到「應收款」`}
+              ? `支出 ${fmt(evaluate(ex.mine) ?? 0, cur)}；應收款：${mates.map((m, i) => `${m.name.trim() || '？'} ${fmt(shares[i], cur)}${m.paid ? '（已收）' : ''}`).join('、')}`
+              : `支出 ${fmt(evaluate(ex.mine) ?? 0, cur)}，${fmt(rest, cur)} ${mates[0].paid ? '已經收到' : '記到「應收款」'}`}
           </div>
         </div>
       )}

@@ -59,7 +59,7 @@ function unnamedItems(list) {
   for (const x of list) {
     if (x.d > 0) continue;
     let amt = -x.d;
-    const exact = loans.find((l) => Math.abs(l.rest - amt) < 0.005);
+    const exact = loans.find((l) => x.t.group_id && l.t.group_id === x.t.group_id && l.rest > 0.005) ?? loans.find((l) => Math.abs(l.rest - amt) < 0.005);
     for (const l of exact ? [exact] : loans) {
       if (amt < 0.005) break;
       if (l.rest < 0.005) continue;

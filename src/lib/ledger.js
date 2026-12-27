@@ -197,7 +197,7 @@ export function splitShares(rest, fixed) {
   });
 }
 
-export function buildSplit({ accountId, total, mine, categoryId, occurredAt, note = '', friendsOweId, fxRate = 1, isException = false, counterparty = null, people = null }) {
+export function buildSplit({ accountId, total, mine, categoryId, occurredAt, note = '', friendsOweId, fxRate = 1, isException = false, counterparty = null, people = null, paid = false, paidTo = null }) {
   const others = round2(Number(total) - Number(mine));
   if (!(Number(total) > 0)) throw new Error('請輸入總額');
   if (Number(mine) < 0 || others < 0) throw new Error('自己的部分不能大於總額');
@@ -210,10 +210,11 @@ export function buildSplit({ accountId, total, mine, categoryId, occurredAt, not
     });
   }
   // 幫好幾個人代墊：每個人一筆轉進應收款（應收款頁面按人分）
-  const list = people?.length ? people : [{ name: counterparty, amount: others }];
+  const list = people?.length ? people : [{ name: counterparty, amount: others, paid }];
   if (people?.length && Math.abs(round2(people.reduce((a, p) => a + Number(p.amount), 0)) - others) > 0.005) {
     throw new Error('每個人的金額加起來要等於總額減掉自己的部分');
   }
+  const backs = []; // 當場就給錢的：同時記一筆從應收款收回來
   for (const p of list) {
     const amt = round2(Number(p.amount));
     if (!(amt > 0)) continue;
@@ -222,8 +223,15 @@ export function buildSplit({ accountId, total, mine, categoryId, occurredAt, not
       to_account_id: friendsOweId, to_amount: round2(amt * fxRate), to_fx_rate: 1,
       note: note ? `${note}（代墊）` : '代墊', is_exception: false, group_id: group, source: 'split', counterparty: (p.name || '').trim() || null,
     });
+    if (p.paid && paidTo) {
+      const twd = round2(amt * fxRate);
+      backs.push({
+        id: uid(), type: 'transfer', occurred_at: occurredAt, account_id: friendsOweId, amount: twd, fx_rate: 1, to_account_id: paidTo, to_amount: twd, to_fx_rate: 1,
+        note: note ? `${note}（還款）` : '還款', is_exception: false, group_id: group, source: 'split', counterparty: (p.name || '').trim() || null,
+      });
+    }
   }
-  return rows;
+  return [...rows, ...backs];
 }
 
 /** 轉帳手續費：拆出一筆「其他支出-手續費」，parent_id 指向轉帳 */
@@ -326,32 +334,39 @@ export function expandSpread(txns) {
 
 /**
  * 點到分帳的其中一筆 → 還原成整筆（總額、自己的部分、每個人多少），才能整筆一起改。
- * 只認「記一筆 › 分帳」產生的：最多一筆支出，其他都是從同一個帳戶轉進應收款。不是就回傳 null
+ * 只認「記一筆 › 分帳」產生的：最多一筆支出、從同一個帳戶轉進應收款的代墊，加上當場就還的錢。不是就回傳 null
  */
 export function splitGroupOf(t, txns, foId, owned = new Set()) {
   if (!t?.group_id || !foId || owned.has(t.group_id)) return null;
   const rows = txns.filter((x) => x.group_id === t.group_id);
   const lends = rows.filter((x) => x.type === 'transfer' && x.to_account_id === foId && x.account_id !== foId);
   const exps = rows.filter((x) => x.type === 'expense' && x.account_id !== foId);
-  if (!lends.length || exps.length > 1 || lends.length + exps.length !== rows.length || new Set(rows.map((x) => x.account_id)).size > 1) return null;
+  const backs = rows.filter((x) => x.type === 'transfer' && x.account_id === foId && x.to_account_id !== foId);
+  const front = [...exps, ...lends];
+  if (!lends.length || exps.length > 1 || front.length + backs.length !== rows.length || new Set(front.map((x) => x.account_id)).size > 1 || new Set(backs.map((x) => x.to_account_id)).size > 1) return null;
+  const rest = [...backs]; // 每筆還款都要對得到一筆代墊
+  const paid = lends.map((l) => { const i = rest.findIndex((b) => (b.counterparty ?? '') === (l.counterparty ?? '') && Math.abs(Number(b.amount) - Number(l.to_amount)) < 0.005); return i >= 0 && !!rest.splice(i, 1); });
+  if (rest.length) return null;
   const expense = exps[0] ?? null; const main = expense ?? lends[0];
-  const total = round2(rows.reduce((a, x) => a + Number(x.amount), 0));
+  const total = round2(front.reduce((a, x) => a + Number(x.amount), 0));
   const note = expense ? expense.note ?? '' : (lends[0].note ?? '').replace(/（代墊）$/, '').replace(/^代墊$/, '');
-  const mates = lends.map((x) => ({ name: x.counterparty ?? '', amount: Number(x.amount) }));
+  const mates = lends.map((x, i) => ({ name: x.counterparty ?? '', amount: Number(x.amount), paid: paid[i] }));
   return {
-    rows, expense, mates,
+    rows: [...front, ...backs], expense, mates, paidTo: backs[0]?.to_account_id ?? null,
     original: { ...main, type: 'expense', amount: total, split_mine: Number(expense?.amount ?? 0), category_id: expense?.category_id ?? null, note, to_account_id: null, to_amount: null, to_fx_rate: null, counterparty: mates.length === 1 ? mates[0].name || null : null },
   };
 }
 
 /** 改分帳：新算好的幾筆對回原本的幾筆（同名優先），回傳要改的、要加的、要刪的。refund 之類的連結才不會斷 */
 export function regroup(old, made, groupId) {
+  const foId = made.find((m) => m.type === 'transfer')?.to_account_id; // 代墊排在還款前面
+  const kind = (x) => (x.type !== 'transfer' ? x.type : x.to_account_id === foId ? 'lend' : 'back');
   const left = [...old]; const update = []; const insert = []; const wait = [];
   const take = (i) => left.splice(i, 1)[0];
   for (const m of made) {
-    const i = left.findIndex((o) => o.type === m.type && (m.type === 'expense' || (o.counterparty ?? '') === (m.counterparty ?? '')));
+    const i = left.findIndex((o) => kind(o) === kind(m) && (m.type === 'expense' || (o.counterparty ?? '') === (m.counterparty ?? '')));
     if (i >= 0) update.push([take(i).id, m]); else wait.push(m);
   }
-  for (const m of wait) { const i = left.findIndex((o) => o.type === m.type); if (i >= 0) update.push([take(i).id, m]); else insert.push({ ...m, group_id: groupId }); }
+  for (const m of wait) { const i = left.findIndex((o) => kind(o) === kind(m)); if (i >= 0) update.push([take(i).id, m]); else insert.push({ ...m, group_id: groupId }); }
   return { update: update.map(([id, { id: _i, source: _s, group_id: _g, ...f }]) => [id, f]), insert, remove: left.map((o) => o.id) };
 }

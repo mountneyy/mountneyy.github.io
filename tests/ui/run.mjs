@@ -225,6 +225,8 @@ const suites = {
     await open(); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT }); ok(/300/.test(await sheet.innerText()) && await sheet.getByLabel('朋友的名字').count() === 1, '打開是整筆：總額和跟誰分都在');
     await sheet.getByLabel('自己的部分').click(); await type(150); await sheet.getByLabel('朋友的名字').fill('阿華'); await save(); ok(await until(() => sum() === '我150,阿華150'), `改自己的部分和名字（${sum()}）`);
     await open(); await sheet.getByRole('button', { name: /再加一個人/ }).click(); await sheet.getByLabel('朋友的名字').nth(1).fill('小明'); await save(); ok(await until(() => sum() === '小明75,我150,阿華75'), `多一個人分（${sum()}）`);
+    await open(); await sheet.getByRole('button', { name: '小明', exact: true }).click(); await save(); const back = () => mine().filter((t) => t.account_id === fo); ok(await until(() => back().length === 1 && back()[0].counterparty === '小明' && Number(back()[0].amount) === 75), '其中一個人已經給錢：直接收進帳戶');
+    await g.go('people'); await g.waitForTimeout(400); ok(!/小明/.test(await g.innerText('.app')) && /阿華/.test(await g.innerText('.app')), '給過的人不會列在欠款'); await open(); ok(await sheet.getByRole('button', { name: '小明', exact: true }).getAttribute('aria-pressed') === 'true', '再打開還記得誰給過'); if (process.env.SHOT) { await sheet.getByText('已經給我').scrollIntoViewIfNeeded(); await g.screenshot({ path: process.env.SHOT }); } await g.getByRole('button', { name: '取消' }).first().click(); await g.waitForTimeout(400);
     await open(); await sheet.getByLabel('分帳', { exact: true }).click(); await save(); ok(await until(() => sum() === '我300' && mine()[0].group_id === null && mine()[0].category_id === cat), `關掉分帳：變回一筆（${sum()}）`);
     ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },

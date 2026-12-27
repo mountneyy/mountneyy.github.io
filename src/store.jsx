@@ -443,7 +443,7 @@ export function LedgerProvider({ backend, user, children }) {
           rows = buildSplit({
             accountId: base.account_id, total: base.amount, mine: Number(form.split.mine), categoryId: base.category_id,
             occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
-            counterparty: base.counterparty, people: form.split.people ?? null,
+            counterparty: base.counterparty, people: form.split.people ?? null, paid: !!form.split.paid, paidTo: form.split.paidTo ?? null,
           });
           if (base.spread_months) rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months; });
           rows[0].pending_item_id = form.pending_item_id ?? null; // 固定收支分帳：確認待確認項目
@@ -471,7 +471,7 @@ export function LedgerProvider({ backend, user, children }) {
           const rows = buildSplit({
             accountId: base.account_id, total: base.amount, mine, categoryId: base.category_id,
             occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
-            counterparty: base.counterparty, people: form.split.people ?? null,
+            counterparty: base.counterparty, people: form.split.people ?? null, paid: !!form.split.paid, paidTo: form.split.paidTo ?? null,
           });
           rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months ?? null; });
           plan = regroup(g.rows, rows, original.group_id);
@@ -489,7 +489,7 @@ export function LedgerProvider({ backend, user, children }) {
         const rows = buildSplit({
           accountId: base.account_id, total: base.amount, mine: Number(form.split.mine), categoryId: base.category_id,
           occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
-          counterparty: base.counterparty, people: form.split.people ?? null,
+          counterparty: base.counterparty, people: form.split.people ?? null, paid: !!form.split.paid, paidTo: form.split.paidTo ?? null,
         });
         const [first, ...rest] = rows;
         const { id: _drop, source: _src, ...firstFields } = first;
@@ -510,6 +510,7 @@ export function LedgerProvider({ backend, user, children }) {
           else await insertRows('transactions', [buildFee({ transfer: { ...original, ...base }, fee, feeCategoryId: d.feeCat.id })]);
         } else if (child) await removeRows('transactions', [child.id]);
       }
+      if (form.split?.paidTo) remember.set('lastBack', form.split.paidTo);
       remember.set('lastAccount', base.account_id);
       if (base.category_id) remember.set(`lastCategory.${base.type}`, base.category_id);
     }
