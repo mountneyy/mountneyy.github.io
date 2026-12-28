@@ -187,13 +187,13 @@ export function Export() {
             <Field label="結束日期"><input className="input" type="date" value={f.to} onChange={set('to')} /></Field>
           </div>
           <Field label="帳戶"><AccountSelect value={f.accountId} onChange={set('accountId')} includeHidden allowEmpty placeholder="所有帳戶" /></Field>
-          <Field label="分類（含子分類）">
+          <Group label="分類（含子分類）">
             <div className="row-flex">
               <select className="input" style={{ width: 90 }} value={f.kind} onChange={(e) => setF((x) => ({ ...x, kind: e.target.value, categoryId: null }))}><option value="expense">支出</option><option value="income">收入</option></select>
               <div className="input grow frow" style={{ padding: '0 10px', minHeight: 44 }}><div className="ctrl"><CategoryButton kind={f.kind} value={f.categoryId} onChange={set('categoryId')} placeholder="所有分類" /></div></div>
               {f.categoryId && <button className="link" onClick={() => set('categoryId')(null)}>清除</button>}
             </div>
-          </Field>
+          </Group>
           <button className="btn primary" onClick={() => { const l = pick(); out(l, `記帳_${f.from}_${f.to}.csv`); }}>匯出 {pick().length} 筆</button>
         </div>
       </Section>

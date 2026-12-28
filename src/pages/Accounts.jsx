@@ -74,7 +74,7 @@ export function AccountSheet({ original, initial, onClose }) {
           </Field>
         )}
         {f.type === 'brokerage' && <div className="notice">請至「股票」新增持股，市值會自動計算。</div>}
-        <Field label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Field>
+        <Group label="圖示"><IconPicker value={f.icon ?? null} onChange={set('icon')} auto={accountIcon(f.type)} /></Group>
         {original && <div className="row-flex"><span className="grow">隱藏帳戶<div className="small muted">不顯示、不計入淨資產，既有紀錄會保留</div></span><Toggle label="隱藏" checked={f.hidden} onChange={set('hidden')} /></div>}
         {err && <div className="error">{err}</div>}
         {original && !sys && <button className="btn danger block" onClick={remove} disabled={busy}>刪除帳戶</button>}

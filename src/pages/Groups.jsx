@@ -1,7 +1,7 @@
 // 分帳群組：旅行、室友一起花的錢，誰付了、怎麼分、最後誰給誰多少
 import { useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Item, Page, Section, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Item, Page, Section, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { ME, groupNets, settleSuggestions } from '../lib/groups.js';
 import { splitShares } from '../lib/ledger.js';
@@ -159,7 +159,7 @@ function GroupSheet({ original, onClose }) {
     <Sheet title={original ? '分帳本設定' : '建立分帳本'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         <Field label="名稱"><input className="input" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="成員" hint="不需填寫自己">
+        <Group label="成員" hint="不需填寫自己">
           <div style={{ display: 'grid', gap: 8 }}>
             {members.map((m, i) => (
               <div key={i} className="row-flex" style={{ gap: 8 }}>
@@ -169,7 +169,7 @@ function GroupSheet({ original, onClose }) {
             ))}
             <button type="button" className="btn" onClick={() => setMembers([...members, ''])}>＋ 新增成員</button>
           </div>
-        </Field>
+        </Group>
         {original && <button type="button" className="btn danger block" onClick={del}>刪除分帳本</button>}
       </div>
     </Sheet>
@@ -292,10 +292,10 @@ function ExpenseSheet({ group, original, onClose }) {
         <Field label="項目"><input className="input" maxLength={60} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
         <Field label="總額"><input className="input num" inputMode="decimal" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="付款人">
+        <Group label="付款人">
           <div className="chips">{group.members.map((m) => <button key={m} type="button" className="chip" aria-pressed={payer === m} onClick={() => setPayer(m)}>{m}</button>)}</div>
-        </Field>
-        <Field label="分攤成員" hint={custom ? '未填寫者平分剩餘金額' : '平均分攤'}>
+        </Group>
+        <Group label="分攤成員" hint={custom ? '未填寫者平分剩餘金額' : '平均分攤'}>
           <div className="list">
             {group.members.map((m) => (
               <div key={m} className="item">
@@ -309,7 +309,7 @@ function ExpenseSheet({ group, original, onClose }) {
             ))}
           </div>
           <button type="button" className="link small" onClick={() => setCustom(!custom)}>{custom ? '平均分攤' : '自訂金額'}</button>
-        </Field>
+        </Group>
         {payer === ME && (
           <Field label="付款帳戶"><AccountSelect value={accountId} onChange={setAccountId} filter={(a) => a.id !== data.friendsOwe?.id} /></Field>
         )}

@@ -344,7 +344,8 @@ export function Toggle({ checked, onChange, label, disabled }) {
   );
 }
 
-/** 一組按鈕（例如分段選擇）用 Group，不要用 Field：<label> 會把標籤文字套到第一個按鈕上 */
+/** 一組按鈕（分段選擇、圖示選單、可以刪的名單）用 Group，不要用 Field：<label> 會把標籤文字套到第一個按鈕上，
+ *  而且按下去的按鈕如果跟著消失，Safari 會再幫你按一次 label 裡的第一顆（換圖示一打開就關掉就是這樣來的） */
 export function Group({ label, hint, children }) {
   return (
     <div className="field" role="group" aria-label={label}>
@@ -356,7 +357,7 @@ export function Group({ label, hint, children }) {
 
 export function Field({ label, hint, children }) {
   return (
-    <label className="field">
+    <label className="field" onClick={(e) => { if (e.target.closest?.('button')) e.preventDefault(); }}>
       <span>{label}{hint && <> <span className="hint">{hint}</span></>}</span>
       {children}
     </label>

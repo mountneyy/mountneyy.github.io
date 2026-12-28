@@ -285,10 +285,10 @@ function CategorySheet({ original, kind, parentId, onClose }) {
             {opts.map((o) => <option key={o.id} value={o.id}>{'　'.repeat(o.depth - 1)}{o.label}</option>)}
           </select>
         </Field>
-        <Field label="圖示">
+        <Group label="圖示">
           <IconPicker value={f.icon ?? null} onChange={(v) => setF({ ...f, icon: v })} tone={f.kind === 'income' ? 'income' : ''}
             auto={categoryIcon({ ...data.tree, chain: () => [...(f.parent_id ? data.tree.chain(f.parent_id) : []), { name: f.name, icon: null }] }, 'x')} />
-        </Field>
+        </Group>
         {!data.useExc ? null : inherited
           ? <div className="row-flex"><span className="grow">列為例外支出<div className="small muted">套用「{inherited.name}」的設定</div></span><Toggle label="列為例外支出" checked disabled onChange={() => {}} /></div>
           : <div className="row-flex"><span className="grow">列為例外支出<div className="small muted">此分類的交易自動標記為例外</div></span><Toggle label="列為例外支出" checked={exc} onChange={setExc} /></div>}

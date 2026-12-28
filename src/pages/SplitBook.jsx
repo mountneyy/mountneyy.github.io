@@ -465,12 +465,12 @@ function MembersSheet({ b, me, onClose }) {
             </div>
           ))}
         </div>
-        <Field label="預先新增成員" hint="對方開啟邀請連結後，選擇此名稱即可">
+        <Group label="預先新增成員" hint="對方開啟邀請連結後，選擇此名稱即可">
           <div className="row-flex" style={{ gap: 8 }}>
             <input className="input grow" maxLength={20} value={name} placeholder="名字" onChange={(e) => setName(e.target.value)} />
             <button className="btn" disabled={busy || !name.trim()} onClick={() => run(async () => { await b.put('person', uuid(), { name: name.trim() }); setName(''); })}>新增</button>
           </div>
-        </Field>
+        </Group>
       </div>
     </Sheet>
   );
