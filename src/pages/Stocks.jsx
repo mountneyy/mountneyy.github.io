@@ -1,7 +1,7 @@
 // 股票：持股（股數、成本、市值、報酬率）、資產配置、已實現損益（按年／月）、個股交易與股利紀錄
 import { useEffect, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, EyeButton, Field, Icon, Item, Page, Section, Seg, Sheet, Tile, back, go, useAction, useBal, useHideBalance, useUI } from '../ui/kit.jsx';
 import { Donut } from '../ui/charts.jsx';
 import { AccountSelect } from '../ui/pickers.jsx';
 import { allocation, currencyOfMarket, dayChange, priceFreshness, defaultSettleDate, settleDays, estimateNhi, estimateTwFee, estimateTwTax, guessKind, marketOfAccount, tradeNetAmount } from '../lib/stocks.js';
@@ -22,6 +22,12 @@ function priceStamp(rows, { short = false } = {}) {
 function usePnl() {
   const { data } = useLedger();
   return (v) => (v > 0 ? (data.settings.twColors ? 'up' : 'income') : v < 0 ? (data.settings.twColors ? 'down' : 'expense') : '');
+}
+
+/** 隱藏金額時：市值、成本、損益、股數變成 ＊＊＊＊（也不上漲跌色）；現價和漲跌幅照常顯示 */
+function useAmt() {
+  const bal = useBal(); const [hidden] = useHideBalance(); const pnlCls = usePnl();
+  return { bal, hidden, amtCls: (v) => (hidden ? '' : pnlCls(v)) };
 }
 
 // ---------------------------------------------------------------------
@@ -296,6 +302,7 @@ export function StockTiles({ rows }) {
 function LiveBoard({ rows, children }) {
   const { data } = useLedger();
   const pnlCls = usePnl();
+  const { bal, amtCls } = useAmt();
   const changes = rows.map((r) => dayChange(r, data.priceBook));
   const totalMv = rows.reduce((s, r) => s + r.marketValueTwd, 0);
   const totalCost = rows.reduce((s, r) => s + r.costTwd, 0);
@@ -309,12 +316,12 @@ function LiveBoard({ rows, children }) {
       <div className="card hero">
         <div>
           <div className="label">總市值（台幣）</div>
-          <div className="big num">{fmt(totalMv)}</div>
+          <div className="big num">{bal(fmt(totalMv))}</div>
         </div>
         <div className="stats">
-          <div><span className="label">今日</span><b className={`num ${pnlCls(today)}`}>{fmt(today, 'TWD', { sign: true })}</b><span className={`small num ${pnlCls(today)}`}>{prevMv > 0 ? pct(today / prevMv) : '—'}</span></div>
-          <div><span className="label">未實現</span><b className={`num ${pnlCls(totalMv - totalCost)}`}>{fmt(totalMv - totalCost, 'TWD', { sign: true })}</b><span className={`small num ${pnlCls(totalMv - totalCost)}`}>{totalCost ? pct((totalMv - totalCost) / totalCost) : '—'}</span></div>
-          <div><span className="label">成本</span><b className="num">{fmt(totalCost)}</b></div>
+          <div><span className="label">今日</span><b className={`num ${amtCls(today)}`}>{bal(fmt(today, 'TWD', { sign: true }))}</b><span className={`small num ${pnlCls(today)}`}>{prevMv > 0 ? pct(today / prevMv) : '—'}</span></div>
+          <div><span className="label">未實現</span><b className={`num ${amtCls(totalMv - totalCost)}`}>{bal(fmt(totalMv - totalCost, 'TWD', { sign: true }))}</b><span className={`small num ${pnlCls(totalMv - totalCost)}`}>{totalCost ? pct((totalMv - totalCost) / totalCost) : '—'}</span></div>
+          <div><span className="label">成本</span><b className="num">{bal(fmt(totalCost))}</b></div>
         </div>
       </div>
       {children}
@@ -332,12 +339,12 @@ function LiveBoard({ rows, children }) {
               <button key={r.key} type="button" className="item" onClick={() => go('stock', r.key)} style={{ alignItems: 'flex-start' }}>
                 <div className="main">
                   <div className="title" style={{ fontWeight: 600 }}>{r.name || data.priceBook.name(r.market, r.symbol) || r.symbol}</div>
-                  <div className="sub">{r.symbol} · {fmtShares(r.shares)} 股</div>
+                  <div className="sub">{r.symbol} · {bal(fmtShares(r.shares))} 股</div>
                   <div className="sub"><span className="num">{fmt(r.price, r.currency, { exact: true })}</span>{c && <span className={`num ${pnlCls(c.change)}`}>　{c.change > 0 ? '▲' : c.change < 0 ? '▼' : ''}{fmt(Math.abs(c.change), r.currency, { exact: true })}（{pct(c.pct)}）</span>}</div>
                 </div>
                 <div className="value">
-                  <span className="num" style={{ fontWeight: 600 }}>{fmt(r.marketValueTwd)}</span>
-                  <span className={`num ${pnlCls(r.unrealized)}`}>{fmt(r.marketValueTwd - r.costTwd, 'TWD', { sign: true })}</span>
+                  <span className="num" style={{ fontWeight: 600 }}>{bal(fmt(r.marketValueTwd))}</span>
+                  <span className={`num ${amtCls(r.unrealized)}`}>{bal(fmt(r.marketValueTwd - r.costTwd, 'TWD', { sign: true }))}</span>
                   <span className={`num small ${pnlCls(r.unrealized)}`}>（{pct(r.returnPct)}）</span>
                 </div>
               </button>
@@ -396,6 +403,7 @@ export default function Stocks() {
   }, [refreshPrices]);
   const { openTrade } = useUI();
   const pnlCls = usePnl();
+  const { bal, hidden } = useAmt();
   const [sheet, setSheet] = useState(null);
   const rows = data.holdings;
   const brokerages = data.accounts.filter((a) => a.type === 'brokerage');
@@ -413,7 +421,7 @@ export default function Stocks() {
     );
   }
   return (
-    <Page title="股票" onBack={() => back('more')}>
+    <Page title="股票" onBack={() => back('more')} right={<EyeButton />}>
       <LiveBoard rows={rows}><TradeButtons canSell={rows.length > 0} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} /></LiveBoard>
       {noPrice.length > 0 && <div className="notice warn">{noPrice.map((r) => r.symbol).join('、')} 尚無報價，市值暫以成本計算。</div>}
 
@@ -428,8 +436,8 @@ export default function Stocks() {
               return (
                 <Item key={b.id} onClick={() => go('account', b.id)} title={b.name}
                   sub={[`持股 ${list.length} 檔`, b.currency !== 'TWD' && b.currency, priceStamp(list, { short: true })].filter(Boolean).join(' · ')}
-                  value={<span className="num">{fmt(mv, b.currency)}</span>}
-                  valueSub={<span className={`num ${pnlCls(mv - cost)}`}>{fmt(mv - cost, b.currency, { sign: true })}（{cost ? pct((mv - cost) / cost) : '—'}）</span>} />
+                  value={<span className="num">{bal(fmt(mv, b.currency))}</span>}
+                  valueSub={<span className={`num ${pnlCls(mv - cost)}`}>{hidden ? (cost ? pct((mv - cost) / cost) : '—') : `${fmt(mv - cost, b.currency, { sign: true })}（${cost ? pct((mv - cost) / cost) : '—'}）`}</span>} />
               );
             })}
           </div>
@@ -439,7 +447,7 @@ export default function Stocks() {
 
       {alloc.length > 0 && (
         <Section title="資產配置">
-          <div className="card"><Donut rows={alloc} kind="asset" centerLabel="總市值" /></div>
+          <div className="card"><Donut rows={alloc} kind="asset" centerLabel="總市值" hide={hidden} /></div>
         </Section>
       )}
 
@@ -452,8 +460,8 @@ export default function Stocks() {
         <Section title="即將發放的股利">
           <div className="list">
             {data.dividendDue.next.map((x) => (
-              <Item key={x.key} left={<Tile name="coins" />} title={x.name || x.symbol} sub={`${dayLabel(x.pay_date)}發放 · ${fmtShares(x.shares)} 股${x.ex_date > todayStr() ? ` · ${dayLabel(x.ex_date)}除息` : ''}${x.bonus ? ` · 另配 ${x.bonus} 股` : ''}`}
-                value={<span className="num income">{fmt(x.net)}</span>} />
+              <Item key={x.key} left={<Tile name="coins" />} title={x.name || x.symbol} sub={`${dayLabel(x.pay_date)}發放 · ${bal(fmtShares(x.shares))} 股${x.ex_date > todayStr() ? ` · ${dayLabel(x.ex_date)}除息` : ''}${x.bonus && !hidden ? ` · 另配 ${x.bonus} 股` : ''}`}
+                value={<span className={`num ${hidden ? '' : 'income'}`}>{bal(fmt(x.net))}</span>} />
             ))}
           </div>
           <p className="small muted">依除息前一日持股計算，發放日將列入首頁「待確認」。</p>
@@ -463,8 +471,8 @@ export default function Stocks() {
       <Section title="最近股利">
         <div className="list">
           {divs.length ? divs.map((dv) => (
-            <Item key={dv.id} onClick={() => setSheet({ kind: 'div', original: dv })} title={`${dv.symbol} 股利`} sub={`${dayLabel(dv.pay_date)} · 總額 ${fmt(dv.gross, dv.currency)}${Number(dv.withholding) + Number(dv.nhi_premium) > 0 ? ` · 預扣 ${fmt(Number(dv.withholding) + Number(dv.nhi_premium), dv.currency)}` : ''}`}
-              value={<span className="num income">{fmt(Number(dv.gross) - Number(dv.withholding) - Number(dv.nhi_premium), dv.currency)}</span>} />
+            <Item key={dv.id} onClick={() => setSheet({ kind: 'div', original: dv })} title={`${dv.symbol} 股利`} sub={`${dayLabel(dv.pay_date)}${hidden ? '' : ` · 總額 ${fmt(dv.gross, dv.currency)}`}${!hidden && Number(dv.withholding) + Number(dv.nhi_premium) > 0 ? ` · 預扣 ${fmt(Number(dv.withholding) + Number(dv.nhi_premium), dv.currency)}` : ''}`}
+              value={<span className={`num ${hidden ? '' : 'income'}`}>{bal(fmt(Number(dv.gross) - Number(dv.withholding) - Number(dv.nhi_premium), dv.currency))}</span>} />
           )) : <Empty>尚無股利紀錄</Empty>}
         </div>
       </Section>
@@ -478,7 +486,7 @@ export default function Stocks() {
 export function StockDetail({ id }) {
   const { data } = useLedger();
   const { openTrade } = useUI();
-  const pnlCls = usePnl();
+  const { bal, hidden, amtCls } = useAmt();
   const [sheet, setSheet] = useState(null);
   const [accountId, market, symbol] = id.split('|');
   const pos = data.positions.get(id);
@@ -488,20 +496,20 @@ export function StockDetail({ id }) {
   const divs = data.dividends.filter((dv) => dv.symbol === symbol && dv.brokerage_account_id === accountId).sort((a, b) => b.pay_date.localeCompare(a.pay_date));
   const cur = currencyOfMarket(market);
   return (
-    <Page title={`${symbol} ${pos.name || data.priceBook.name(market, symbol)}`} onBack={() => back('account', accountId)}>
+    <Page title={`${symbol} ${pos.name || data.priceBook.name(market, symbol)}`} onBack={() => back('account', accountId)} right={<EyeButton />}>
       <div className="card hero">
         <div>
           <div className="label">{data.accById.get(accountId)?.name} · {pos.kind === 'etf' ? 'ETF' : market === 'TW' ? '台股' : '美股'}</div>
-          <div className="big num">{fmt(row?.marketValue ?? 0, cur)}</div>
-          {cur !== 'TWD' && row && <div className="small muted">≈ {fmt(row.marketValueTwd)}</div>}
+          <div className="big num">{bal(fmt(row?.marketValue ?? 0, cur))}</div>
+          {cur !== 'TWD' && row && !hidden && <div className="small muted">≈ {fmt(row.marketValueTwd)}</div>}
           {row && priceStamp([row]) && <div className="small muted">{priceStamp([row])}</div>}
         </div>
         <div className="stats">
-          <div><span className="label">股數</span><b className="num">{fmtShares(pos.shares)}</b></div>
+          <div><span className="label">股數</span><b className="num">{bal(fmtShares(pos.shares))}</b></div>
           <div><span className="label">均價</span><b className="num">{fmt(pos.avgCost, cur, { exact: true })}</b></div>
           <div><span className="label">現價</span><b className="num">{row ? fmt(row.price, cur, { exact: true }) : '—'}</b></div>
-          <div><span className="label">成本</span><b className="num">{fmt(pos.cost, cur)}</b></div>
-          <div><span className="label">未實現</span><b className={`num ${pnlCls(row?.unrealized ?? 0)}`}>{fmt(row?.unrealized ?? 0, cur, { sign: true })}</b></div>
+          <div><span className="label">成本</span><b className="num">{bal(fmt(pos.cost, cur))}</b></div>
+          <div><span className="label">未實現</span><b className={`num ${amtCls(row?.unrealized ?? 0)}`}>{bal(fmt(row?.unrealized ?? 0, cur, { sign: true }))}</b></div>
         </div>
       </div>
       <TradeButtons canAdd={false} initial={{ brokerage_account_id: accountId, market, symbol, name: pos.name, kind: pos.kind, currency: cur }} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} />
@@ -509,9 +517,9 @@ export function StockDetail({ id }) {
         <div className="list">
           {trades.map((t) => {
             return (
-              <Item key={t.id} onClick={() => openTrade({ original: t })} title={`${SIDE[t.side]} ${fmtShares(t.shares)} 股 @ ${fmt(t.price, cur, { exact: true })}`}
-                sub={`${dayLabel(t.trade_date)}${t.settle_date ? ` · 交割 ${t.settle_date.slice(5)}` : ''}${Number(t.fee) ? ` · 手續費 ${fmt(t.fee, cur)}` : ''}${Number(t.tax) ? ` · 稅 ${fmt(t.tax, cur)}` : ''}`}
-                value={<span className="num">{fmt(t.side === 'opening' ? Number(t.shares) * Number(t.price) : tradeNetAmount(t), cur)}</span>}
+              <Item key={t.id} onClick={() => openTrade({ original: t })} title={`${SIDE[t.side]} ${bal(fmtShares(t.shares))} 股 @ ${fmt(t.price, cur, { exact: true })}`}
+                sub={`${dayLabel(t.trade_date)}${t.settle_date ? ` · 交割 ${t.settle_date.slice(5)}` : ''}${!hidden && Number(t.fee) ? ` · 手續費 ${fmt(t.fee, cur)}` : ''}${!hidden && Number(t.tax) ? ` · 稅 ${fmt(t.tax, cur)}` : ''}`}
+                value={<span className="num">{bal(fmt(t.side === 'opening' ? Number(t.shares) * Number(t.price) : tradeNetAmount(t), cur))}</span>}
                 valueSub={<span className="small muted">{t.side === 'buy' ? '扣款' : t.side === 'sell' ? '入帳' : '成本'}</span>} />
             );
           })}
@@ -520,8 +528,8 @@ export function StockDetail({ id }) {
       <Section title="股利紀錄">
         <div className="list">
           {divs.length ? divs.map((dv) => (
-            <Item key={dv.id} onClick={() => setSheet({ kind: 'div', original: dv })} title={dayLabel(dv.pay_date)} sub={`總額 ${fmt(dv.gross, dv.currency)} · 預扣 ${fmt(Number(dv.withholding) + Number(dv.nhi_premium), dv.currency)}`}
-              value={<span className="num income">{fmt(Number(dv.gross) - Number(dv.withholding) - Number(dv.nhi_premium), dv.currency)}</span>} />
+            <Item key={dv.id} onClick={() => setSheet({ kind: 'div', original: dv })} title={dayLabel(dv.pay_date)} sub={hidden ? '' : `總額 ${fmt(dv.gross, dv.currency)} · 預扣 ${fmt(Number(dv.withholding) + Number(dv.nhi_premium), dv.currency)}`}
+              value={<span className={`num ${hidden ? '' : 'income'}`}>{bal(fmt(Number(dv.gross) - Number(dv.withholding) - Number(dv.nhi_premium), dv.currency))}</span>} />
           )) : <Empty>尚無股利紀錄</Empty>}
         </div>
       </Section>
@@ -537,6 +545,7 @@ export function BrokerageView({ account }) {
   const { data } = useLedger();
   const { openTrade } = useUI();
   const pnlCls = usePnl();
+  const { bal, hidden, amtCls } = useAmt();
   const [sheet, setSheet] = useState(null);
   const cur = account.currency;
   const rows = data.holdings.filter((r) => r.accountId === account.id);
@@ -552,14 +561,14 @@ export function BrokerageView({ account }) {
   return (
     <>
       <div className="card hero center" style={{ gap: 2 }}>
-        <div className="big num">{fmt(mv, cur, { exact: true })}</div>
-        <div className={`num ${pnlCls(pnl)}`} style={{ fontSize: 18, fontWeight: 600 }}>{fmt(pnl, cur, { sign: true, exact: true })}</div>
+        <div className="big num">{bal(fmt(mv, cur, { exact: true }))}</div>
+        <div className={`num ${amtCls(pnl)}`} style={{ fontSize: 18, fontWeight: 600 }}>{bal(fmt(pnl, cur, { sign: true, exact: true }))}</div>
         <div className={`num small ${pnlCls(pnl)}`}>（{cost ? pct(pnl / cost) : '—'}）</div>
-        <div className="small muted">股票總市值{cur !== 'TWD' ? ` ≈ ${fmt(twd)}` : ''}{rows.some((r) => r.currency !== cur) ? `（已換算為 ${cur}）` : ''}</div>
+        <div className="small muted">股票總市值{cur !== 'TWD' && !hidden ? ` ≈ ${fmt(twd)}` : ''}{rows.some((r) => r.currency !== cur) ? `（已換算為 ${cur}）` : ''}</div>
         <div className="stats" style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
-          <div><b className="num">{fmt(cost, cur)}</b><span className="small muted">股票成本</span></div>
+          <div><b className="num">{bal(fmt(cost, cur))}</b><span className="small muted">股票成本</span></div>
           <div><b className="num">{rows.length}</b><span className="small muted">持股檔數</span></div>
-          <div><b className={`num ${pnlCls(pnl)}`}>{fmt(pnl, cur, { sign: true })}</b><span className="small muted">未實現損益</span></div>
+          <div><b className={`num ${amtCls(pnl)}`}>{bal(fmt(pnl, cur, { sign: true }))}</b><span className="small muted">未實現損益</span></div>
         </div>
       </div>
       <TradeButtons canSell={rows.length > 0} initial={{ brokerage_account_id: account.id, market }} onDiv={() => setSheet({ kind: 'div' })} onPrice={() => setSheet({ kind: 'price' })} />
@@ -571,11 +580,11 @@ export function BrokerageView({ account }) {
               <div className="main">
                 <div className="title" style={{ fontWeight: 600 }}>{r.name || data.priceBook.name(r.market, r.symbol) || r.symbol}</div>
                 <div className="sub">{r.symbol}.{r.market === 'TW' ? 'TW' : 'US'}</div>
-                <div className="sub">{fmtShares(r.shares)} 股 · 現價 {fmt(r.price, r.currency, { exact: true })}</div>
+                <div className="sub">{bal(fmtShares(r.shares))} 股 · 現價 {fmt(r.price, r.currency, { exact: true })}</div>
               </div>
               <div className="value">
-                <span className="num" style={{ fontWeight: 600 }}>{fmt(r.marketValue, r.currency, { exact: true })}</span>
-                <span className={`num ${pnlCls(r.unrealized)}`}>{fmt(r.unrealized, r.currency, { sign: true, exact: true })}</span>
+                <span className="num" style={{ fontWeight: 600 }}>{bal(fmt(r.marketValue, r.currency, { exact: true }))}</span>
+                <span className={`num ${amtCls(r.unrealized)}`}>{bal(fmt(r.unrealized, r.currency, { sign: true, exact: true }))}</span>
                 <span className={`num small ${pnlCls(r.unrealized)}`}>（{pct(r.returnPct)}）</span>
               </div>
               <Icon name="chev" className="chev" />

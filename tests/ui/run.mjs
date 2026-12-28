@@ -56,6 +56,16 @@ const suites = {
     ok(await until(async () => (await demoDb(g)).profiles[0].settings.bills[0].paid.length === 1), '繳帳單會換到下一期'); ok((await n()) === n0 + 1, '順便記了一筆');
     const dv = (await demoDb(g)).dividends.length; await g.locator('.item', { hasText: '股利' }).getByRole('button', { name: '確認' }).first().click();
     ok(await until(async () => (await demoDb(g)).dividends.length === dv + 1), '股利入帳');
+    { // 股票頁的眼睛：市值、成本、損益、股數都藏起來，現價和漲跌幅留著；證券戶、個股頁一起藏，再按一次恢復
+      const money = /\$|\d 股(?!利)/; const txt = async () => (await g.innerText('.content')).replace(/現價 \S+/g, '').replace(/@ \S+/g, '');
+      await g.go('stocks'); ok(money.test(await txt()), '股票頁平常看得到金額'); const price = await g.locator('.st-price').first().innerText();
+      await g.getByRole('button', { name: '隱藏金額' }).click(); const t1 = await txt(); if (!ok(!money.test(t1) && t1.includes('＊＊＊＊') && t1.includes('%'), '股票頁金額都藏起來，漲跌幅還在')) console.log(t1);
+      ok(await g.locator('.st-price').first().innerText() === price, '現價照常顯示');
+      await g.getByRole('button', { name: '損益', exact: true }).click(); const t2 = (await txt()).split('\n').filter((x) => money.test(x)); ok(t2.every((x) => /^(US)?\$[\d.,]+(　[▲▼]|$)/.test(x)), `損益列表只剩現價（${t2.join('｜')}）`); await g.getByRole('button', { name: '今日漲跌' }).click();
+      await g.locator('.stock-tile').first().click(); await g.waitForTimeout(300); { const t = await txt(); ok(/股數\s*＊＊＊＊/.test(t) && /成本\s*＊＊＊＊/.test(t) && !/\d 股(?!利)/.test(t), '個股頁一起藏'); }; await g.goBack(); await g.waitForTimeout(300);
+      const D = await demoDb(g); await g.go(`account/${D.accounts.find((a) => a.type === 'brokerage').id}`); const t3 = await txt(); if (!ok(!money.test(t3) && t3.includes('＊＊＊＊'), '證券戶頁一起藏')) console.log(t3);
+      await g.go('stocks'); await g.getByRole('button', { name: '顯示金額' }).click(); ok(money.test(await txt()), '再按一次就恢復');
+    }
     { // 買賣股票：點手上有的、填股數和價格就能存；扣款帳戶、手續費自動帶
       const sh = g.locator('.sheet'); const T0 = (await demoDb(g)).stock_trades.length; const save = () => sh.getByRole('button', { name: '儲存', exact: true }).first().click(); const last = async () => (await demoDb(g)).stock_trades.at(-1);
       await g.go('stocks'); await g.getByRole('button', { name: '買進', exact: true }).click(); await sh.locator('.chips .chip').first().click(); await sh.getByLabel(/^股數/).fill('1000'); await sh.getByLabel('成交價').fill('100'); await save();

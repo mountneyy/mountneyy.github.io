@@ -2,7 +2,7 @@
 // 手寫 SVG，依實際寬度重畫；滑過或點一下會顯示數值。
 import { useEffect, useRef, useState } from 'react';
 import { fmt } from '../lib/money.js';
-import { Icon, Tile } from './kit.jsx';
+import { Icon, MASK, Tile } from './kit.jsx';
 
 export const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
 const OTHER = 'var(--s-other)';
@@ -43,7 +43,7 @@ function niceTicks(min, max, count = 4) {
 // ---------------------------------------------------------------------
 // 圓環：rows = [{ id, name, total, drillable }]，超過 8 塊時第 8 塊起併成「其他」
 // ---------------------------------------------------------------------
-export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計', kind = 'expense', iconOf }) {
+export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計', kind = 'expense', iconOf, hide = false }) {
   const [hover, setHover] = useState(null);
   const total = rows.reduce((s, r) => s + r.total, 0); // 中間的合計（退款會扣掉）
   // 圓環和占比只算花掉的：某個分類退款比花的多（負的）就不畫，不然其他分類會超過 100%
@@ -98,7 +98,7 @@ export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計'
         })}
         <text x={cx} y={cy - 6} textAnchor="middle" fontSize="13" fill="var(--ink-2)">{h ? h.name : centerLabel}</text>
         <text x={cx} y={cy + 18} textAnchor="middle" fontSize="21" fontWeight="800" fill="var(--ink)" className="num">
-          {h ? `${((h.total / base) * 100).toFixed(1)}%` : fmt(total)}
+          {h ? `${((h.total / base) * 100).toFixed(1)}%` : hide ? MASK : fmt(total)}
         </text>
       </svg>
       <div className="dlist">
@@ -112,7 +112,7 @@ export function Donut({ rows, onPick, onSelect, selected, centerLabel = '合計'
               {icon && <Tile name={icon} tone={kind === 'income' ? 'income' : ''} round size={40} />}
               <span className="title grow">{s.name}</span>
               <span className="dval">
-                <b className={`num ${kind}`}>{fmt(kind === 'expense' ? -s.total : s.total, 'TWD', { sign: kind !== 'asset' })}</b>
+                <b className={`num ${kind}`}>{hide ? MASK : fmt(kind === 'expense' ? -s.total : s.total, 'TWD', { sign: kind !== 'asset' })}</b>
                 <span className="small muted num">{share == null ? '退款較多' : `${(share * 100).toFixed(1)}%`}</span>
               </span>
               {(s.drillable || onSelect) && <Icon name="chev" className="chev" />}

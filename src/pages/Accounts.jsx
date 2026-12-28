@@ -3,7 +3,7 @@ import { cardOwed, currentBill, readBills } from '../lib/bills.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useBal, useUI, Tile, accountIcon, IconPicker } from '../ui/kit.jsx';
+import { Empty, EyeButton, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useBal, useUI, Tile, accountIcon, IconPicker } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { BrokerageView } from './Stocks.jsx';
 import { WorthCard } from './Home.jsx';
@@ -226,7 +226,7 @@ export function AccountDetail({ id }) {
   } : null;
   if (isBrk) {
     return (
-      <Page title={a.name} onBack={() => back('stocks')} right={<button className="link" onClick={() => setEdit(true)}>編輯</button>}>
+      <Page title={a.name} onBack={() => back('stocks')} right={<><EyeButton /><button className="link" onClick={() => setEdit(true)}>編輯</button></>}>
         <BrokerageView account={a} />
         {edit && <AccountSheet original={a} onClose={() => setEdit(false)} />}
       </Page>
