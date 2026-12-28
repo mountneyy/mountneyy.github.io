@@ -27,6 +27,7 @@
 - **刷卡自動記帳（Android）**：MacroDroid 讀銀行 App 通知，以純文字送進 `inbox_add_text`（第一行記帳碼，後面是通知），`card_parse_any` 解析後交給 `inbox_add_card`
 - **券商成交自動入帳**：另一個查帳機器人解析對帳單後送進 `inbox_add_trades`
 - **離線記帳**：沒網路先存在手機，恢復連線自動上傳
+- **雲端同步（不註冊的人）**：整本帳在手機加密後存一份到另一個 Supabase 專案（`cloud/`），鑰匙放在 Passkey（Face ID），也可以連結 Email；別台改過會逐筆合併
 - **匯入**：CWMoney CSV、券商成交 CSV、秒記帳
 - **其他**：匯出 CSV、隱藏帳戶、深色模式、不用註冊的版本（帳本存在自己手機的 IndexedDB，可以備份成檔案、複製貼上搬到別的裝置）、範例
 
@@ -94,6 +95,7 @@ supabase/
   cron/         股價、備份排程（只在正式 Supabase 跑）
   functions/    market-data、backup 兩個 Edge Function
   tests/        資料庫測試、還原演練
+cloud/          不註冊的人的雲端同步：資料庫、寄驗證碼的 Edge Function、測試（bash cloud/tests/run.sh）。跟上面是不同的專案
 src/
   lib/          純計算，不碰畫面和網路，都有測試
     ledger.js        餘額、月收支、淨資產、分帳、外幣、平攤
@@ -127,6 +129,7 @@ tests/          bun test
 - **同一筆不能確認兩次**：交易的 `pending_item_id` 是 unique。
 - **股票交割**：成交後產生「交割戶 → 證券戶」轉帳，日期是交割日。
 - **已實現損益**：賣出後在交割日記成本轉帳，再在交割戶記一筆獲利或虧損，每次開 app 重算（`realizedTxnPlan()`）。
+- **雲端同步**：帳本以手機那份為主，雲端只有一包密文。鑰匙 S（32 bytes）放在 Passkey 的 userHandle，由它算出編號、證明、加密鑰匙（`src/lib/vault.js`）；雲端拿不到 S，連結 Email 的人除外（用 Vault 的總鑰匙加密保存）。衝突時用上次同步的樣子做三方合併。
 - **外部呼叫**：`inbox_add`、`inbox_add_trades` 用記帳碼驗證，資料庫只存 sha256。
 
 ---
@@ -139,6 +142,8 @@ tests/          bun test
 bun install
 bun run dev        # http://localhost:5173
 bun run test       # 前端測試（CI 是 UTC，日期相關的要再用 TZ=UTC 跑一次）
+node tests/ui/run.mjs      # 用瀏覽器把整個 app 點過一遍（先 build）
+node tests/ui/webkit.mjs   # Safari 的核心再檢查一次（換圖示、雲端同步）
 bun run build      # 打包到 dist/（正式版）和 dist-demo/（單一 HTML 試用版）
 ```
 

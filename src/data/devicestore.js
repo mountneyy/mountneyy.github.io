@@ -73,6 +73,9 @@ export function createDeviceStore(name = DB) {
       });
       rev = next;
     },
+    /** 跟帳本無關的小東西（雲端同步的狀態）：不影響版本號。給 undefined 就刪掉 */
+    async getX(k) { return tx('readonly', (s, done) => { const q = s.get(`x:${k}`); q.onsuccess = () => done(q.result); }); },
+    async setX(k, val) { await tx('readwrite', (s) => { if (val === undefined) s.delete(`x:${k}`); else s.put(val, `x:${k}`); }); },
     async clear() {
       const next = rev + 1;
       await tx('readwrite', (s) => { s.clear(); s.put({ rev: next }, 'meta'); });

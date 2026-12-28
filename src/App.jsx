@@ -25,7 +25,11 @@ import Goals from './pages/Goals.jsx';
 import { createLocalBackend } from './data/local.js';
 import { E2EEGate } from './ui/E2EEGate.jsx';
 import { Onboarding, RouteTip } from './ui/Guide.jsx';
-import { hasSupabase, SUPABASE, TRIAL_SERVER } from './config.js';
+import { APP, CLOUD, hasSupabase, SUPABASE, TRIAL_SERVER } from './config.js';
+import { createCloud } from './data/cloud.js';
+import { createCloudApi } from './data/cloudApi.js';
+import { passkeySupported, readPasskey, savePasskey } from './data/webauthn.js';
+import { CloudSync } from './ui/Cloud.jsx';
 import { appearanceOf, statusBarColor } from './lib/themes.js';
 import { PageFrame, lazyPage, warmPages } from './ui/lazy.jsx';
 import { NotifySync } from './ui/NotifySync.jsx';
@@ -248,6 +252,7 @@ function SignedIn({ backend, user }) {
         <UIProvider extra={extra}>
           <Shell openEntry={extra.openEntry} />
           <DeviceGuide />
+          <CloudSync />
           {entry && (entry.refundFor || entry.original?.refund_of
             ? <RefundSheet key={entry.key} originalId={entry.refundFor?.id} refundId={entry.original?.refund_of ? entry.original.id : null} onClose={() => setEntry(null)} />
             : <EntrySheet key={entry.key} original={entry.original} initial={entry.initial} onSaved={entry.onSaved} onClose={() => setEntry(null)} />)}
@@ -261,7 +266,11 @@ function SignedIn({ backend, user }) {
 
 export default function App() {
   const local = useMemo(() => createLocalBackend(), []); // 範例
-  const device = useMemo(() => createLocalBackend({ device: createDeviceStore(), fx: () => remote.trial?.fx() }), []); // 自己的帳本，存在這支手機
+  const device = useMemo(() => { // 自己的帳本，存在這支手機；開了雲端同步的會另外加密存一份到雲端
+    const store = createDeviceStore(); const b = createLocalBackend({ device: store, fx: () => remote.trial?.fx() });
+    if (!APP.demoOnly) b.cloud = createCloud({ local: b, store, api: createCloudApi(CLOUD), passkey: { supported: passkeySupported(), save: savePasskey, read: readPasskey } });
+    return b;
+  }, []);
   const [linked] = useState(() => location.hash.match(/^#\/?split\/([A-Za-z0-9_-]+)/)?.[1] ?? null);
   const [join] = useState(() => location.hash.match(/^#\/?join\/([A-Za-z0-9_-]{6,64})/)?.[1] ?? null);
   const [supa, setSupa] = useState(null);

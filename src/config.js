@@ -13,6 +13,7 @@ export const SUPABASE = {
   key: cfg.supabasePublishableKey || '',
 };
 
+export { CLOUD } from './lib/cloudConfig.js';
 export const hasSupabase = !APP.demoOnly && !!(SUPABASE.url && SUPABASE.key);
 
 /** 隱私權政策與使用條款：改了內容就換日期，首頁會提醒舊使用者看一次 */

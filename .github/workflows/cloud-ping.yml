@@ -1,0 +1,14 @@
+name: 雲端同步資料庫保持啟用
+# 免費方案的專案一段時間沒人用會被暫停，每天叫一次。只用可以公開的金鑰
+on:
+  schedule:
+    - cron: '23 22 * * *'   # 台北 06:23
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: node -e "import('./src/lib/cloudConfig.js').then(async ({ CLOUD }) => { const r = await fetch(CLOUD.url + '/rest/v1/rpc/ping', { method:'POST', headers:{ apikey: CLOUD.key, 'content-type':'application/json' }, body:'{}' }); console.log(r.status); if (!r.ok) process.exit(1); })"

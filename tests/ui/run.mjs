@@ -3,6 +3,7 @@
 import { begin, demo, demoDb, launch, login, ok, phone, results, serve, until } from './kit.mjs';
 import { UID, makeDb } from './data.mjs';
 import { FakeSupabase } from './fake-supabase.mjs';
+import { FakeCloud } from './fake-cloud.mjs';
 
 const ROUTES = ['home', 'accounts', 'transactions', 'reports', 'more', 'budget', 'goals', 'stocks', 'bills', 'bills/bill', 'bills/ins', 'bills/tax', 'taxyear', 'people', 'trips/T1', 'auto', 'files', 'templates', 'categories', 'inbox', 'cards', 'cards/setup', 'import', 'export', 'worth', 'year', 'hamster', 'settings', 'settings/look', 'settings/entry', 'settings/home', 'settings/reports', 'settings/stocks', 'settings/delete', 'privacy',
   'friends', 'groups', 'trips', 'recurring', 'subscriptions']; // 最後一排是舊網址，要能轉到新的頁
@@ -107,7 +108,7 @@ const suites = {
     d = await book(h); ok(d.transactions.length === 1 && d.profiles[0].settings.hamster?.name === '湯圓' && (await h.innerText('body')).includes('$85'), '帳和倉鼠都搬過來了'); ok(!/加入主畫面|請由主畫面/.test(await h.innerText('body')), '已經在主畫面就不再提醒');
     // 再記幾筆 → 問現在有多少錢，算出來剛好
     for (const a of ['40', '15']) { await record(h, a, '飲食', '午餐'); await h.waitForTimeout(700); }
-    await h.getByText('設定帳戶餘額').click(); await h.getByLabel('現金金額').fill('1000'); await h.getByLabel('銀行金額').fill('20000'); await h.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await h.waitForTimeout(700);
+    ok(await h.getByText('開啟雲端同步').isVisible(), '記 3 筆後提醒開雲端同步'); await h.getByRole('button', { name: '稍後提醒' }).click(); await h.getByText('設定帳戶餘額').click(); await h.getByLabel('現金金額').fill('1000'); await h.getByLabel('銀行金額').fill('20000'); await h.locator('.sheet').getByRole('button', { name: '儲存' }).click(); await h.waitForTimeout(700);
     ok((await h.innerText('body')).includes('21,000'), '填多少，剩多少就是多少（不會再扣一次）');
     // 每一頁都打得開；要登入的功能不會出現
     for (const r of ROUTES) { await h.go(r); await h.waitForTimeout(r === 'hamster' ? 700 : 100); const t = await h.innerText('#root'); ok(t.trim().length > 12 && !/發生錯誤|載入失敗/.test(t), `${r} 打得開`); }
@@ -124,7 +125,7 @@ const suites = {
     await h.reload(); await h.locator('nav[aria-label=主選單]').waitFor(); const h2 = await h.context().newPage(); await h2.goto(`${app.url}/index.html`); await h2.locator('nav[aria-label=主選單]').waitFor(); await h2.waitForTimeout(700); await record(h2, '31', '飲食', '午餐'); await h2.waitForTimeout(700);
     await h.go('home'); await record(h, '32', '飲食', '午餐'); await h.waitForTimeout(800); ok((await book(h)).transactions.filter((t) => t.amount === 31).length === 1, '另一個視窗記的沒有被蓋掉'); await h2.close();
     // 清空、回到第一頁
-    await h.reload(); await h.locator('nav[aria-label=主選單]').waitFor(); await h.go('settings'); await h.getByText('登入帳號').click(); await h.locator('input[type=email]').waitFor(); ok(!/註冊|再輸入一次/.test((await h.innerText('body')).replace('免註冊', '')), '一般人沒有註冊'); await h.getByRole('button', { name: '不登入，直接記帳' }).click(); await h.locator('nav[aria-label=主選單]').waitFor(); ok((await book(h)).transactions.length >= 4, '去看登入頁再回來，帳還在');
+    await h.reload(); await h.locator('nav[aria-label=主選單]').waitFor(); await h.go('settings'); await h.getByText('受邀帳號登入').click(); await h.locator('input[type=email]').waitFor(); ok(!/註冊|再輸入一次/.test((await h.innerText('body')).replace('免註冊', '')), '一般人沒有註冊'); await h.getByRole('button', { name: '不登入，直接記帳' }).click(); await h.locator('nav[aria-label=主選單]').waitFor(); ok((await book(h)).transactions.length >= 4, '去看登入頁再回來，帳還在');
     await h.go('settings'); await h.getByText('查看範例').click(); await until(async () => (await h.innerText('body')).includes('這是範例')); await h.getByRole('button', { name: '開始使用' }).click(); ok((await h.innerText('body')).includes('（範例）'), '看得到範例'); await h.go('settings'); await h.getByText('離開範例').click(); ok(await until(async () => (await h.innerText('body')).includes('只存在這支手機') || !(await h.innerText('body')).includes('範例）')), '離開範例回到自己的帳本'); ok((await book(h)).transactions.length >= 4, '範例沒有弄到自己的帳');
     await h.go('settings/delete'); await h.getByPlaceholder('輸入「刪除」確認').fill('刪除'); await h.getByRole('button', { name: '清除資料' }).click(); await h.locator('.dialog').getByRole('button', { name: '永久刪除' }).click(); await h.locator('.promo').waitFor(); ok((await book(h)).transactions.length === 0, '清空就真的沒了');
     // 邀請連結才看得到註冊
@@ -323,6 +324,32 @@ const suites = {
     await g.getByText('意見回饋').click(); await g.locator('.sheet textarea').fill('測試意見'); await g.locator('.sheet').getByRole('button', { name: '送出' }).click(); ok(await until(() => fake.calls.some((c) => c.r === 'rpc/send_feedback' && c.body.p_text === '測試意見')), '意見送得出去');
     ok(!fake.calls.some((c) => c.r === 'rpc/trial_ping'), '匿名統計沒開就不會傳'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     const f2 = new FakeSupabase(makeDb({ txns: 2 })); const h = await phone(browser, { base: app.url, fake: f2 }); await login(h); await h.go('settings'); await h.waitForTimeout(500); ok(!(await h.innerText('body')).includes('邀請朋友'), '一般使用者看不到'); await h.context().close();
+  },
+  /** 雲端同步：不註冊的人用 Face ID 開啟，換手機登入、兩台同步、Email、登出、刪除 */
+  async cloud() {
+    begin('雲端同步（不註冊）');
+    const cloud = new FakeCloud(); const shot = async (g, n) => { if (process.env.SHOT) { await g.waitForTimeout(350); await g.screenshot({ path: `${process.env.SHOT}_${n}.png` }); } };
+    // 虛擬的 Face ID；keys：iCloud 鑰匙圈（另一支手機拿得到同一把）
+    const face = async (g, keys = []) => { const cdp = await g.context().newCDPSession(g); await cdp.send('WebAuthn.enable'); const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, defaultBackupEligibility: true, defaultBackupState: true } }); for (const credential of keys) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential }); return async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials; };
+    const open = async (keys, o = {}) => { const g = await phone(browser, { base: app.url, cloud, ...o }); const get = await face(g, keys); await g.goto(`${app.url}/index.html`); await g.locator('nav[aria-label=主選單]').waitFor(); await g.waitForTimeout(900); return [g, get]; };
+    const skip = async (g) => { await g.getByRole('button', { name: '關閉' }).click(); await g.waitForTimeout(300); };
+    const [a, keysOf] = await open([]); await skip(a); for (const n of ['61', '72', '83']) await record(a, n, '飲食', '午餐');
+    await a.go('home'); await shot(a, '1home'); await a.getByText('開啟雲端同步').click(); await shot(a, '2sheet'); ok(!(await a.locator('.sheet').innerText()).includes('Email'), '寄信還沒設定好：不顯示 Email');
+    await a.getByRole('button', { name: /使用 Passkey 開啟/ }).click(); ok(await until(() => a.getByText('雲端同步已開啟').isVisible()), `用 Face ID 開啟 ${await a.locator('.sheet').innerText().catch(() => '')} ${a.errors}`); await shot(a, '3done'); await a.getByRole('button', { name: '完成' }).click();
+    ok(cloud.v.size === 1 && !JSON.stringify(cloud.calls).includes('午餐'), '雲端有一份，看不到內容'); ok(await until(async () => !(await a.getByText('開啟雲端同步').isVisible())), '首頁不再提醒');
+    const keys = await keysOf(); ok(keys.length === 1, 'Passkey 只有一把'); cloud.mailOn = true;
+    const [b] = await open(keys); await shot(b, '4promo'); await b.getByRole('button', { name: '登入既有帳本' }).click(); await shot(b, '5login'); await b.getByRole('button', { name: /使用 Passkey 登入/ }).click();
+    ok(await until(async () => /83/.test(await b.innerText('body')) && /61/.test(await b.innerText('body'))), '另一支手機登入，三筆都在'); await b.waitForTimeout(600);
+    await record(b, '94', '飲食', '午餐'); await b.waitForTimeout(300); await b.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); ok(await until(() => [...cloud.v.values()][0].rev >= 3), '離開畫面時馬上傳');
+    await a.go('settings/cloud'); await a.getByRole('button', { name: '立即同步' }).click(); await a.waitForTimeout(600); await a.go('home'); ok(await until(async () => /94/.test(await a.innerText('body'))), '原本那支看得到新的一筆');
+    await a.go('settings/cloud'); await a.getByRole('button', { name: '連結', exact: true }).click(); await a.locator('input[type=email]').fill('Me@Example.com'); await a.getByRole('button', { name: '寄送驗證碼' }).click(); await a.locator('.code-in').fill('000000'); await a.getByRole('button', { name: '確認' }).click(); ok(await until(() => a.getByText('驗證碼不正確或已過期').isVisible()), '驗證碼錯會說'); await shot(a, '6code');
+    await a.locator('.code-in').fill(cloud.codes.get('me@example.com')); await a.getByRole('button', { name: '確認' }).click(); await a.getByRole('button', { name: '完成' }).click(); ok(await until(() => a.getByText('me@example.com').isVisible()), 'Email 連結好'); const [vid, x] = [...cloud.v][0]; cloud.days.set(vid, new Map([[D(-1), x.data]])); await a.go('settings'); await shot(a, '7settings'); await a.go('settings/cloud'); await a.waitForTimeout(400); await shot(a, '8cloud');
+    // 第三支：已經自己記了一筆，用 Email 登入要先講會取代
+    await a.go('settings'); const [c] = await open([], { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await skip(c); await record(c, '55', '飲食', '午餐'); await c.go('settings/cloud'); await shot(c, '9off'); await c.getByRole('button', { name: '登入既有帳本' }).click(); await c.getByRole('button', { name: '使用 Email 登入' }).click(); await c.locator('input[type=email]').fill('me@example.com'); await c.getByRole('button', { name: '寄送驗證碼' }).click(); await c.locator('.code-in').waitFor(); await c.locator('.code-in').fill(cloud.codes.get('me@example.com')); await c.getByRole('button', { name: '登入', exact: true }).click();
+    ok(await until(() => c.getByText('將取代此裝置目前的 1 筆紀錄').isVisible()), '會先說要取代幾筆'); await shot(c, 'aconfirm'); await c.getByRole('button', { name: '取代並登入' }).click(); ok(await until(async () => /94/.test(await c.innerText('body')) && !/55/.test(await c.innerText('body'))), 'Email 登入成功'); await c.waitForTimeout(500);
+    await c.go('settings/cloud'); await c.getByText('登出此裝置').click(); await c.locator('.dialog').getByRole('button', { name: '登出' }).click(); ok(await until(async () => /養一隻倉鼠/.test(await c.innerText('body'))), '登出後這台清空'); ok(cloud.v.size === 1, '雲端還在');
+    await b.evaluate(() => { delete document.visibilityState; }); await b.go('settings/delete'); await b.getByPlaceholder('輸入「刪除」確認').fill('刪除'); await b.getByRole('button', { name: '刪除所有資料' }).click(); await b.locator('.dialog').getByRole('button', { name: '永久刪除' }).click(); ok(await until(() => cloud.v.size === 0), '刪除會連雲端一起刪');
+    for (const g of [a, b, c]) { ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close(); }
   },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {

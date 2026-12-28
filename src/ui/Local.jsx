@@ -13,6 +13,7 @@ import { friendlyError } from '../data/errors.js';
 import { remote } from '../data/remote.js';
 import { APP, TRIAL_STATS } from '../config.js';
 import { todayStr } from '../lib/dates.js';
+import { CloudLogin, CloudSheet, faceName, useCloud } from './Cloud.jsx';
 
 export function Steps({ list }) {
   return <ol className="howto">{list.map((s, i) => <li key={s.title}><i aria-hidden="true">{i + 1}</i><div className="grow"><b>{s.title}</b>{s.text && <p>{s.text}</p>}{s.body}</div></li>)}</ol>;
@@ -40,8 +41,8 @@ function CopyButton({ primary = true, onCopied }) {
 let installEvent = null; // Android Chrome：可以直接跳出安裝視窗
 if (typeof addEventListener === 'function') addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
 
-function InstallSheet({ onClose }) {
-  const e = env();
+function InstallSheet({ cloud, onCloud, onClose }) {
+  const e = env(); const c = useCloud(cloud);
   const out = e.inApp ? outsideUrl(e, location.href) : null;
   const list = [];
   if (e.inApp) {
@@ -50,6 +51,10 @@ function InstallSheet({ onClose }) {
     list.push(e.os === 'ios'
       ? { title: '加入主畫面並貼上資料', text: '開啟後依畫面指示操作。' }
       : { title: '點選「貼上資料」', text: '再從選單選擇「加到主畫面」。' });
+  } else if (e.os === 'ios' && cloud?.canFace) {
+    list.push({ title: '開啟雲端同步', text: c.on ? '✓ 已開啟' : '主畫面與 Safari 的資料分開儲存，需透過雲端同步轉移。', body: !c.on && <button type="button" className="btn small primary" onClick={onCloud}>開啟</button> });
+    list.push({ title: '點選「分享」，再選「加入主畫面」', text: '「分享」位於畫面下方；若未顯示，請先點選「⋯」。' });
+    list.push({ title: `從主畫面開啟，以 ${faceName()} 登入`, text: '之後請由主畫面開啟。' });
   } else if (e.os === 'ios') {
     list.push({ title: '複製資料', body: <CopyButton /> });
     list.push({ title: '點選「分享」，再選「加入主畫面」', text: '「分享」位於畫面下方；若未顯示，請先點選「⋯」。' });
@@ -86,7 +91,7 @@ export function BackupSheet({ onClose }) {
   };
   return (
     <Sheet title="備份" onClose={onClose}>
-      <p style={{ margin: 0 }}>資料僅儲存於此裝置。建立備份後，更換手機或裝置故障時皆可還原。</p>
+      <p style={{ margin: 0 }}>建立備份檔後，更換手機或裝置故障時皆可還原。</p>
       {ios && <p className="small muted" style={{ margin: 0 }}>建議選擇「儲存到檔案」，存放於 iCloud 雲碟。</p>}
       <button type="button" className="btn primary block" disabled={!file} onClick={save}>{share ? '儲存備份檔' : '下載備份檔'}</button>
       {err && <div className="error" role="alert">{err}</div>}
@@ -156,6 +161,7 @@ function MoneySheet({ onClose }) {
 }
 
 const CARD = {
+  cloud: { icon: 'shield', title: '開啟雲端同步', sub: '更換手機或重新安裝時可還原資料' },
   install: { icon: 'phone', title: '加入主畫面', sub: '避免瀏覽器清除資料' },
   moved: { icon: 'phone', title: '請由主畫面開啟', sub: '此處的資料已轉移' },
   money: { icon: 'wallet', title: '設定帳戶餘額', sub: '掌握目前可用金額' },
@@ -186,9 +192,11 @@ const MOVED_IN = typeof location !== 'undefined' && (/[?&]from=app/.test(locatio
 function HamsterPromo() {
   const { backend, actions } = useLedger();
   const { toast } = useUI();
-  const [paste, setPaste] = useState(false);
+  const [paste, setPaste] = useState(false); const [login, setLogin] = useState(false);
   const seen = () => actions.updateSettings({ promoSeen: true }).catch(() => {});
   if (paste) return <RestoreSheet device={backend} onClose={() => setPaste(false)} onDone={async () => { await actions.reload(); toast('資料已還原'); }} />;
+  if (login) return <CloudLogin cloud={backend.cloud} onClose={() => setLogin(false)} />;
+  const enter = () => (backend.cloud ? setLogin(true) : backend.signOut()); const moved = env().standalone || MOVED_IN;
   return (
     <div className="guide-mask" role="dialog" aria-modal="true" aria-label="養倉鼠" onClick={(e) => { if (e.target === e.currentTarget) seen(); }}>
       <div className="guide-card promo">
@@ -197,10 +205,10 @@ function HamsterPromo() {
         <h2>養一隻倉鼠</h2>
         <p>每次記帳都能獲得瓜子餵養牠。</p>
         <button type="button" className="btn primary block" onClick={() => { seen(); go('hamster'); }}>領養</button>
-        {(env().standalone || MOVED_IN) && <button type="button" className="btn block" onClick={() => setPaste(true)}>貼上資料</button>}
-        <p className="small muted">免註冊，資料僅儲存於此裝置</p>
+        {moved && <button type="button" className="btn block" onClick={enter}>登入既有帳本</button>}
+        <p className="small muted">免註冊即可使用</p>
         <nav className="land-links" aria-label="其他">
-          <button type="button" className="link small" onClick={() => backend.signOut()}>登入既有帳號</button>
+          {moved ? <button type="button" className="link small" onClick={() => setPaste(true)}>貼上資料</button> : <button type="button" className="link small" onClick={enter}>登入既有帳本</button>}
           <button type="button" className="link small" onClick={() => { seen(); go('privacy'); }}>隱私權</button>
         </nav>
       </div>
@@ -210,11 +218,11 @@ function HamsterPromo() {
 
 /** 首頁提醒，一次只出現一張 */
 export function DeviceCards() {
-  const { data, user, actions } = useLedger();
+  const { data, user, actions, backend } = useLedger(); const cloud = backend.cloud; const c0 = useCloud(cloud);
   const [open, setOpen] = useState(null);
   const today = todayStr();
   const s = data.settings;
-  const card = user.device ? nextCard({ settings: s, transactions: data.transactions, since: data.profiles[0]?.created_at }, env(), today) : null;
+  const card = user.device ? nextCard({ settings: s, transactions: data.transactions, since: data.profiles[0]?.created_at }, env(), today, !cloud || !c0.ready || env().inApp || (!cloud.canFace && !c0.on) ? null : c0.on ? 'on' : 'off') : null;
   const upd = (p) => actions.updateSettings(p).catch(() => {});
   const close = () => setOpen(null);
   const c = card && CARD[card];
@@ -236,7 +244,8 @@ export function DeviceCards() {
           </div>
         </div>
       )}
-      {open === 'install' && <InstallSheet onClose={close} />}
+      {open === 'install' && <InstallSheet cloud={cloud} onCloud={() => setOpen('cloud')} onClose={close} />}
+      {open === 'cloud' && <CloudSheet cloud={cloud} onClose={close} />}
       {open === 'money' && <MoneySheet onClose={close} />}
       {open === 'backup' && <BackupSheet onClose={close} />}
     </>
@@ -248,14 +257,14 @@ export function DeviceDataList({ children }) {
   const { data, backend, actions } = useLedger();
   const { toast } = useUI();
   const [open, setOpen] = useState(null);
-  const last = data.settings.lastBackup;
+  const last = data.settings.lastBackup; const c = useCloud(backend.cloud);
   return (
     <>
       <div className="list">
         {children}
         <button type="button" className="item" onClick={() => setOpen('backup')}><Tile name="download" /><div className="main"><div className="title">備份至檔案</div><div className="sub">{last ? `上次 ${last.at.slice(5).replace('-', '/')}` : '尚未備份'}</div></div><Icon name="chev" className="chev" /></button>
         <button type="button" className="item" onClick={() => setOpen('restore')}><Tile name="upload" /><div className="main"><div className="title">還原或貼上資料</div></div><Icon name="chev" className="chev" /></button>
-        <div className="item"><Tile name="phone" /><div className="main"><div className="title">轉移至其他裝置</div><div className="sub">複製後，於另一裝置貼上</div></div><CopyButton primary={false} /></div>
+        {!c.on && <div className="item"><Tile name="phone" /><div className="main"><div className="title">轉移至其他裝置</div><div className="sub">複製後，於另一裝置貼上</div></div><CopyButton primary={false} /></div>}
       </div>
       {open === 'backup' && <BackupSheet onClose={() => setOpen(null)} />}
       {open === 'restore' && <RestoreSheet device={backend} onClose={() => setOpen(null)} onDone={async () => { await actions.reload(); setOpen(null); toast('還原完成'); }} />}

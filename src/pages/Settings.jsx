@@ -7,6 +7,7 @@ import { Field, Group, Icon, Item, Page, Section, Seg, Toggle, back, downloadTex
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { Sheet } from '../ui/kit.jsx';
 import { StockSettings } from './StockSettings.jsx';
+import { CloudPage, statusText, useCloud } from '../ui/Cloud.jsx';
 import { toCSV, transactionsToRows } from '../lib/csv.js';
 import { monthRange, thisMonth, todayStr, ymd, tms } from '../lib/dates.js';
 import { friendlyError } from '../data/errors.js';
@@ -306,11 +307,11 @@ export function Settings({ arg }) {
 
   async function deleteAccount() {
     if (del !== '刪除') { toast('請輸入「刪除」兩個字確認'); return; }
-    if (!(await confirm(user.device ? '清除此裝置上的所有資料？未備份的資料將無法復原。' : user.demo ? '清除範例資料？' : '永久刪除帳號與所有資料？此操作無法復原。', { ok: '永久刪除', danger: true }))) return;
-    try { await backend.deleteAccount(); if (user.device || user.demo) { history.replaceState(null, '', location.pathname + location.search); location.reload(); } } catch (e) { toast(friendlyError(e)); }
+    if (!(await confirm(user.device ? (sc.on ? '刪除此裝置與雲端的所有資料？此操作無法復原。' : '清除此裝置上的所有資料？未備份的資料將無法復原。') : user.demo ? '清除範例資料？' : '永久刪除帳號與所有資料？此操作無法復原。', { ok: '永久刪除', danger: true }))) return;
+    try { if (sync) await sync.destroy(); await backend.deleteAccount(); if (user.device || user.demo) { history.replaceState(null, '', location.pathname + location.search); location.reload(); } } catch (e) { toast(friendlyError(e)); }
   }
-  const delTitle = user.device ? '清除資料' : user.demo ? '清除範例' : '刪除帳號';
-  const cloud = !user.demo && !user.device;
+  const cloud = !user.demo && !user.device; const sync = user.device ? backend.cloud : null; const sc = useCloud(sync); // cloud：受邀帳號；sync：不註冊的人的雲端同步
+  const delTitle = user.device ? (sc.on ? '刪除所有資料' : '清除資料') : user.demo ? '清除範例' : '刪除帳號';
   // 每一類一頁，設定首頁只列選單
   const pages = {
     look: ['外觀', <>
@@ -374,12 +375,13 @@ export function Settings({ arg }) {
     stocks: hasStocks && ['股票', <StockSettings />],
     notify: cloud && ['通知', <NotifySection />],
     backup: cloud && ['備份', <BackupSection />],
+    cloud: sync && ['雲端同步', <CloudPage />],
     faceid: cloud && ['Face ID 登入', <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>],
     delete: [delTitle, <>
         <div className="card form">
-          <p className="small" style={{ margin: 0 }}>{user.device ? '清除此裝置上的所有資料，未備份的資料將無法復原。' : user.demo ? '清除範例資料，下次開啟時會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
+          <p className="small" style={{ margin: 0 }}>{user.device ? (sc.on ? '永久刪除此裝置與雲端的所有資料，無法復原。其他裝置上的資料會保留，但不再同步。' : '清除此裝置上的所有資料，未備份的資料將無法復原。') : user.demo ? '清除範例資料，下次開啟時會重新產生。' : '永久刪除帳號與所有資料，無法復原。備份中的資料會在 35 天內清除。'}</p>
           <input className="input" placeholder="輸入「刪除」確認" value={del} onChange={(e) => setDel(e.target.value)} />
-          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? '清除資料' : user.demo ? '清除範例' : '永久刪除帳號'}</button>
+          <button className="btn danger" disabled={busy} onClick={deleteAccount}>{user.device ? delTitle : user.demo ? '清除範例' : '永久刪除帳號'}</button>
         </div>
     </>],
   };
@@ -390,7 +392,7 @@ export function Settings({ arg }) {
   return (
     <Page title="設定" onBack={() => back('more')}>
       {user.device ? (
-        <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="僅儲存於此裝置" sub="資料不會上傳" /></DeviceDataList></Section>
+        <Section title="我的資料"><DeviceDataList>{sync ? row('cloud', 'shield', sc.on ? statusText(sc) : '尚未開啟，資料僅儲存於此裝置') : <Item left={<Tile name="shield" />} title="僅儲存於此裝置" sub="資料不會上傳" />}</DeviceDataList></Section>
       ) : (
         <div className="list">
           <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '內容皆為虛構資料' : 'Email 登入'} />
@@ -412,7 +414,7 @@ export function Settings({ arg }) {
           {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" chevron />
           {user.device && <Item onClick={() => { location.hash = 'demo'; location.reload(); }} left={<Tile name="book" />} title="查看範例" sub="以虛構資料預覽完整功能" />}
-          <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '登入帳號' : '登出'} sub={user.device ? '此裝置的資料會保留' : undefined} />
+          <Item onClick={() => backend.signOut()} left={<Tile name="user" />} title={user.demo ? '離開範例' : user.device ? '受邀帳號登入' : '登出'} sub={user.device ? '此裝置的資料會保留' : undefined} />
           <Item href="#settings/delete" left={<Tile name="trash" tone="expense" />} title={delTitle} chevron />
         </div>
         {TRIAL_STATS && user.device && (
@@ -433,10 +435,11 @@ export function Privacy({ standalone, onClose }) {
     <div className="card prose">
       <p style={{ marginTop: 0 }}>最後更新：{POLICY_DATE.replace(/^(\d+)-(\d+)-(\d+)$/, '$1 年 $2 月 $3 日')}</p>
       <p>Mountney 由個人開發並免費提供。我們不出售資料、不投放廣告，也不把你的帳本交給別人做分析或行銷。</p>
-      <h3>兩種使用方式</h3>
+      <h3>三種使用方式</h3>
       <ul>
-        <li>不註冊：帳本只存在你的手機。我們沒有副本，也無法幫你救回。</li>
-        <li>受邀註冊：帳本存在我們的資料庫，換手機也看得到。</li>
+        <li>不註冊：帳本只存在你的手機。我們沒有副本，也無法協助復原。</li>
+        <li>不註冊，並開啟雲端同步：帳本在手機加密後，另存一份至雲端，可在其他裝置登入還原。</li>
+        <li>受邀註冊：帳本存在我們的資料庫，更換手機後登入即可使用。</li>
       </ul>
       <h3>我們蒐集的資料</h3>
       <p>不註冊時，除了下列項目，我們不會收到你的任何資料：</p>
@@ -444,6 +447,13 @@ export function Privacy({ standalone, onClose }) {
         {TRIAL_STATS && <li>匿名使用次數，每天最多傳送兩次匿名使用次數：一組隨機編號、當天有沒有打開和記帳、總筆數、手機系統、是否放到主畫面、是否想要正式 App。不含任何帳目，可以在「設定」關閉。</li>}
         {TRIAL_SERVER && <li>送出意見回饋時：你填寫的內容、app 版本與手機系統。</li>}
         <li>app 出錯時：出錯的頁面、程式位置與手機系統版本，不含帳號與記帳內容，30 天後刪除。</li>
+      </ul>
+      <p>開啟雲端同步時另外包含：</p>
+      <ul>
+        <li>加密後的帳本，以及最多三天的先前版本。我們只看得到檔案大小與更新時間，看不到內容。</li>
+        <li>解密用的鑰匙存放在你的 Passkey，由 Apple 或 Google 保管，我們沒有副本。請妥善保管登入方式；全部遺失時，我們無法協助解密。</li>
+        <li>選擇連結 Email 時：為了讓你能以 Email 登入，我們會保存一份加密過的鑰匙，以及無法還原成地址的 Email 雜湊值。此時我們在技術上能夠解密，但僅在你要求協助或依法律要求時才會這麼做。解除連結後立即刪除。</li>
+        <li>連線的 IP 位址會轉成雜湊值，用於限制濫用，三天後刪除。</li>
       </ul>
       <p>註冊時另外包含：</p>
       <ul>
@@ -457,7 +467,8 @@ export function Privacy({ standalone, onClose }) {
       <p>僅用於提供與維護記帳服務，包括登入、同步、備份、更新股價匯率{TRIAL_STATS ? '，以及了解有多少人持續使用。' : '。'}帳號資料使用到你刪除帳號為止。{TRIAL_STATS ? '匿名使用次數在測試結束後刪除。' : ''}我們不使用廣告或第三方分析工具。</p>
       <h3>資料存放與第三方服務</h3>
       <ul>
-        <li>資料庫與登入由 Supabase 提供，主機位於日本東京。</li>
+        <li>資料庫、雲端同步與登入由 Supabase 提供，主機位於日本東京。</li>
+        <li>Email 驗證碼由 Google（Gmail）寄送。</li>
         <li>網頁與加密備份由 GitHub 提供，主機可能位於美國等其他國家。</li>
         <li>部分字型由 Google Fonts 提供。</li>
         <li>手機通知由你的手機或瀏覽器廠商（例如 Apple、Google）傳送。</li>
@@ -479,15 +490,16 @@ export function Privacy({ standalone, onClose }) {
       </ul>
       <p>在 app 裡無法處理的，可以聯絡我們，不收費用。</p>
       <h3>不提供資料的影響</h3>
-      <p>註冊需要 Email 和密碼，不提供就無法使用同步與自動備份，但仍可以不註冊直接使用。自動記帳等功能可以不開，不影響其他功能。</p>
+      <p>註冊需要 Email 和密碼，不提供仍可不註冊直接使用；雲端同步可只用 Passkey，不需提供 Email。自動記帳等功能可以不開，不影響其他功能。</p>
       <h3>保存與刪除</h3>
       <ul>
-        <li>不註冊的帳本不會自動備份。移除 App、清除瀏覽器資料或換手機前，請先在「設定」備份。</li>
+        <li>不註冊且未開啟雲端同步的帳本不會自動備份。移除 App、清除瀏覽器資料或更換手機前，請先開啟雲端同步或在「設定」備份。</li>
+        <li>雲端同步的資料保留至你刪除為止；在「設定」刪除資料時，雲端的帳本、先前版本與 Email 連結會立即刪除。</li>
         <li>註冊的資料會定期備份，備份保留 30 天。</li>
         <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的共用分帳本會保留給其他成員。</li>
       </ul>
       <h3>未成年人</h3>
-      <p>未滿 18 歲，請先讓家長或監護人看過本頁並同意，再註冊使用。</p>
+      <p>未滿 18 歲，請先讓家長或監護人看過本頁並同意，再開始使用。</p>
       <h3>使用條款</h3>
       <ul>
         <li>股價、匯率、股利與報稅試算僅供參考，可能延遲或有誤，請以券商、銀行與國稅局的資料為準。本服務不提供投資或稅務建議。</li>

@@ -1,5 +1,9 @@
 // Safari 才有的問題用這支找：WebKit 跟 iPhone 同核心（apt install webkit2gtk-driver xvfb，bun run build 後執行 node tests/ui/webkit.mjs）。部署流程不跑這支
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { FakeCloud } from './fake-cloud.mjs';
 const P = 4567; const B = `http://127.0.0.1:${P}`;
 const call = async (m, p, body) => { const r = await fetch(B + p, { method: m, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json(); if (j.value?.error) throw new Error(JSON.stringify(j.value).slice(0, 300)); return j.value; };
 async function wk() {
@@ -40,5 +44,23 @@ try {
     await w.click(await w.find('.iconpick [aria-label=購物車]')); await w.wait(500); ok(/購物車/.test(await w.js(`return document.querySelector('.iconnow')?.innerText ?? ''`)), `${page} 換成購物車`);
     await w.js(`[...document.querySelectorAll('.sheet button')].find((x)=>x.innerText.trim()==='取消')?.click()`); await w.wait(500);
   }
+  // 雲端同步（正式版的程式，雲端換成假的）：加密、壓縮、存 IndexedDB 在 Safari 的核心上都要能動
+  const cloud = new FakeCloud(); cloud.mailOn = true; let base = '';
+  const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png' };
+  const s = createServer(async (q, r) => { const path = new URL(q.url, 'http://x').pathname; if (q.method === 'POST') { let b = ''; for await (const c of q) b += c; try { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(cloud.call(path, JSON.parse(b)))); } catch (e) { r.end(JSON.stringify({ message: e.message })); } return; }
+    try { let f = await readFile(join('dist', path === '/' ? 'index.html' : path)); if (path.endsWith('.js')) f = f.toString().replaceAll('https://ifkdzqudobvmhopfhhfu.supabase.co', base); r.writeHead(200, { 'content-type': TYPE[extname(path)] ?? 'text/html' }); r.end(f); } catch { r.writeHead(404); r.end(); } });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); base = `http://localhost:${s.address().port}`;
+  const T = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn().catch(() => 0)) return true; await w.wait(150); } return false; };
+  const click = (t) => w.js(`const b=[...document.querySelectorAll('button,a')].filter((x)=>x.innerText.trim().startsWith(arguments[0])).pop(); b?.click(); return !!b`, t);
+  const type = async (css, v) => w.js(`const i=document.querySelector(arguments[0]); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i, arguments[1]); i.dispatchEvent(new Event('input',{bubbles:true}))`, css, v);
+  const text = () => w.js('return document.body.innerText');
+  const mail = async (btn) => { await click(btn); await T(() => w.js(`return !!document.querySelector('input[type=email]')`)); await type('input[type=email]', 'me@x.co'); await w.wait(100); await click('寄送驗證碼'); await T(() => w.js(`return !!document.querySelector('.code-in')`)); await type('.code-in', cloud.codes.get('me@x.co')); await w.wait(100); };
+  await w.size(430, 900); await w.go(`${base}/index.html`); await T(async () => /養一隻倉鼠/.test(await text())); await w.js(`document.querySelector('.promo-x').click()`);
+  await w.js(`location.hash='settings/cloud'`); await w.wait(700); await click('開啟雲端同步'); await w.wait(600); await mail('使用 Email 開啟'); await click('確認'); ok(await T(async () => /雲端同步已開啟/.test(await text())) && cloud.v.size === 1, '雲端同步：用 Email 開啟');
+  await click('完成'); await w.wait(800); await click('立即同步'); await w.wait(800); ok(/me@x\.co/.test(await text()), '雲端同步：Email 已連結');
+  await w.go(`${base}/index.html`); await w.wait(1500); await w.js(`location.hash='settings/cloud'`); await w.wait(900); ok(/上次同步/.test(await text()), '雲端同步：重開還在');
+  await click('登出此裝置'); await w.wait(400); await w.js(`[...document.querySelectorAll('.dialog button')].find(b=>b.innerText==='登出').click()`); ok(await T(async () => /養一隻倉鼠/.test(await text())), '雲端同步：登出');
+  await click('登入既有帳本'); await w.wait(500); await mail('使用 Email 登入'); await click('登入'); ok(await T(async () => (await w.js(`return !document.querySelector('.sheet')`))), '雲端同步：登回來'); await w.wait(800); await w.js(`location.hash='settings/cloud'`); await w.wait(900); ok(/上次同步/.test(await text()), '雲端同步：登入後是開啟的');
+  s.close();
 } catch (e) { ok(false, `中斷：${e.message}`); }
 await w.close(); app.close(); console.log(fail ? `${fail} 項失敗` : '全部通過'); process.exit(fail ? 1 : 0);

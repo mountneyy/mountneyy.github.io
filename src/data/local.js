@@ -42,6 +42,8 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
   const ready = device ? device.load().then((x) => { db = x; }) : Promise.resolve();
   ready.catch(() => {});
   const listeners = new Set();
+  const saved = new Set(); // 帳本真的存好之後通知（雲端同步用）
+  let edits = 0;
   const save = async (changed) => {
     if (device) { await device.save(db, changed); return; }
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 範例資料，存不了就只留在記憶體 */ }
@@ -53,7 +55,9 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
       const before = Object.fromEntries(TABLES.map((t) => [t, (db.tables[t] ??= []).slice()]));
       try {
         const out = fn();
-        await save(TABLES.filter((t) => !sameRows(before[t], db.tables[t])));
+        const changed = TABLES.filter((t) => !sameRows(before[t], db.tables[t]));
+        await save(changed);
+        if (changed.length) { edits += 1; saved.forEach((f) => f()); }
         return out;
       } catch (e) { db.tables = before; throw e; }
     };
@@ -187,6 +191,19 @@ export function createLocalBackend({ device = null, fx = null } = {}) {
       }
       const { fxAt, ...out } = db?.shared ?? have; // eslint-disable-line no-unused-vars
       return clone({ stock_prices: [], ...out });
+    },
+
+    // ---------- 給雲端同步用 ----------
+    onSaved(f) { saved.add(f); return () => saved.delete(f); },
+    snapshot: () => ({ uid: db.user.id, tables: db.tables, n: edits }),
+    /** 整份換掉（合併、還原之前的版本）；fn 收到現在的 tables，回傳新的 */
+    mutate: (fn) => change(() => { db.tables = { ...emptyTables(), ...fn(db.tables) }; }),
+    patchSettings: (fn) => change(() => { const p = T('profiles')[0]; T('profiles')[0] = { ...p, settings: { ...p.settings, ...fn(p.settings) } }; }),
+    /** 登入別的裝置開的帳本：連使用者編號一起換 */
+    async adopt(id, tables) {
+      const next = { user: { id, email: null, device: true }, tables: { ...emptyTables(), ...clone(tables) }, shared: db?.shared ?? { fx_rates: [], stock_prices: [] }, signedIn: true };
+      const run = async () => { const old = db; db = next; try { await save(); edits += 1; } catch (e) { db = old; throw e; } };
+      const p = queue.then(run, run); queue = p.catch(() => {}); return p;
     },
 
     /** 換成備份檔（或另一支手機貼過來）的內容 */

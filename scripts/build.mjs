@@ -3,6 +3,7 @@
 //   dist-demo/   → 單一 HTML 檔的試用版（不連 Supabase，資料存在瀏覽器）
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { CLOUD } from '../src/lib/cloudConfig.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const r = (...p) => join(root, ...p);
@@ -63,7 +64,7 @@ let html = tpl
 const supaUrl = process.env.SUPABASE_URL || (await readFile(r('public/config.js'), 'utf8')).match(/supabaseUrl:\s*'(https:[^']+)'/)?.[1] || '';
 const supaHost = supaUrl ? new URL(supaUrl).origin : 'https://*.supabase.co';
 const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", 'font-src https://fonts.gstatic.com', "img-src 'self' data: blob:",
-  `connect-src 'self' ${supaHost} ${supaHost.replace('https:', 'wss:')}`, "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'self'"].join('; ');
+  `connect-src 'self' ${supaHost} ${supaHost.replace('https:', 'wss:')} ${CLOUD.url}`, "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'self'"].join('; ');
 html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="${csp}">\n  <meta name="referrer" content="no-referrer">`);
 if (!html.includes('Content-Security-Policy')) throw new Error('index.html 沒有加到 CSP');
 await writeFile(r('dist/index.html'), html);

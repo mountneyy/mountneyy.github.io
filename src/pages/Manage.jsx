@@ -29,7 +29,7 @@ export function useMoreLinks() {
     user.device ? ['templates', 'bolt', '範本', '常用交易一鍵記帳'] : ['auto', 'bolt', '快速記帳', '刷卡自動記帳、捷徑、範本'],
     ['categories', 'tag', '分類', '新增、改名、排序'],
     ['files', 'upload', '匯入與匯出', 'CWMoney、Money+、CSV'],
-    ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '備份、外觀' : user.email],
+    ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '雲端同步、外觀' : user.email],
   ];
 }
 

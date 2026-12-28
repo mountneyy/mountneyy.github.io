@@ -28,13 +28,13 @@ export function ok(cond, msg) {
 }
 
 /** 開一個手機大小的頁面；網頁自己的錯誤都算測試失敗 */
-export async function phone(browser, { base, fake = null, width = 390, dark = false, ua, context = {}, sw = false } = {}) {
+export async function phone(browser, { base, fake = null, width = 390, dark = false, ua, context = {}, sw = false, cloud = null } = {}) {
   const c = await browser.newContext({ ...context, ...(ua ? { userAgent: ua } : {}), viewport: { width, height: 844 }, serviceWorkers: sw ? 'allow' : 'block', colorScheme: dark ? 'dark' : 'light', timezoneId: 'Asia/Taipei', locale: 'zh-TW' });
   const g = await c.newPage(); g.setDefaultTimeout(12000);
   g.errors = [];
   g.on('pageerror', (e) => g.errors.push(e.message));
   g.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|ERR_|讀取失敗|offline/i.test(m.text())) g.errors.push(m.text().slice(0, 200)); });
-  await g.route('**/*', (r) => { const h = new URL(r.request().url()).hostname; return h === 'localhost' ? r.continue() : fake && h.endsWith('supabase.co') ? fake.handle(r) : r.abort(); });
+  await g.route('**/*', (r) => { const h = new URL(r.request().url()).hostname; return h === 'localhost' ? r.continue() : h.startsWith('ifkdzqudobvmhopfhhfu') ? (cloud ? cloud.handle(r) : r.abort()) : fake && h.endsWith('supabase.co') ? fake.handle(r) : r.abort(); });
   g.go = async (hash) => { await g.evaluate((h) => { location.hash = h; }, hash); await g.waitForTimeout(350); };
   g.home = base;
   return g;

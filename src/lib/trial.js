@@ -4,23 +4,25 @@ import { recordDays } from './hamster.js';
 
 export const BACKUP_DAYS = 7;   // 幾天沒備份就提醒
 export const BACKUP_NEW = 10;   // 而且這段時間至少多記了幾筆
+export const CLOUD_AFTER = 3;   // 記了幾筆之後提醒開雲端同步
 export const WANT_DAYS = 10;    // 記了幾天之後才問要不要 App 版
 export const SNOOZE_DAYS = 3;
 
 export const snoozed = (s, key, today) => (s.snooze?.[key] ?? '') > today;
 export const snoozePatch = (s, key, today, days = SNOOZE_DAYS) => ({ snooze: { ...s.snooze, [key]: addDays(today, days) } });
 
-/** 回傳 'install' | 'moved' | 'money' | 'backup' | 'want' | null */
-export function nextCard({ settings: s, transactions, since }, env, today) {
+/** cloud：'on' 已開啟、'off' 還沒開、null 這裡不能用。回傳 'cloud' | 'install' | 'moved' | 'money' | 'backup' | 'want' | null */
+export function nextCard({ settings: s, transactions, since }, env, today, cloud = null) {
   const n = transactions.length;
   if (!n) return null;
   const phone = env.os !== 'other';
-  if (phone && !env.standalone && s.copiedAt) return 'moved';
+  if (phone && !env.standalone && s.copiedAt && cloud !== 'on') return 'moved';
+  if (cloud === 'off' && n >= CLOUD_AFTER && !snoozed(s, 'cloud', today)) return 'cloud';
   if (phone && !env.standalone && !snoozed(s, 'install', today)) return 'install';
   const days = recordDays(transactions).size;
   if (!s.moneyAsked && (n >= 3 || days >= 2)) return 'money';
   const last = s.lastBackup ?? { at: localDate(since), n: 0 };
-  if (n - last.n >= BACKUP_NEW && addDays(last.at, BACKUP_DAYS) <= today && !snoozed(s, 'backup', today)) return 'backup';
+  if (cloud !== 'on' && n - last.n >= BACKUP_NEW && addDays(last.at, BACKUP_DAYS) <= today && !snoozed(s, 'backup', today)) return 'backup';
   if (!s.want && days >= WANT_DAYS) return 'want';
   return null;
 }
