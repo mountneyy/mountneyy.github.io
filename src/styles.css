@@ -1449,3 +1449,7 @@ details .steps { padding: 8px 0 8px 22px; } .cap-sub { display: block; margin-to
 @keyframes cap-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cap-wait .cap-dot i { animation-duration: 3s; } }
 .cap-qa { font-size: 14px; } .cap-qa p { margin: 2px 0 14px; color: var(--ink-2); line-height: 1.55; } .cap-qa p:last-child { margin-bottom: 0; }
+
+/* 刷卡待確認：猜的分類，點一下就換 */
+.pend-cats { width: 100%; gap: 6px; }
+.pend-cats .chip { min-height: 34px; font-size: 13px; }

@@ -31,7 +31,9 @@ export function PendingList() {
   const [run, busy] = useAction();
   const [divSheet, setDivSheet] = useState(null);   // 機器人送來的股息：打開股利表單確認
   const [all, setAll] = useState(false);
-  const pend = useMemo(() => data.pending.map((x) => { const p = guessInbox(x, data); return { ...p, match: matchRecurring(p, data), done: recurringMaybeDone(p, data) }; }), [data]);
+  const [chosen, setChosen] = useState({}); // 刷卡：自己點的分類（待確認 id → 分類 id）
+  const pend0 = useMemo(() => data.pending.map((x) => { const p = guessInbox(x, data); return { ...p, match: matchRecurring(p, data), done: recurringMaybeDone(p, data) }; }), [data]);
+  const pend = pend0.map((p) => (chosen[p.id] ? { ...p, payload: { ...p.payload, category_id: chosen[p.id] } } : p));
   const divs = data.dividendDue.due;
   if (!data.pending.length && !divs.length) return null;
   const today = todayStr();
@@ -156,6 +158,11 @@ export function PendingList() {
               </div>
               {rule && <Money value={rule.split && rule.type === 'expense' ? splitMine(rule.amount, rule.split) : rule.amount} currency={acc?.currency} tone={rule.type === 'expense' ? 'expense' : rule.type === 'income' ? 'income' : ''} />}
               {inbox && <Money value={p.payload?.amount} currency={p.payload?.currency ?? 'TWD'} tone={p.payload?.type === 'income' ? 'income' : 'expense'} />}
+              {card && !p.match && p.payload.guesses?.length > 0 && (
+                <div className="chips wrap pend-cats" role="group" aria-label="分類">
+                  {p.payload.guesses.map((id) => <button key={id} type="button" className="chip" aria-pressed={p.payload.category_id === id} onClick={() => setChosen((c) => ({ ...c, [p.id]: id }))}>{data.tree.byId.get(id).name}</button>)}
+                </div>
+              )}
               <div className="row-flex" style={{ width: '100%', justifyContent: 'flex-end' }}>
                 {p.match ? <>
                   <button className="btn small" onClick={() => openFromPending(p)} disabled={busy}>分開記帳</button>

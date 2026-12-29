@@ -23,9 +23,9 @@ describe('補猜', () => {
   test('刷卡：同天同金額同帳戶標可能重複', () => {
     expect(guessInbox({ id: 'p', source: 'card', payload: { last4: '1234', merchant: '全家', amount: 89, at: '2026-12-09T05:00:00Z' } }, data).payload.maybe_dup).toBe(true);
   });
-  test('伺服器已經猜好的不改', () => {
-    expect(guessInbox({ id: 'p', source: 'card', payload: { account_id: 'cash', category_id: 'food', last4: '1234', merchant: '星巴克' } }, data).payload)
-      .toMatchObject({ account_id: 'cash', category_id: 'food' });
+  test('手機猜不出來才用伺服器猜的', () => {
+    expect(guessInbox({ id: 'p', source: 'card', payload: { account_id: 'cash', category_id: 'drink', last4: '1234', merchant: '沒聽過' } }, data).payload)
+      .toMatchObject({ account_id: 'cash', category_id: 'drink', guesses: ['drink'] });
   });
   test('捷徑：分類名稱、預設帳戶', () => {
     expect(guessInbox({ id: 'p', source: 'shortcut', payload: { type: 'income', category: '薪水', amount: 1 } }, data).payload)

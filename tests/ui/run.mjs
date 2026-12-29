@@ -368,6 +368,16 @@ const suites = {
     await btn('＋ 新增成員').click(); ok(await g.evaluate(() => document.activeElement?.classList.contains('sp-name')), '新增成員後可以直接打名字'); await g.keyboard.type('小華'); await btn('其他人付款').click(); await btn('設為付款人').click(); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_3.png` }); ok(/待還小華\s*\$296/.test(await text()), '改成小華付的'); await btn('移除小華').click(); await btn('我付款').click();
     await btn('我的分攤').click(); await keys('0'); await g.locator('.keypad .ok').click(); await btn('成員 1已還款').click(); ok(/我的支出 \$0 · 已全數收回/.test(await text()), '全部幫人付、已收回'); await btn('成員 1已還款').click(); await btn('儲存').first().click(); ok(await until(() => db.transactions.length === 1 && db.transactions[0].type === 'transfer' && Number(db.transactions[0].amount) === 888), '存成代墊 888'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 刷卡待確認：看得到猜的分類，點一下就換，確認後照選的記 */
+  async cardcat() {
+    begin('刷卡待確認的分類'); const base = makeDb({ txns: 0 }); base.pending_items ??= [];
+    const fake = new FakeSupabase(base); const db = fake.db; const card = db.accounts.find((a) => a.name === '銀行'); const at = new Date(); at.setDate(at.getDate() - 1); at.setHours(19, 10, 0, 0);
+    [['統一超商', 120], ['奇怪公司', 300]].forEach(([merchant, amount], i) => db.pending_items.push({ id: `dddddddd-0000-4000-8000-00000000000${i}`, user_id: card.user_id, source: 'card', status: 'pending', recurring_id: null, occurrence_index: null, dedupe_key: `z${i}`, due_date: D(-1), created_at: new Date().toISOString(), resolved_at: null, payload: { amount, currency: 'TWD', at: at.toISOString(), merchant, vias: ['notify'], account_id: card.id } }));
+    const past = db.categories.find((c) => c.name === '午餐'); db.categories.push({ ...past, id: 'dddddddd-0000-4000-8000-0000000000c1', name: '晚餐' }); db.transactions.push({ id: 'dddddddd-0000-4000-8000-0000000000f1', user_id: card.user_id, type: 'expense', occurred_at: at.toISOString(), account_id: card.id, to_account_id: null, amount: 118, fx_rate: 1, category_id: past.id, note: '統一超商', is_exception: false, source: 'manual', created_at: at.toISOString(), updated_at: at.toISOString() });
+    const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('home'); const cats = g.locator('.pend-cats'); await cats.first().waitFor(); ok(await cats.count() === 1, '猜得到的才有分類可以點'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    const n = await cats.locator('.chip').count(); ok(n >= 2, `給幾個選 ${await cats.innerText()}`); const last = cats.locator('.chip').last(); const name = await last.innerText(); await last.click(); ok(await last.getAttribute('aria-pressed') === 'true', '點了就換');
+    await g.locator('.item', { has: cats }).getByRole('button', { name: '確認', exact: true }).click(); ok(await until(() => db.transactions.some((t) => Number(t.amount) === 120 && t.category_id === db.categories.find((c) => c.name === name).id)), '照選的記'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');
