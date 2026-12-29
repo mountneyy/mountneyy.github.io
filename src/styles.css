@@ -388,23 +388,29 @@ textarea.input.enote { min-height: 48px; height: auto; resize: none; font-size: 
 .iconnow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 14px 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; font-size: 15px; font-weight: 400; }
 .iconnow b { color: var(--accent); font-size: 14px; }
 .formlist.inset { background: var(--surface-2); }
-.opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip.opt { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.chip.opt { display: inline-flex; align-items: center; gap: 5px; padding: 0 10px 0 8px; }
 .chip.opt svg { width: 17px; height: 17px; }
 .sp-pad { padding: 10px 12px; }
 .sp-row { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 6px 12px 6px 14px; }
 .sp-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
 input.sp-name, input.sp-name:focus { outline: none; box-shadow: none; }
-input.sp-name { border: 0; background: none; padding: 0; min-height: 42px; color: inherit; }
+input.sp-name { border: 0; border-bottom: 1.5px dashed var(--line); border-radius: 0; background: none; padding: 0; min-height: 42px; color: inherit; }
 input.sp-name::placeholder { color: var(--muted); font-weight: 400; }
 .sp-row .mini-amount { flex: none; width: 104px; }
-.sp-state { flex: none; min-width: 66px; min-height: 36px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 600; text-align: center; }
-span.sp-state { border-color: transparent; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
-.sp-state[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* 已還款：左邊有圈圈，一看就知道可以勾 */
+.sp-state { flex: none; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+.sp-state i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; color: transparent; }
+.sp-state i svg { width: 14px; height: 14px; stroke-width: 3; }
+.sp-state[aria-pressed=true] { color: var(--accent); }
+.sp-state[aria-pressed=true] i { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.sp .frow .ctrl { align-items: center; gap: 6px; }
+.sp .frow .ctrl .chev { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.sp-gap { flex: none; width: 70px; }
+.sp-who { display: grid; gap: 8px; }
+.sp-who .lbl { font-size: 13px; color: var(--muted); }
 .sp-x { flex: none; width: 28px; height: 40px; margin: 0 -6px 0 -4px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; padding: 0; }
 .sp-x svg { width: 16px; height: 16px; }
-.sp-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.sp-acts .chip { min-height: 34px; font-size: 13px; }
 .sp-sum { padding: 12px 14px; font-size: 14px; color: var(--ink-2); }
 .sp-sum.expense { color: var(--expense); font-weight: 600; }
 .stepper { display: inline-flex; align-items: center; gap: 4px; }

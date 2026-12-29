@@ -353,6 +353,20 @@ const suites = {
       ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     }
   },
+  /** 分帳好不好找：按鈕緊接金額、卡片在按鈕正下方；代墊、換付款人、自訂金額 */
+  async splitux() {
+    begin('分帳的操作');
+    const fake = new FakeSupabase(makeDb({ txns: 0 })); const db = fake.db; const g = await phone(browser, { base: app.url, fake }); await login(g); const btn = (n) => g.locator('.sheet').getByRole('button', { name: n, exact: true });
+    const y = async (l) => (await l.boundingBox()).y; const mode = () => g.locator('.sheet').getByRole('group', { name: '分攤方式' }).last().locator('[aria-pressed=true]').innerText();
+    await g.locator('.tab-add').click(); for (const c of '888') await g.locator(`.keypad [data-k="${c}"]`).click();
+    const k = await y(g.locator('.keypad')); ok(await y(btn('分帳')) < k, '鍵盤開著也看得到分帳'); await btn('分帳').click(); await g.waitForTimeout(500);
+    ok(await y(btn('分帳')) < await y(g.locator('.formlist.sp')) && await y(g.locator('.formlist.sp')) < await y(g.locator('.datebar')), '卡片在按鈕正下方'); ok(await mode() === '平均分攤', '預設平均');
+    await btn('全額代墊').click(); ok(await mode() === '全額代墊' && await g.getByRole('button', { name: '我的分攤' }).count() === 0, '全額代墊不用填自己'); await btn('成員 1已還款').click(); ok(/我的支出 \$0 · 已全數收回/.test(await g.locator('.sheet').innerText()), '收回了');
+    await btn('其他人付款').click(); ok(/\$444/.test(await btn('我的分攤').innerText()) && /不會扣款/.test(await g.locator('.sheet').innerText()), '換付款人會重算，也說明不扣款'); await btn('我付款').click(); ok(await mode() === '平均分攤', '換回來是平均');
+    await btn('自訂金額').click(); await g.waitForTimeout(500); const a = await g.locator('.mini-amount.active').boundingBox(); ok(a.y + a.height < await y(g.locator('.keypad')), '正在填的欄位沒被鍵盤蓋住'); for (const c of '88') await g.locator(`.keypad [data-k="${c}"]`).click(); ok(await mode() === '自訂金額', '自訂');
+    await g.locator('.keypad .ok').click(); await btn('＋ 新增成員').click(); ok(await g.evaluate(() => document.activeElement?.classList.contains('sp-name')), '新增成員後可以直接打名字'); await g.keyboard.type('小華'); await btn('平均分攤').click(); await btn('移除小華').click();
+    await btn('全額代墊').click(); await btn('儲存').first().click(); ok(await until(() => db.transactions.length === 1 && db.transactions[0].type === 'transfer' && Number(db.transactions[0].amount) === 888), '存成代墊 888'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');
