@@ -4,12 +4,21 @@ import { useLedger } from '../store.jsx';
 import { Tile, categoryIcon, useUI } from './kit.jsx';
 import { fmt } from '../lib/money.js';
 import { dayLabel, localDate, timeLabel, tms } from '../lib/dates.js';
-import { counts, twdOf } from '../lib/ledger.js';
+import { counts, spreadMonthLabel, twdOf } from '../lib/ledger.js';
 
 /** 分類名稱：太長時只顯示最後兩層 */
 function catName(tree, id) {
   const chain = tree.chain(id);
   return chain.slice(-2).map((n) => n.name).join('-') || '（未分類）';
+}
+
+/** 原本那筆：「平攤 6 個月（2 月起）」「計入 2 月」；報表裡拆出來的：「平攤 1/6」 */
+function spreadBadge(t) {
+  const n = Number(t.spread_months) || 0; const o = t.spread_of ?? t;
+  const from = o.spread_from && spreadMonthLabel(o.spread_from, localDate(o.occurred_at));
+  if (n === 1 && from) return t.spread_part ? `${Number(localDate(o.occurred_at).slice(5, 7))} 月付款` : `計入 ${from}`;
+  if (t.spread_part) return `平攤 ${t.spread_part}/${n}`;
+  return n > 1 ? `平攤 ${n} 個月${from ? `（${from}起）` : ''}` : null;
 }
 
 export function TxnRow({ t, accountId }) {
@@ -49,7 +58,7 @@ export function TxnRow({ t, accountId }) {
           {t.refund_of && <span className="badge">退款</span>}
           {t.is_exception && data.useExc && <span className="badge">例外</span>}
           {t.group_id && <span className="badge">分帳</span>}
-          {t.spread_part ? <span className="badge">平攤 {t.spread_part}/{t.spread_months}</span> : Number(t.spread_months) > 1 && <span className="badge">平攤 {t.spread_months} 個月</span>}
+          {spreadBadge(t) && <span className="badge">{spreadBadge(t)}</span>}
           {t.parent_id && <span className="badge">手續費</span>}
           {future && <span className="badge warn">未來</span>}
           {cur !== 'TWD' && t.type !== 'transfer' && <span className="small muted num">≈{fmt(twdOf(t))}</span>}

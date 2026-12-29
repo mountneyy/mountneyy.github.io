@@ -9,7 +9,7 @@ import { SNAP_VERSION, hasSnapshot, readSnapshot, writeSnapshot } from './data/s
 import { keepSame, mergeShared, sharedPlan } from './data/sync.js';
 import { buildTree, exceptionSource } from './lib/categories.js';
 import { makeFx } from './lib/fx.js';
-import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, splitGroupOf, regroup, buildFee, statView, refundedOf, uid } from './lib/ledger.js';
+import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, splitGroupOf, regroup, buildFee, statView, refundedOf, spreadFields, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
 import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
 import { matchRecurring, merchantKey } from './lib/cardMatch.js';
@@ -421,9 +421,10 @@ export function LedgerProvider({ backend, user, children }) {
       };
       if (form.counterparty !== undefined || original?.counterparty) base.counterparty = form.counterparty || null;
       // 平攤 N 個月（只影響統計）
+      const spreadOf = () => ({ spread_months: base.spread_months ?? null, spread_from: base.spread_from ?? null });
       if (form.spread_months !== undefined || original?.spread_months) {
         const n = Math.round(Number(form.spread_months) || 0);
-        base.spread_months = form.type !== 'transfer' && n >= 2 ? Math.min(n, 60) : null;
+        Object.assign(base, spreadFields(form.type, n, form.spread_from, form.occurred_at));
       }
       // 台幣帳戶付外幣：留原本的外幣金額
       const orig = form.type !== 'transfer' && form.orig_currency && Number(form.orig_amount) > 0;
@@ -445,7 +446,7 @@ export function LedgerProvider({ backend, user, children }) {
             occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
             counterparty: base.counterparty, people: form.split.people ?? null, paid: !!form.split.paid, paidTo: form.split.paidTo ?? null,
           });
-          if (base.spread_months) rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months; });
+          if (base.spread_months) rows.filter((r) => r.type === 'expense').forEach((r) => Object.assign(r, spreadOf()));
           rows[0].pending_item_id = form.pending_item_id ?? null; // 固定收支分帳：確認待確認項目
         } else {
           const row = { id: form.id ?? uid(), ...base, source: form.source ?? 'manual', pending_item_id: form.pending_item_id ?? null };
@@ -473,7 +474,7 @@ export function LedgerProvider({ backend, user, children }) {
             occurredAt: base.occurred_at, note: base.note, friendsOweId: d.friendsOwe.id, fxRate: base.fx_rate, isException: base.is_exception,
             counterparty: base.counterparty, people: form.split.people ?? null, paid: !!form.split.paid, paidTo: form.split.paidTo ?? null,
           });
-          rows.filter((r) => r.type === 'expense').forEach((r) => { r.spread_months = base.spread_months ?? null; });
+          rows.filter((r) => r.type === 'expense').forEach((r) => Object.assign(r, spreadOf()));
           plan = regroup(g.rows, rows, original.group_id);
         } else {
           const main = g.expense ?? g.rows[0];
@@ -493,9 +494,9 @@ export function LedgerProvider({ backend, user, children }) {
         });
         const [first, ...rest] = rows;
         const { id: _drop, source: _src, ...firstFields } = first;
-        if (firstFields.type === 'expense' && base.spread_months) firstFields.spread_months = base.spread_months;
+        if (firstFields.type === 'expense' && base.spread_months) Object.assign(firstFields, spreadOf());
         Object.assign(firstFields, { orig_currency: null, orig_amount: null });
-        if (firstFields.type !== 'expense') Object.assign(firstFields, { category_id: null, spread_months: null });
+        if (firstFields.type !== 'expense') Object.assign(firstFields, { category_id: null, spread_months: null, spread_from: null });
         await updateRow('transactions', original.id, firstFields);
         if (rest.length) await insertRows('transactions', rest);
       } else {

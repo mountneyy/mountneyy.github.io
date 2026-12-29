@@ -367,6 +367,12 @@ select t.throws($$insert into public.transactions (type, account_id, amount, cat
   'check|spread', '平攤至少 2 個月');
 insert into public.transactions (type, account_id, amount, category_id, spread_months) values ('expense','b0000000-0000-0000-0000-00000000000c',3000,'cb000000-0000-0000-0000-000000000001',6);
 select t.ok((select count(*) from public.transactions where spread_months = 6) = 1, '平攤：記 6 個月');
+insert into public.transactions (type, account_id, amount, category_id, spread_months, spread_from) values ('expense','b0000000-0000-0000-0000-00000000000c',777,'cb000000-0000-0000-0000-000000000001',1,'2027-02-01'), ('expense','b0000000-0000-0000-0000-00000000000c',778,'cb000000-0000-0000-0000-000000000001',6,'2027-02-01');
+select t.ok((select count(*) from public.transactions where spread_from = '2027-02-01') = 2, '平攤：選起始月，可以只拆 1 個月');
+select t.throws($$insert into public.transactions (type, account_id, amount, category_id, spread_months, spread_from) values ('expense','b0000000-0000-0000-0000-00000000000c',1,'cb000000-0000-0000-0000-000000000001',2,'2027-02-15')$$, 'check|spread', '起始月要是 1 號');
+update public.transactions set spread_months = null where amount = 778;
+select t.ok((select spread_from is not null from public.transactions where amount = 778), '舊版 app 取消平攤不會被擋');
+delete from public.transactions where amount in (777, 778);
 select t.throws($$insert into public.recurring_rules (name, type, account_id, category_id, amount, interval_unit, start_date, split) select 'x','income','b0000000-0000-0000-0000-00000000000c',id,1,'month','2026-01-01','{"mode":"equal","people":2}'::jsonb from public.categories where kind = 'income' limit 1$$,
   'check|split', '固定收支分帳只能用在支出');
 insert into public.recurring_rules (id, name, type, account_id, category_id, amount, interval_unit, start_date, split)

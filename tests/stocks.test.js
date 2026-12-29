@@ -41,6 +41,22 @@ test('平攤：拆到之後每個月，金額補尾差，月底自動調整', as
   expect(hair.map((p) => p.spread_part)).toEqual([1, 2, 3]);
   expect(parts.find((p) => p.id === 'x').spread_of).toBe(undefined);
   expect(expandSpread([{ ...t, type: 'transfer' }]).length).toBe(1); // 轉帳不平攤
+  // 選起始月：1 月付 2–7 月；跨年；只算在一個月；餘額那筆不變
+  const days = (x) => expandSpread([{ ...t, ...x }]).map((p) => { const d = new Date(p.occurred_at); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; });
+  expect(days({ spread_from: '2026-02-01' })).toEqual(['2026/2/28', '2026/3/31', '2026/4/30']);
+  expect(days({ occurred_at: local(2026, 12, 29), spread_from: '2027-02-01', spread_months: 1 })).toEqual(['2027/2/28']);
+  expect(days({ spread_from: '2025-12-01', spread_months: 2 })).toEqual(['2025/12/31', '2026/1/31']);
+  expect(days({ spread_from: '2026-05-01', spread_months: null })).toEqual(['2026/1/31']); // 舊版 app 取消平攤：不起作用
+  expect(days({ spread_months: 1 })).toEqual(['2026/1/31']);
+});
+
+test('平攤存檔：起始月跟付款同一個月就不記；一個月又同月等於沒平攤', async () => {
+  const { spreadFields, spreadMonthLabel } = await import('../src/lib/ledger.js'); const at = new Date(2026, 11, 29, 12).toISOString();
+  expect(spreadFields('expense', 6, '2027-02-01', at)).toEqual({ spread_months: 6, spread_from: '2027-02-01' });
+  expect(spreadFields('expense', 6, '2026-12-01', at)).toEqual({ spread_months: 6, spread_from: null }); expect(spreadFields('expense', 6, null, at)).toEqual({ spread_months: 6, spread_from: null });
+  expect(spreadFields('expense', 1, '2027-02-01', at)).toEqual({ spread_months: 1, spread_from: '2027-02-01' });
+  for (const x of [spreadFields('expense', 1, '2026-12-01', at), spreadFields('expense', null, '2027-02-01', at), spreadFields('transfer', 6, '2027-02-01', at)]) expect(x).toEqual({ spread_months: null, spread_from: null });
+  expect(spreadMonthLabel('2027-02', '2026-12')).toBe('2027 年 2 月'); expect(spreadMonthLabel('2026-11', '2026-12')).toBe('11 月');
 });
 
 test('訂閱：到期日、每月換算、快到期提醒、停訂', async () => {

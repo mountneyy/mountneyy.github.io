@@ -287,7 +287,8 @@ export function costRate(txns, account, until, excludeId = null) {
 }
 
 /**
- * 平攤：spread_months = N 的支出／收入，在統計裡拆成 N 筆、每月一筆（付款當月起算，日期同一天，月底自動調整）。
+ * 平攤：spread_months = N 的支出／收入，在統計裡拆成 N 筆、每月一筆（日期同一天，月底自動調整）。
+ * 從付款當月起算；有 spread_from（那個月 1 號）就從那個月起算，這時 N 可以是 1（整筆改算在那個月）。
  * 帳戶餘額照原本那一筆算；這裡只給報表、預算、首頁本月收支、年度回顧用。
  * 拆出來的每筆帶 spread_of（原本那筆）和 spread_part（第幾期，從 1 算），金額最後一期補尾差。
  */
@@ -318,16 +319,27 @@ export function refundedOf(original, txns) {
   return round2(twd / rate);
 }
 
+/** 存檔用：跟付款同一個月就不用記起始月；同一個月又只有 1 個月，等於沒有平攤 */
+export function spreadFields(type, n, from, occurredAt) {
+  const m = /^\d{4}-\d{2}/.exec(from ?? '')?.[0]; const own = localDate(occurredAt).slice(0, 7);
+  const late = m && m !== own ? `${m}-01` : null; const k = Math.min(Math.round(Number(n) || 0), 60);
+  if (type === 'transfer' || k < (late ? 1 : 2)) return { spread_months: null, spread_from: null };
+  return { spread_months: k, spread_from: late };
+}
+/** '2027-02' → 「2 月」；跟 ref 不同年就加年份 */
+export const spreadMonthLabel = (ym, ref) => `${ym.slice(0, 4) === String(ref).slice(0, 4) ? '' : `${ym.slice(0, 4)} 年 `}${Number(ym.slice(5, 7))} 月`;
+
 export function expandSpread(txns) {
   const out = [];
   for (const t of txns) {
     const n = Number(t.spread_months) || 0;
-    if (n < 2 || t.type === 'transfer') { out.push(t); continue; }
+    if (n < (t.spread_from ? 1 : 2) || t.type === 'transfer') { out.push(t); continue; }
     const total = Number(t.amount);
     const each = Math.floor((total / n) * 100) / 100;
     const base = new Date(t.occurred_at);
+    const y0 = t.spread_from ? Number(t.spread_from.slice(0, 4)) : base.getFullYear(); const m0 = t.spread_from ? Number(t.spread_from.slice(5, 7)) - 1 : base.getMonth();
     for (let i = 0; i < n; i++) {
-      const y = base.getFullYear(); const m = base.getMonth() + i;
+      const y = y0; const m = m0 + i;
       const last = new Date(y, m + 1, 0).getDate();
       const d = new Date(y, m, Math.min(base.getDate(), last), base.getHours(), base.getMinutes(), base.getSeconds());
       out.push({

@@ -334,6 +334,25 @@ const suites = {
     ok(!fake.calls.some((c) => c.r === 'rpc/trial_ping'), '匿名統計沒開就不會傳'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     const f2 = new FakeSupabase(makeDb({ txns: 2 })); const h = await phone(browser, { base: app.url, fake: f2 }); await login(h); await h.go('settings'); await h.waitForTimeout(500); ok(!(await h.innerText('body')).includes('邀請朋友'), '一般使用者看不到'); await h.context().close();
   },
+  /** 平攤選起始月：先買之後的票、先付之後的房租；餘額今天扣，報表算在之後 */
+  async spreadfrom() {
+    for (const [name, theme] of [['經典', null], ['少女風', 'pink']]) {
+      begin(`平攤起始月（${name}）`);
+      const fake = new FakeSupabase(makeDb({ txns: 0 })); if (theme) fake.db.profiles[0].settings.theme = theme;
+      const g = await phone(browser, { base: app.url, fake }); await login(g); const db = fake.db; const sheet = g.locator('.sheet'); const ym = (n) => { const d = new Date(); const x = d.getFullYear() * 12 + d.getMonth() + n; return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`; };
+      const now = new Date(); const cat = db.categories.find((c) => c.name === '午餐').id; const acc = db.accounts.find((a) => a.name === '銀行');
+      db.transactions.push({ id: '77777777-7777-4777-8777-777777777771', user_id: acc.user_id, type: 'expense', occurred_at: now.toISOString(), account_id: acc.id, amount: 3600, fx_rate: 1, to_account_id: null, to_amount: null, to_fx_rate: null, category_id: cat, note: '門票', counterparty: null, is_exception: false, parent_id: null, group_id: null, source: 'manual', pending_item_id: null, spread_months: null, spread_from: null, refund_of: null, orig_currency: null, orig_amount: null, created_at: now.toISOString(), updated_at: now.toISOString() });
+      await g.reload(); await g.locator('nav[aria-label=主選單]').waitFor(); const tx = () => db.transactions[0];
+      const open = async () => { await g.go('transactions'); await g.waitForTimeout(400); await g.locator('.item', { hasText: '門票' }).first().click(); await sheet.waitFor(); await g.waitForTimeout(400); };
+      const save = async () => { await sheet.getByRole('button', { name: '儲存', exact: true }).first().click(); await g.waitForTimeout(700); };
+      await open(); await sheet.getByRole('button', { name: '平攤' }).click(); await g.getByLabel('起始月份').selectOption(ym(2)); await g.getByLabel('攤提月數').selectOption('1'); ok(/付款當日扣款，報表計入/.test(await sheet.innerText()), '說明會算在哪個月'); await g.waitForTimeout(300); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}.png` }); await save();
+      ok(tx().spread_months === 1 && tx().spread_from === `${ym(2)}-01`, `存對 ${tx().spread_months} ${tx().spread_from}`); ok(Number(ym(2).slice(5)) && (await g.innerText('body')).includes(`${Number(ym(2).slice(5))} 月`), '清單標出計入幾月'); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}_list.png` });
+      await g.go('home'); await g.waitForTimeout(400); if (!theme) { const t = await g.innerText('body'); ok(/12 月支出\s*\$0|月支出\s*\$0/.test(t), '這個月的支出沒有這筆'); }
+      await open(); ok(await g.getByLabel('起始月份').inputValue() === ym(2) && await g.getByLabel('攤提月數').inputValue() === '1', '再打開還在'); await g.getByLabel('攤提月數').selectOption('6'); ok(/每月計入 \$600/.test(await sheet.innerText()), '拆 6 個月每月 600'); await save(); ok(tx().spread_months === 6 && tx().spread_from === `${ym(2)}-01`, '改成 6 個月');
+      await open(); await g.getByLabel('起始月份').selectOption(ym(0)); await save(); ok(tx().spread_months === 6 && tx().spread_from === null, '改回付款當月'); await open(); await sheet.getByRole('button', { name: '平攤' }).click(); await save(); ok(tx().spread_months === null && tx().spread_from === null, '取消平攤');
+      ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+    }
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');
