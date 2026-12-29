@@ -32,7 +32,7 @@ export function shopKey(name) {
   return keys.get(name);
 }
 function makeKey(name) {
-  const m = shopNorm(name); if (!m) return null;
+  const m = shopNorm(String(name).split('・')[0]); if (!m) return null; // 「店名・品項」只看店名
   const b = brandOf(m);
 if (b >= 0) return `#${b}`;
   const n = m.replace(/股份有限公司?.*$|有限公司.*$/, '') || m;
@@ -45,13 +45,14 @@ const slot = (h) => MEALS.find(([a, b]) => { const x = h < 5 ? h + 24 : h; retur
 const isMeal = /早餐|午餐|下午茶|晚餐|宵夜/;
 
 /** 回傳猜的分類 id，最可能的在前（最多 3 個）；猜不出來是空的。tree＝分類樹（byId 有 parent_id、children） */
-export function guessShop({ merchant, bankCategory, amount, at, txns, tree }) {
+/** hint：從發票品項看出來的種類（'drink'、'eat' 或分類名稱），比店名準 */
+export function guessShop({ merchant, bankCategory, amount, at, txns, tree, hint }) {
   const m = shopNorm(merchant); const kind = shopNorm(bankCategory); const key = shopKey(merchant);
   const live = (id) => { const n = tree.byId.get(id); return n && !n.archived && !n.system_key && n.kind === 'expense' ? n : null; };
   const memo = new Map();
   const eats = (id) => { if (!memo.has(id)) { let s = ''; for (let n = tree.byId.get(id); n; n = tree.byId.get(n.parent_id)) s += `|${n.name}`; memo.set(id, EAT.test(s)); } return memo.get(id); };
   const b = m ? brandOf(m) : -1;
-  const type = b >= 0 ? BRANDS[b][1] : KINDS.find(([re]) => re.test(m) || re.test(kind))?.[1];
+  const type = hint ?? (b >= 0 ? BRANDS[b][1] : KINDS.find(([re]) => re.test(m) || re.test(kind))?.[1]);
   const now = tms(at); const known = Number.isFinite(now); const base = known ? now : Date.now();
   const same = []; const food = [];
   for (const t of txns) {

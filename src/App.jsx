@@ -45,6 +45,7 @@ const Export = lazyPage(() => import('./pages/Settings.jsx'), 'Export');
 const Privacy = lazyPage(() => import('./pages/Settings.jsx'), 'Privacy');
 const CardCapture = lazyPage(() => import('./pages/CardCapture.jsx'));
 const Import = lazyPage(() => import('./pages/Import.jsx'));
+const Invoices = lazyPage(() => import('./pages/Invoices.jsx'));
 
 const MODE_KEY = 'ledger.mode';
 const THEME_KEY = 'ledger.theme';
@@ -103,7 +104,7 @@ const PINK_TABS = [
   { name: 'reports', label: '圖表分析', icon: 'pie' },
   { name: 'more', label: '更多', icon: 'more' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', people: 'more', auto: 'more', files: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', invoices: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', people: 'more', auto: 'more', files: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -154,6 +155,7 @@ function Shell({ openEntry }) {
     case 'files': page = <FilesHub />; break;
     case 'categories': page = <Categories />; break;
     case 'import': page = <Import />; break;
+    case 'invoices': page = <Invoices />; break;
     case 'inbox': page = <Inbox />; break;
     case 'cards': page = <CardCapture arg={route.arg} />; break;
     case 'people': case 'friends': case 'groups': page = <People />; break;

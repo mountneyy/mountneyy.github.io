@@ -8,11 +8,16 @@ const isZip = (b) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 
 export async function readTable(buf, { expect = '日期' } = {}) {
   const bytes = new Uint8Array(buf);
   if (isZip(bytes)) return readXlsx(bytes);
-  let text = new TextDecoder('utf-8').decode(bytes);
+  return parseCSV(readText(bytes, expect));
+}
+/** 文字檔：UTF-8，裡面找不到 expect 就改用 Big5 */
+export function readText(buf, expect) {
+  const bytes = new Uint8Array(buf);
+  const text = new TextDecoder('utf-8').decode(bytes);
   if (!text.includes(expect)) {
-    try { const big5 = new TextDecoder('big5').decode(bytes); if (big5.includes(expect)) text = big5; } catch { /* 不支援 Big5 就算了 */ }
+    try { const big5 = new TextDecoder('big5').decode(bytes); if (big5.includes(expect)) return big5; } catch { /* 不支援 Big5 就算了 */ }
   }
-  return parseCSV(text);
+  return text;
 }
 
 // ---------- zip ----------

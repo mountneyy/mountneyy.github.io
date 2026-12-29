@@ -4,7 +4,7 @@ import { begin, demo, demoDb, launch, login, ok, phone, results, serve, until } 
 import { UID, makeDb } from './data.mjs';
 import { FakeSupabase } from './fake-supabase.mjs';
 
-const ROUTES = ['home', 'accounts', 'transactions', 'reports', 'more', 'budget', 'goals', 'stocks', 'bills', 'bills/bill', 'bills/ins', 'bills/tax', 'taxyear', 'people', 'trips/T1', 'auto', 'files', 'templates', 'categories', 'inbox', 'cards', 'cards/setup', 'import', 'export', 'worth', 'year', 'hamster', 'settings', 'settings/look', 'settings/entry', 'settings/home', 'settings/reports', 'settings/stocks', 'settings/delete', 'privacy',
+const ROUTES = ['home', 'accounts', 'transactions', 'reports', 'more', 'budget', 'goals', 'stocks', 'bills', 'bills/bill', 'bills/ins', 'bills/tax', 'taxyear', 'people', 'trips/T1', 'auto', 'files', 'templates', 'categories', 'inbox', 'cards', 'cards/setup', 'import', 'invoices', 'export', 'worth', 'year', 'hamster', 'settings', 'settings/look', 'settings/entry', 'settings/home', 'settings/reports', 'settings/stocks', 'settings/delete', 'privacy',
   'friends', 'groups', 'trips', 'recurring', 'subscriptions']; // 最後一排是舊網址，要能轉到新的頁
 const D = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv', { timeZone: 'Asia/Taipei' });
 const SETTINGS = {
@@ -377,6 +377,26 @@ const suites = {
     const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('home'); const cats = g.locator('.pend-cats'); await cats.first().waitFor(); ok(await cats.count() === 1, '猜得到的才有分類可以點'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
     const n = await cats.locator('.chip').count(); ok(n >= 2, `給幾個選 ${await cats.innerText()}`); const last = cats.locator('.chip').last(); const name = await last.innerText(); await last.click(); ok(await last.getAttribute('aria-pressed') === 'true', '點了就換');
     await g.locator('.item', { has: cats }).getByRole('button', { name: '確認', exact: true }).click(); ok(await until(() => db.transactions.some((t) => Number(t.amount) === 120 && t.category_id === db.categories.find((c) => c.name === name).id)), '照選的記'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
+  /** 匯入電子發票：漏記的補記、記過的補品項、可能重複的先問、再匯入一次不會重複 */
+  async invoice() {
+    begin('匯入電子發票'); const base = makeDb({ txns: 0 }); const fake = new FakeSupabase(base); const db = fake.db; const card = db.accounts.find((a) => a.name === '信用卡'); const lunch = db.categories.find((c) => c.name === '午餐');
+    const day = D(-3); const T = (d, t) => new Date(`${d}T${t}:00+08:00`).toISOString(); let n = 0;
+    const tx = (at, amount, note) => { const r = { id: `eeeeeeee-0000-4000-8000-00000000000${n}`.replace(/^e{8}/, `eeeeeee${n++}`), user_id: card.user_id, type: 'expense', occurred_at: at, account_id: card.id, to_account_id: null, amount, fx_rate: 1, category_id: lunch.id, note, is_exception: false, source: 'manual', created_at: at, updated_at: at }; db.transactions.push(r); return r.id; };
+    const a = tx(T(day, '12:05'), 120, '餐飲'); const mine = tx(T(day, '18:00'), 90, '自己打的'); tx(T(D(-5), '09:00'), 60, '');
+    const row = (d, t, no, shop, item, amt) => `${d.replaceAll('-', '/')} ${t}:00,AB1234567${no},${shop},12345678,${item},${amt},1,${amt},${amt},`;
+    const file = { name: 'invoice_export.csv', mimeType: 'text/csv', buffer: Buffer.from(`\uFEFF消費時間,發票號碼,店家名稱,賣方統編,消費品項,單價,個數,小計,總計,備註\n${[row(day, '12:03', 1, '好吃小館有限公司', '牛肉麵,大碗', 120), row(day, '18:01', 2, '統一超商股份有限公司某某門市', '便當', 90), row(D(-3), '20:30', 3, '測試飲料店', '冰釀綠茶', 25), row(D(-3), '21:00', 4, '好文具有限公司', '原子筆', 35), row(D(-3), '21:30', 5, '某電影院', '電影票', 300), row(D(-3), '09:10', 6, '線上商店', '貼紙', 60)].join('\n')}\n`) };
+    const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('files'); await g.getByText('匯入電子發票').click(); const input = g.locator('input[type=file]');
+    await input.setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('日期,金額\n1,2') }); ok(await until(async () => /檔案格式不符/.test(await g.innerText('.app'))), '選錯檔案會說'); await input.setInputFiles(file); await g.locator('.inv-sum').waitFor();
+    ok(/6\s*張發票\s*2\s*已記帳\s*3\s*未記帳\s*1\s*待確認/.test(await g.innerText('.inv-sum')), `數量對 ${(await g.innerText('.inv-sum')).replace(/\s+/g, ' ')}`); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT, fullPage: true });
+    const item = (t) => g.locator('.item.inv', { hasText: t }); ok(/飲料/.test(await item('測試飲料店').locator('.chip[aria-pressed="true"]').innerText()), '喝的猜飲料');
+    await item('某電影院').locator('.tick').click(); ok(await item('某電影院').locator('.chip').count() === 0, '取消勾選就不記'); const go = g.locator('.btn.primary.block'); await go.click(); ok(await until(async () => /未選擇分類/.test(await g.innerText('body'))) && db.transactions.length === 3, '沒分類的不會亂記');
+    await item('好文具').getByRole('button', { name: /分類$/ }).click(); await g.locator('.sheet').getByText('交通').first().click(); await g.locator('.sheet').getByText('旅遊').first().click(); await g.waitForTimeout(400);
+    await item('線上商店').getByRole('button', { name: '同一筆' }).click(); ok(await until(async () => /新增 2 筆、補上 2 筆品項/.test(await go.innerText())), `按鈕寫清楚要做什麼 ${await go.innerText()}`); await go.click(); ok(await until(async () => /匯入完成：新增 2 筆、補上 2 筆品項/.test(await g.innerText('.app'))), '完成');
+    const by = (id) => db.transactions.find((t) => t.id === id); const tea = db.transactions.find((t) => Number(t.amount) === 25); ok(by(a).note === '好吃小館・牛肉麵,大碗' && by(mine).note === '自己打的', '銀行寫的換成品項，自己打的不動');
+    ok(tea?.note === '測試飲料店・冰釀綠茶' && Date.parse(tea.occurred_at) === Date.parse(T(day, '20:30')) && tea.account_id === db.accounts.find((x) => x.name === '現金').id, '漏記的補上：時間、帳戶、備註'); ok(db.transactions.length === 5 && !db.transactions.some((t) => Number(t.amount) === 300), '不記的沒記');
+    await input.setInputFiles(file); await g.locator('.inv-sum').waitFor(); ok(/5\s*已記帳\s*0\s*未記帳/.test(await g.innerText('.inv-sum')) && await g.locator('.btn.primary.block').isDisabled(), '再匯入一次不會重複'); if (process.env.SHOT) { await g.locator('summary').click(); await g.screenshot({ path: process.env.SHOT.replace('.png', '2.png'), fullPage: true }); }
+    ok(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '沒有超出畫面'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {

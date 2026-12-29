@@ -28,7 +28,7 @@ export function useMoreLinks() {
     ['year', 'calendar', '年度回顧', '年度收支分析'],
     user.device ? ['templates', 'bolt', '範本', '常用交易一鍵記帳'] : ['auto', 'bolt', '快速記帳', '刷卡自動記帳、捷徑、範本'],
     ['categories', 'tag', '分類', '新增、改名、排序'],
-    ['files', 'upload', '匯入與匯出', 'CWMoney、Money+、CSV'],
+    ['files', 'upload', '匯入與匯出', '電子發票、CWMoney、CSV'],
     ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '備份、外觀' : user.email],
   ];
 }
@@ -49,7 +49,7 @@ export function AutoHub() {
     ['templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常用交易一鍵記帳'],
   ]} />;
 }
-export const FilesHub = () => <Hub title="匯入與匯出" links={[['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '可用 Excel 開啟']]} />;
+export const FilesHub = () => <Hub title="匯入與匯出" links={[['invoices', 'receipt', '匯入電子發票', '找出漏記的消費、補上品項'], ['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '可用 Excel 開啟']]} />;
 
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
