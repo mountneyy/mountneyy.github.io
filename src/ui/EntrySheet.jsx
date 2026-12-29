@@ -131,7 +131,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const [payer, setPayer] = useState(owed ? 'other' : 'me');
   const [heads, setHeads] = useState(owed ? 1 : 2); // 別人先付時，幾個人分（含我）
   const [spread, setSpread] = useState(src.spread_months ? String(src.spread_months) : '');
-  const [from, setFrom] = useState(src.spread_from?.slice(0, 7) ?? ''); // 平攤從哪個月開始；'' ＝付款當月
+  const [from, setFrom] = useState(src.spread_from?.slice(0, 7) ?? ''); // 計入月份（平攤）從哪個月開始；'' ＝付款當月
   const [who, setWho] = useState(src.counterparty ?? '');
   // 分帳幫好幾個人代墊：每個人一列（名字＋金額；金額沒填就平分）。金額放在 ex[`p_${id}`]，跟計算機共用
   const [mates, setMates] = useState(() => (whole ? whole.mates.map((m, i) => ({ id: i + 1, name: m.name, paid: m.paid })) : [{ id: 1, name: src.counterparty ?? '' }]));
@@ -498,7 +498,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     <div className="opts" role="group" aria-label="其他選項">
       {canSplit && opt('分帳', split, () => { setSplit(!split); setError(''); if (active && (active !== 'amount' || amount > 0)) finishKeypad(); }, 'people')}
       {type !== 'transfer' && data.useExc && !pink && opt('例外', isException, () => { excTouched.current = true; setIsException(!isException); }, 'star')}
-      {type !== 'transfer' && opt('平攤', !!spread, () => { if (active) finishKeypad(); setSpread(spread ? '' : '12'); setFrom(''); if (!spread) reveal(); }, 'calendar')}
+      {type !== 'transfer' && opt('計入月份', !!spread, () => { if (active) finishKeypad(); setSpread(spread ? '' : '1'); setFrom(''); if (!spread) reveal(); }, 'calendar')}
       {showFx && opt('匯率', fxOpen, () => { if (active) finishKeypad(); setFxOpen(!fxOpen); if (!fxOpen) reveal(); }, 'swap')}
       {canTemplate && opt('存成範本', tplName != null, () => { if (active) finishKeypad(); setTplName(tplName == null ? '' : null); if (tplName == null) reveal(); }, 'bolt')}
       {canRefund && opt(`退款${refunded.length ? `（${refunded.length}）` : ''}`, false, openRefund, 'back')}
@@ -507,31 +507,23 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const spreadOn = type !== 'transfer' && !!spread;
   const payMonth = when.slice(0, 7); const spFrom = from || payMonth; const addMonth = (ym, n) => { const x = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n; return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`; };
   const spMonths = Array.from({ length: 16 }, (_, i) => addMonth(payMonth, i - 3)); if (!spMonths.includes(spFrom)) spMonths.unshift(spFrom);
+  // 選結束月份就好，不用自己算幾個月；改起始月份時，長度不變、結束跟著移
+  const spN = Number(spread) || 1; const spTo = addMonth(spFrom, spN - 1); const spEnds = Array.from({ length: Math.max(36, spN) }, (_, i) => addMonth(spFrom, i));
   const spLabel = (ym) => spreadMonthLabel(ym, payMonth);
   const optRows = (spreadOn || tplName != null || (showFx && fxOpen) || (isException && type !== 'transfer' && data.useExc && !pink)) && (
     <div className="formlist" ref={optRef}>
       {isException && type !== 'transfer' && data.useExc && !pink && <div className="sp-sum">例外：不定期的大額支出，報表可分開統計</div>}
-      {spreadOn && (
-        <div className="frow">
-          <label htmlFor="spfrom">起始月份</label>
+      {spreadOn && [['spfrom', '起始月份', spFrom, spMonths, (v) => setFrom(v === payMonth ? '' : v)], ['spto', '結束月份', spTo, spEnds, (v) => setSpread(String(spEnds.indexOf(v) + 1))]].map(([id, label, value, list, pick]) => (
+        <div className="frow" key={id}>
+          <label htmlFor={id}>{label}</label>
           <div className="ctrl">
-            <select id="spfrom" value={spFrom} onChange={(e) => setFrom(e.target.value === payMonth ? '' : e.target.value)} onFocus={() => setActive(null)}>
-              {spMonths.map((m) => <option key={m} value={m}>{spLabel(m)}{m === payMonth ? '（付款當月）' : ''}</option>)}
+            <select id={id} value={value} onChange={(ev) => pick(ev.target.value)} onFocus={() => setActive(null)}>
+              {list.map((m) => <option key={m} value={m}>{spLabel(m)}</option>)}
             </select>
           </div>
         </div>
-      )}
-      {spreadOn && (
-        <div className="frow">
-          <label htmlFor="spread">攤提月數</label>
-          <div className="ctrl">
-            <select id="spread" value={spread} onChange={(e) => setSpread(e.target.value)} onFocus={() => setActive(null)}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36].map((n) => <option key={n} value={n}>{n} 個月</option>)}
-            </select>
-          </div>
-        </div>
-      )}
-      {spreadOn && amount > 0 && <div className="sp-sum">{Number(spread) === 1 ? (from ? `付款當日扣款，報表計入 ${spLabel(from)}` : '單月且為付款當月，不會平攤') : `一次扣款，${spLabel(spFrom)}至 ${spLabel(addMonth(spFrom, Number(spread) - 1))}每月計入 ${fmt((split ? (byOther ? myPart : shares.mine) : amount) / Number(spread), cur)}`}</div>}
+      ))}
+      {spreadOn && amount > 0 && (from || spN > 1) && <div className="sp-sum">{`${Number(when.slice(5, 7))}/${Number(when.slice(8, 10))} ${type === 'income' ? '入帳' : '扣款'}，${spN === 1 ? `報表計入 ${spLabel(spFrom)}` : `報表每月計入 ${fmt((split ? (byOther ? myPart : shares.mine) : amount) / spN, cur)}`}`}</div>}
       {showFx && fxOpen && currency !== 'TWD' && (
         <div className="frow">
           <label htmlFor="fx">{currency} 匯率</label>

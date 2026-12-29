@@ -12,13 +12,14 @@ function catName(tree, id) {
   return chain.slice(-2).map((n) => n.name).join('-') || '（未分類）';
 }
 
-/** 原本那筆：「平攤 6 個月（2 月起）」「計入 2 月」；報表裡拆出來的：「平攤 1/6」 */
+/** 原本那筆：「計入 2 月」「計入 2–7 月」；報表裡拆出來的：「12 月付款」「1/6 個月」 */
 function spreadBadge(t) {
-  const n = Number(t.spread_months) || 0; const o = t.spread_of ?? t;
-  const from = o.spread_from && spreadMonthLabel(o.spread_from, localDate(o.occurred_at));
-  if (n === 1 && from) return t.spread_part ? `${Number(localDate(o.occurred_at).slice(5, 7))} 月付款` : `計入 ${from}`;
-  if (t.spread_part) return `平攤 ${t.spread_part}/${n}`;
-  return n > 1 ? `平攤 ${n} 個月${from ? `（${from}起）` : ''}` : null;
+  const n = Number(t.spread_months) || 0; const o = t.spread_of ?? t; const own = localDate(o.occurred_at);
+  if (n < (o.spread_from ? 1 : 2)) return null;
+  if (t.spread_part) return n === 1 ? `${Number(own.slice(5, 7))} 月付款` : `${t.spread_part}/${n} 個月`;
+  const a = (o.spread_from ?? own).slice(0, 7); const x = Number(a.slice(0, 4)) * 12 + Number(a.slice(5, 7)) + n - 2; const b = `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`;
+  if (n === 1) return `計入 ${spreadMonthLabel(a, own)}`;
+  return a.slice(0, 4) === b.slice(0, 4) ? `計入 ${spreadMonthLabel(a, own).replace(' 月', '')}–${Number(b.slice(5))} 月` : `計入 ${spreadMonthLabel(a, own)}–${spreadMonthLabel(b, a)}`;
 }
 
 export function TxnRow({ t, accountId }) {

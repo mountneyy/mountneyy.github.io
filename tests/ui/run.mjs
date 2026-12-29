@@ -337,7 +337,7 @@ const suites = {
   /** 平攤選起始月：先買之後的票、先付之後的房租；餘額今天扣，報表算在之後 */
   async spreadfrom() {
     for (const [name, theme] of [['經典', null], ['少女風', 'pink']]) {
-      begin(`平攤起始月（${name}）`);
+      begin(`計入月份（${name}）`);
       const fake = new FakeSupabase(makeDb({ txns: 0 })); if (theme) fake.db.profiles[0].settings.theme = theme;
       const g = await phone(browser, { base: app.url, fake }); await login(g); const db = fake.db; const sheet = g.locator('.sheet'); const ym = (n) => { const d = new Date(); const x = d.getFullYear() * 12 + d.getMonth() + n; return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`; };
       const now = new Date(); const cat = db.categories.find((c) => c.name === '午餐').id; const acc = db.accounts.find((a) => a.name === '銀行');
@@ -345,11 +345,11 @@ const suites = {
       await g.reload(); await g.locator('nav[aria-label=主選單]').waitFor(); const tx = () => db.transactions[0];
       const open = async () => { await g.go('transactions'); await g.waitForTimeout(400); await g.locator('.item', { hasText: '門票' }).first().click(); await sheet.waitFor(); await g.waitForTimeout(400); };
       const save = async () => { await sheet.getByRole('button', { name: '儲存', exact: true }).first().click(); await g.waitForTimeout(700); };
-      await open(); await sheet.getByRole('button', { name: '平攤' }).click(); await g.getByLabel('起始月份').selectOption(ym(2)); await g.getByLabel('攤提月數').selectOption('1'); ok(/付款當日扣款，報表計入/.test(await sheet.innerText()), '說明會算在哪個月'); await g.waitForTimeout(300); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}.png` }); await save();
+      await open(); await sheet.getByRole('button', { name: '計入月份' }).click(); await g.getByLabel('起始月份').selectOption(ym(2)); ok(await g.getByLabel('結束月份').inputValue() === ym(2), '只選起始，結束自動跟著'); ok(/扣款，報表計入/.test(await sheet.innerText()), '說明會算在哪個月'); await g.waitForTimeout(300); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}.png` }); await save();
       ok(tx().spread_months === 1 && tx().spread_from === `${ym(2)}-01`, `存對 ${tx().spread_months} ${tx().spread_from}`); ok(Number(ym(2).slice(5)) && (await g.innerText('body')).includes(`${Number(ym(2).slice(5))} 月`), '清單標出計入幾月'); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}_list.png` });
       await g.go('home'); await g.waitForTimeout(400); if (!theme) { const t = await g.innerText('body'); ok(/12 月支出\s*\$0|月支出\s*\$0/.test(t), '這個月的支出沒有這筆'); }
-      await open(); ok(await g.getByLabel('起始月份').inputValue() === ym(2) && await g.getByLabel('攤提月數').inputValue() === '1', '再打開還在'); await g.getByLabel('攤提月數').selectOption('6'); ok(/每月計入 \$600/.test(await sheet.innerText()), '拆 6 個月每月 600'); await save(); ok(tx().spread_months === 6 && tx().spread_from === `${ym(2)}-01`, '改成 6 個月');
-      await open(); await g.getByLabel('起始月份').selectOption(ym(0)); await save(); ok(tx().spread_months === 6 && tx().spread_from === null, '改回付款當月'); await open(); await sheet.getByRole('button', { name: '平攤' }).click(); await save(); ok(tx().spread_months === null && tx().spread_from === null, '取消平攤');
+      await open(); ok(await g.getByLabel('起始月份').inputValue() === ym(2) && await g.getByLabel('結束月份').inputValue() === ym(2), '再打開還在'); await g.getByLabel('結束月份').selectOption(ym(7)); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}_six.png` }); ok(/每月計入 \$600/.test(await sheet.innerText()), '拆 6 個月每月 600'); await save(); ok(tx().spread_months === 6 && tx().spread_from === `${ym(2)}-01`, '改成 6 個月'); if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}_${name}_list6.png` });
+      await open(); await g.getByLabel('起始月份').selectOption(ym(0)); await save(); ok(tx().spread_months === 6 && tx().spread_from === null, '改回付款當月'); await open(); await sheet.getByRole('button', { name: '計入月份' }).click(); await save(); ok(tx().spread_months === null && tx().spread_from === null, '取消平攤');
       ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     }
   },
