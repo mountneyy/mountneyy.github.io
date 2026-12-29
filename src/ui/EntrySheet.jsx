@@ -111,7 +111,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const src = original ?? initial;
   const [type, setType] = useState(src.type ?? 'expense');
   const [ex, setEx] = useState(() => ({
-    ...splitInit(whole, src),
+    ...(owed ? { mine: '', p_1: '0' } : splitInit(whole, src)), // 欠別人的那筆只記了我的份，所以對方是 0
     amount: original?.orig_currency ? String(Number(original.orig_amount)) : src.amount != null ? String(Number(src.amount)) : '',
     twd: original?.orig_currency ? String(Number(original.amount)) : '',
     fee: feeChild ? String(Number(feeChild.amount)) : '',
@@ -129,8 +129,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const [split, setSplit] = useState(src.split_mine != null || !!initial.split || owed);
   // 誰先付：'me' 我先付、之後跟大家收｜'other' 別人先付，我只記自己那份
   const [payer, setPayer] = useState(owed ? 'other' : 'me');
-  const [custom, setCustom] = useState(false); const newMate = useRef(false); const splitRef = useRef(null);
-  const [heads, setHeads] = useState(owed ? 1 : 2); // 別人先付時，幾個人分（含我）
+  const newMate = useRef(false); const splitRef = useRef(null);
   const [spread, setSpread] = useState(src.spread_months ? String(src.spread_months) : '');
   const [from, setFrom] = useState(src.spread_from?.slice(0, 7) ?? ''); // 計入月份（平攤）從哪個月開始；'' ＝付款當月
   const [who, setWho] = useState(src.counterparty ?? '');
@@ -233,7 +232,9 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     if (!active) setActive('amount');
     const replace = freshAmount && field === 'amount' && /^[0-9.]/.test(k);
     if (field === 'amount') setFreshAmount(false);
-    setEx((e) => ({ ...e, [field]: press(replace ? '' : e[field] ?? '', k) }));
+    // 只有兩個人分：改一邊，另一邊自動補足
+    const pair = mates.length === 1 ? { mine: `p_${mates[0].id}`, [`p_${mates[0].id}`]: 'mine' }[field] : null;
+    setEx((e) => ({ ...e, ...(pair ? { [pair]: '' } : {}), [field]: press(replace ? '' : e[field] ?? '', k) }));
     if (field === 'to_amount') setManual((m) => ({ ...m, toAmount: true }));
     if (field === 'twd') setManual((m) => ({ ...m, twd: true }));
     if (field === 'amount' && foreignPay) setManual((m) => ({ ...m, twd: false })); // 改了外幣金額 → 台幣重算
@@ -244,10 +245,14 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   };
 
   const shares = shareOut(amount ?? 0, evaluate(ex.mine), mates.map((m) => evaluate(ex[`p_${m.id}`] ?? '')), foreignPay ?? currency);
-  const myPart = evaluate(ex.mine) ?? shareOut(amount ?? 0, null, Array(Math.max(0, heads - 1)).fill(null), foreignPay ?? currency).mine; // 別人先付時我的份
+  const myPart = shares.mine; // 別人先付時，我只記自己這份；付款人是名單上第一個
   const byOther = split && payer === 'other';
   const owe = byOther && !mates[0].paid; // 還沒還他：不扣帳戶，記成我欠他
 
+  const checkShares = () => {
+    if (shares.mine < 0 || shares.mates.some((v) => v < 0)) throw new Error('分攤金額合計超過總額');
+    if (Math.abs(shares.diff) > 0.005) throw new Error(`分攤金額合計${shares.diff > 0 ? '少' : '多'} ${fmt(Math.abs(shares.diff), foreignPay ?? currency)}`);
+  };
   function buildForm() {
     if (!(amount > 0)) throw new Error(split ? '請輸入總額' : '請輸入金額');
     if (!acc) throw new Error('請選擇帳戶');
@@ -275,7 +280,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     if (byOther) {
       // 別人先付：只記我那份。還沒還他就掛在應收款（我欠他），已經還了就從帳戶扣
       if (!(myPart > 0)) throw new Error('我的分攤金額需大於 0');
-      if (myPart > amount) throw new Error('我的分攤金額不可超過總額');
+      checkShares();
       const code = foreignPay ?? (currency !== 'TWD' ? currency : null);
       if (!owe) Object.assign(form, foreignPay ? { amount: Math.round((twdAmount * myPart) / amount), orig_amount: myPart } : { amount: myPart });
       else Object.assign(form, {
@@ -284,8 +289,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
         orig_currency: code, orig_amount: code ? myPart : null,
       });
     } else if (split) {
-      if (shares.mine < 0 || shares.mates.some((v) => v < 0)) throw new Error('分攤金額合計超過總額');
-      if (Math.abs(shares.diff) > 0.005) throw new Error(`分攤金額合計${shares.diff > 0 ? '少' : '多'} ${fmt(Math.abs(shares.diff), foreignPay ?? currency)}`);
+      checkShares();
       if (!shares.mates.some((v) => v > 0)) throw new Error('其他人的分攤金額皆為 0，請關閉分帳');
       form.split = { mine: shares.mine };
       form.counterparty = mates.length > 1 ? null : mates[0].name.trim() || null;
@@ -420,82 +424,52 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   // 點名字：加進來（先填空白那列），再點一次拿掉
   const tapName = (n) => {
     setActive(null);
-    if (payer === 'other') { patchMate(mates[0].id, { name: mates[0].name === n ? '' : n }); return; }
     const has = mates.find((m) => m.name.trim() === n); const blank = mates.find((m) => !m.name.trim());
     if (has) { if (mates.length > 1) removeMate(has.id); else patchMate(has.id, { name: '' }); } else if (blank) patchMate(blank.id, { name: n }); else addMate(n);
   };
   const even = () => { setActive(null); setEx((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('p_')).map(([k, v]) => [k, k === 'mine' ? '' : v]))); };
   const isEven = !ex.mine && mates.every((m) => !ex[`p_${m.id}`]);
-  const noShare = evaluate(ex.mine) === 0;
   const names = people.slice(0, 8);
   const toGet = round2(shares.mates.reduce((a, v, i) => a + (mates[i].paid ? 0 : v), 0));
   const nameInput = (m, placeholder) => <input className="sp-name" maxLength={40} value={m.name} ref={(el) => { if (el && newMate.current && m.id === mates[mates.length - 1].id && !m.name) { newMate.current = false; el.focus(); } }} aria-label="成員姓名" placeholder={placeholder} onFocus={() => setActive(null)} onChange={(e) => patchMate(m.id, { name: e.target.value })} />;
-  // 怎麼分：三選一，一直都看得到。自己改了金額就是「自訂金額」
-  const mode = custom ? 'custom' : isEven ? 'even' : noShare && mates.every((m) => !ex[`p_${m.id}`]) ? 'all' : 'custom';
   // 正在填的那格不要被鍵盤蓋住
   useEffect(() => { if (active === 'mine' || active?.startsWith('p_')) { const t = setTimeout(() => splitRef.current?.querySelector('.mini-amount.active')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); return () => clearTimeout(t); } return undefined; }, [active]);
-  const setMode = (v) => {
-    setError(''); setCustom(v === 'custom');
-    if (v === 'custom') { setActive(noShare ? `p_${mates[0].id}` : 'mine'); return; }
-    even(); if (v === 'all') setEx((e) => ({ ...e, mine: '0' }));
-  };
   const paidBtn = (m, name) => <button type="button" className="sp-state" aria-pressed={!!m.paid} aria-label={`${m.name.trim() || name}已還款`} onClick={() => togglePaid(m)}><i><Icon name="check" /></i>已還款</button>;
   const splitBlock = (
     <>
       {split && (
         <div className="formlist sp" ref={splitRef}>
-          <div className="sp-pad"><Seg label="付款人" value={payer} onChange={(v) => { setPayer(v); setError(''); setCustom(false); even(); setMates((ms) => (v === 'other' ? ms.slice(0, 1) : ms).map((m) => ({ ...m, paid: false }))); }} options={[{ value: 'me', label: '我付款' }, { value: 'other', label: '其他人付款' }]} /></div>
-          {(payer === 'me' || names.length > 0) && (
-            <div className="sp-pad sp-who">
-              <span className="lbl">{payer === 'me' ? '分帳對象' : '付款人'}</span>
-              <div className="chips wrap" role="group" aria-label={payer === 'me' ? '分帳對象' : '付款人'}>
-                {names.map((n) => <button key={n} type="button" className="chip" aria-pressed={mates.some((m) => m.name.trim() === n)} onClick={() => tapName(n)}>{n}</button>)}
-                {payer === 'me' && <button type="button" className="chip add" onClick={() => { setActive(null); newMate.current = true; addMate(); }}>＋ 新增成員</button>}
-              </div>
+          <div className="sp-pad"><Seg label="付款人" value={payer} onChange={(v) => { setPayer(v); setError(''); setMates((ms) => ms.map((m) => ({ ...m, paid: false }))); }} options={[{ value: 'me', label: '我付款' }, { value: 'other', label: '其他人付款' }]} /></div>
+          <div className="sp-pad sp-who">
+            <span className="lbl">分帳對象</span>
+            <div className="chips wrap" role="group" aria-label="分帳對象">
+              {names.map((n) => <button key={n} type="button" className="chip" aria-pressed={mates.some((m) => m.name.trim() === n)} onClick={() => tapName(n)}>{n}</button>)}
+              <button type="button" className="chip add" onClick={() => { setActive(null); newMate.current = true; addMate(); }}>＋ 新增成員</button>
             </div>
+          </div>
+          <div className="sp-pad sp-head"><span className="lbl">分攤金額</span><button type="button" className="chip" disabled={isEven} onClick={even}>均分</button></div>
+          <div className="sp-row">
+            <span className="sp-name">我</span>
+            <MiniAmount label="我的分攤" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(shares.mine, cur)} auto />
+            <span className="sp-gap" />{mates.length > 1 && <span className="sp-x" />}
+          </div>
+          {mates.map((m, i) => (
+            <div className="sp-row" key={m.id}>
+              {nameInput(m, mates.length > 1 ? `成員 ${i + 1}` : '姓名（選填）')}
+              <MiniAmount label={`${m.name.trim() || `成員 ${i + 1}`}的分攤`} expr={ex[`p_${m.id}`] ?? ''} active={active === `p_${m.id}`} onFocus={() => setActive(`p_${m.id}`)} currency={cur} placeholder={fmt(shares.mates[i], cur)} auto />
+              {payer === 'me' || i === 0 ? paidBtn(m, `成員 ${i + 1}`)
+                : <button type="button" className="sp-state swap" onClick={() => { setActive(null); setMates((ms) => [{ ...m, paid: false }, ...ms.filter((x) => x.id !== m.id).map((x) => ({ ...x, paid: false }))]); }}>設為付款人</button>}
+              {mates.length > 1 && <button type="button" className="sp-x" aria-label={`移除${m.name.trim() || `成員 ${i + 1}`}`} onClick={() => removeMate(m.id)}><Icon name="x" /></button>}
+            </div>
+          ))}
+          {!byOther && mates.some((m) => m.paid) && (
+            <div className="frow"><span className="lbl">收款帳戶</span><div className="ctrl"><AccountSelect className="" value={paidTo} filter={canReceive} onChange={setPaidTo} /><Icon name="chev" className="chev" /></div></div>
           )}
-          {payer === 'me' ? (
-            <>
-              <div className="sp-pad"><Seg label="分攤方式" value={mode} onChange={setMode} options={[{ value: 'even', label: '平均分攤' }, { value: 'all', label: '全額代墊' }, { value: 'custom', label: '自訂金額' }]} /></div>
-              {mode !== 'all' && (
-                <div className="sp-row">
-                  <span className="sp-name">我</span>
-                  <MiniAmount label="我的分攤" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(shares.mine, cur)} auto />
-                  <span className="sp-gap" />{mates.length > 1 && <span className="sp-x" />}
-                </div>
-              )}
-              {mates.map((m, i) => (
-                <div className="sp-row" key={m.id}>
-                  {nameInput(m, mates.length > 1 ? `成員 ${i + 1}` : '姓名（選填）')}
-                  <MiniAmount label={`${m.name.trim() || `成員 ${i + 1}`}的分攤`} expr={ex[`p_${m.id}`] ?? ''} active={active === `p_${m.id}`} onFocus={() => setActive(`p_${m.id}`)} currency={cur} placeholder={fmt(shares.mates[i], cur)} auto />
-                  {paidBtn(m, `成員 ${i + 1}`)}
-                  {mates.length > 1 && <button type="button" className="sp-x" aria-label={`移除${m.name.trim() || `成員 ${i + 1}`}`} onClick={() => removeMate(m.id)}><Icon name="x" /></button>}
-                </div>
-              ))}
-              {mates.some((m) => m.paid) && (
-                <div className="frow"><span className="lbl">收款帳戶</span><div className="ctrl"><AccountSelect className="" value={paidTo} filter={canReceive} onChange={setPaidTo} /><Icon name="chev" className="chev" /></div></div>
-              )}
-              {amount > 0 && (Math.abs(shares.diff) > 0.005
-                ? <div className="sp-sum expense">合計{shares.diff > 0 ? '少' : '多'} {fmt(Math.abs(shares.diff), cur)}</div>
-                : <div className="sp-sum">我的支出 <b className="num">{fmt(shares.mine, cur)}</b>{toGet > 0 ? <> · 待收 <b className="num">{fmt(toGet, cur)}</b></> : ' · 已全數收回'}</div>)}
-            </>
-          ) : (
-            <>
-              <div className="sp-row">
-                {nameInput(mates[0], '付款人姓名（選填）')}
-                {paidBtn(mates[0], '付款人')}
-              </div>
-              <div className="sp-row">
-                <span className="sp-name">分帳人數</span>
-                <div className="stepper"><button type="button" aria-label="減少一人" disabled={heads <= 1} onClick={() => { setHeads(heads - 1); setEx((e) => ({ ...e, mine: '' })); }}>−</button><b className="num">{heads}</b><button type="button" aria-label="增加一人" onClick={() => { setHeads(heads + 1); setEx((e) => ({ ...e, mine: '' })); }}>＋</button></div>
-              </div>
-              <div className="sp-row">
-                <span className="sp-name">我的分攤</span>
-                <MiniAmount label="我的分攤" expr={ex.mine} active={active === 'mine'} onFocus={() => setActive('mine')} currency={cur} placeholder={fmt(myPart, cur)} auto />
-              </div>
-              {amount > 0 && <div className="sp-sum">我的支出 <b className="num">{fmt(myPart, cur)}</b>{owe ? <> · 待還{mates[0].name.trim()} <b className="num">{fmt(myPart, cur)}</b></> : ` · 由「${acc?.name ?? '帳戶'}」支付`}</div>}
-            </>
-          )}
+          {amount > 0 && (Math.abs(shares.diff) > 0.005
+            ? <div className="sp-sum expense">合計{shares.diff > 0 ? '少' : '多'} {fmt(Math.abs(shares.diff), cur)}</div>
+            : <div className="sp-sum">我的支出 <b className="num">{fmt(shares.mine, cur)}</b>{byOther
+              ? owe ? <> · 待還{mates[0].name.trim()} <b className="num">{fmt(shares.mine, cur)}</b></> : ` · 由「${acc?.name ?? '帳戶'}」支付`
+              : toGet > 0 ? <> · 待收 <b className="num">{fmt(toGet, cur)}</b></> : ' · 已全數收回'}</div>)}
         </div>
       )}
       {friendsXfer && <div className="formlist">{whoRow}</div>}
