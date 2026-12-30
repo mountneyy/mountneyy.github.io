@@ -54,12 +54,12 @@ export function PendingList() {
       return;
     }
     if (p.source === 'broker') { openTrade({ initial: { ...p.payload, pending_item_id: p.id } }); return; }
-    if (p.source === 'card') {
+    if (p.source === 'card' || p.invoice) {
       const x = p.payload ?? {};
       openEntry({
         initial: {
-          type: 'expense', amount: x.amount, note: x.merchant ?? '', occurred_at: x.at ?? new Date().toISOString(),
-          account_id: x.account_id ?? undefined, category_id: x.category_id ?? undefined, pending_item_id: p.id, source: 'card',
+          type: 'expense', amount: x.amount, note: x.note ?? x.merchant ?? '', occurred_at: x.at ?? new Date().toISOString(),
+          account_id: x.account_id ?? undefined, category_id: x.category_id ?? undefined, pending_item_id: p.id, source: p.source,
         },
       });
       return;
@@ -95,17 +95,17 @@ export function PendingList() {
   const twdAcc = (id) => data.accById.get(id)?.currency === 'TWD';
   const easy = pend.filter((p) => {
     if (p.match || p.done) return false;
-    if (p.source === 'card') return !p.payload?.maybe_dup && Number(p.payload?.amount) > 0 && twdAcc(p.payload?.account_id) && data.tree.byId.has(p.payload?.category_id);
+    if (p.source === 'card' || p.invoice) return !p.payload?.maybe_dup && Number(p.payload?.amount) > 0 && twdAcc(p.payload?.account_id) && data.tree.byId.has(p.payload?.category_id);
     const rule = p.source === 'recurring' && data.recurring_rules.find((r) => r.id === p.recurring_id);
     return rule && p.due_date <= today && twdAcc(rule.account_id) && (!rule.to_account_id || twdAcc(rule.to_account_id));
   });
   async function confirmAll() {
     if (!(await confirm(`確認全部 ${easy.length} 筆？將依清單上的金額、帳戶與分類記帳。`, { ok: '全部確認' }))) return;
-    await run(async () => { for (const p of easy) { if (p.source === 'card') await saveCard(p); else await actions.confirmRecurring(p); } }, `已記帳 ${easy.length} 筆`);
+    await run(async () => { for (const p of easy) { if (p.source === 'card' || p.invoice) await saveCard(p); else await actions.confirmRecurring(p); } }, `已記帳 ${easy.length} 筆`);
   }
   const saveCard = (p) => actions.saveTxn({
-    type: 'expense', amount: p.payload.amount, account_id: p.payload.account_id, category_id: p.payload.category_id, occurred_at: p.payload.at, note: p.payload.merchant ?? '',
-    fx_rate: 1, is_exception: false, pending_item_id: p.id, source: 'card',
+    type: 'expense', amount: p.payload.amount, account_id: p.payload.account_id, category_id: p.payload.category_id, occurred_at: p.payload.at, note: p.payload.note ?? p.payload.merchant ?? '',
+    fx_rate: 1, is_exception: false, pending_item_id: p.id, source: p.source,
   });
   const LIMIT = 3; const rest = all ? 0 : Math.max(0, pend.length - LIMIT);
   async function skip(p) {
@@ -134,7 +134,7 @@ export function PendingList() {
         {(rest ? pend.slice(0, LIMIT) : pend).map((p) => {
           const rule = data.recurring_rules.find((r) => r.id === p.recurring_id);
           const acc = data.accById.get(rule?.account_id ?? p.payload?.brokerage_account_id);
-          const card = p.source === 'card';
+          const card = p.source === 'card' || p.invoice;
           const inbox = p.source === 'shortcut' || card;
           const quick = p.source === 'recurring' ? () => quickConfirm(p) : card && p.payload?.account_id && p.payload?.category_id ? () => quickCard(p) : null; // 按一下就能記好的
           const cardAcc = card ? data.accById.get(p.payload?.account_id) : null;
@@ -144,7 +144,8 @@ export function PendingList() {
             ? `${p.payload?.side === 'sell' ? '賣出' : '買進'} ${p.payload?.symbol ?? ''} ${p.payload?.name ?? ''}`
             : p.source === 'shortcut' ? (p.payload?.note || p.payload?.category || '捷徑記帳')
               : rule?.name ?? '固定收支';
-          const sub = card ? `${cardVia(p.payload)} · ${timeOf(p.payload?.at)} · ${cardAcc?.name ?? (p.payload?.last4 ? `末四碼 ${p.payload.last4}` : p.payload?.card || '未指定帳戶')}${p.payload?.maybe_dup ? ' · 可能重複' : ''}`
+          const sub = p.invoice ? `電子發票 · 可能漏記${p.payload.timed ? ` · ${timeOf(p.payload.at)}` : ''}${p.payload.note.includes('・') ? ` · ${p.payload.note.split('・').slice(1).join('・')}` : ''}`
+            : card ? `${cardVia(p.payload)} · ${timeOf(p.payload?.at)} · ${cardAcc?.name ?? (p.payload?.last4 ? `末四碼 ${p.payload.last4}` : p.payload?.card || '未指定帳戶')}${p.payload?.maybe_dup ? ' · 可能重複' : ''}`
             : p.source === 'broker' && p.payload?.kind === 'dividend' ? `實拿 ${p.payload.net} ${p.payload.currency}（稅前 ${p.payload.gross}）`
             : p.source === 'broker' ? `券商成交 · ${p.payload?.shares ?? '?'} 股 @ ${p.payload?.price ?? '?'}`
             : p.source === 'shortcut' ? `捷徑${p.payload?.category && !p.payload?.category_id ? ` · ${p.payload.category}（無此分類）` : ''}${p.payload?.maybe_dup ? ' · 可能重複' : ''}`

@@ -400,6 +400,16 @@ const suites = {
     await g.locator('.iconbtn').first().click(); await input.setInputFiles({ ...file, buffer: Buffer.from(file.buffer.toString().replace('AB12345675', 'AB12345679')) }); await g.locator('.inv-sum').waitFor(); ok(/0\s*未記帳/.test(await g.innerText('.inv-sum')), '同一家下個月也不列出'); await g.locator('summary').click(); await g.getByRole('button', { name: '恢復列出' }).click(); ok(await until(async () => /1\s*未記帳/.test(await g.innerText('.inv-sum'))), '可以恢復'); if (process.env.SHOT) { await g.screenshot({ path: process.env.SHOT.replace('.png', '2.png'), fullPage: true }); }
     ok(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '沒有超出畫面'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 信件送來的電子發票：記過的自己收掉補品項，只問漏記的現金 */
+  async mailinv() {
+    begin('信件送來的發票'); const base = makeDb({ txns: 0 }); base.pending_items ??= []; const fake = new FakeSupabase(base); const db = fake.db; const bank = db.accounts.find((a) => a.name === '銀行'); const lunch = db.categories.find((c) => c.name === '午餐'); const day = D(-3); const T = (t) => new Date(`${day}T${t}:00+08:00`).toISOString();
+    db.transactions.push({ id: 'dddddddd-0000-4000-8000-0000000000e1', user_id: bank.user_id, type: 'expense', occurred_at: T('12:05'), account_id: bank.id, to_account_id: null, amount: 120, fx_rate: 1, category_id: lunch.id, note: '餐飲', is_exception: false, source: 'card', created_at: T('12:05'), updated_at: T('12:05') });
+    [['12:03', 120, '好吃小館有限公司', '牛肉麵=120'], ['15:20', 25, '測試飲料店', '冰釀綠茶=25'], ['16:00', 588, '某某電信股份有限公司', '月租費=588']].forEach(([t, amount, merchant, items], i) => db.pending_items.push({ id: `dddddddd-0000-4000-8000-00000000001${i}`, user_id: bank.user_id, source: 'email', status: 'pending', recurring_id: null, occurrence_index: null, dedupe_key: `email:einv:${i}`, due_date: day, created_at: new Date().toISOString(), resolved_at: null, payload: { bank: 'einvoice', amount, currency: 'TWD', at: T(t), merchant, card: '12345678', subject: `AB1234567${i}|t|${items}` } }));
+    const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('home'); const row = g.locator('.item', { hasText: '測試飲料店' }).first(); await row.waitFor(); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    ok(/待確認（2）/.test(await g.innerText('.app')) /* 另一筆是測試資料的股利 */ && !/電信/.test(await g.innerText('.app')), '只問漏記的現金那一筆'); ok(await until(() => db.pending_items.filter((p) => p.status === 'skipped').length === 2), '其他的自己收掉'); ok(db.transactions[0].note === '好吃小館・牛肉麵', '記過的補上品項'); ok(db.transactions.length === 1, '沒有自己亂記');
+    await row.getByRole('button', { name: '確認', exact: true }).click(); ok(await until(() => db.transactions.length === 2), '按確認才記'); const t = db.transactions[1]; ok(Number(t.amount) === 25 && t.account_id === db.accounts.find((a) => a.name === '現金').id && t.note === '測試飲料店・冰釀綠茶' && t.source === 'email', `記成現金 ${JSON.stringify([t.amount, t.note, t.source])}`);
+    ok(await until(async () => /待確認（1）/.test(await g.innerText('.app')) && !/測試飲料店[\s\S]*可能漏記/.test(await g.innerText('.app'))), '清單清掉那筆'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

@@ -12,6 +12,7 @@ import { makeFx } from './lib/fx.js';
 import { computeBalances, costRate, foreignFeeOf, netWorth, netWorthSeries, buildSplit, splitGroupOf, regroup, buildFee, statView, refundedOf, spreadFields, uid } from './lib/ledger.js';
 import { runFifo, makePriceBook, valuePositions, stockValueByAccount, tradeNetAmount, realizedTxnPlan, botTradeForm } from './lib/stocks.js';
 import { dueOccurrences, rescheduleIndex, splitMine } from './lib/recurring.js';
+import { sortInvoices } from './lib/invoiceInbox.js';
 import { matchRecurring, merchantKey } from './lib/cardMatch.js';
 import { prepaidEnd, renewedEnd } from './lib/subscriptions.js';
 import { DEFAULT_SETTINGS, defaultAccountRows, defaultCategoryRows, missingSystemRows } from './lib/defaults.js';
@@ -402,8 +403,9 @@ export function LedgerProvider({ backend, user, children }) {
   const derived = useMemo(() => {
     if (!book) return null;
     const settings = { ...DEFAULT_SETTINGS, ...(tables.profiles[0]?.settings ?? {}) };
-    const pending = tables.pending_items.filter((p) => p.status === 'pending').sort((a, b) => cmp(a.due_date, b.due_date));
-    return { ...tables, ...book, statTxns, settings, useExc, ratesReady: sharedReady, pending, dividendDue };
+    const waiting = tables.pending_items.filter((p) => p.status === 'pending').sort((a, b) => cmp(a.due_date, b.due_date));
+    const { pending, done: invoiceDone } = sortInvoices(waiting, { ...tables, settings, tree: book.tree, friendsOweId: book.friendsOwe?.id });
+    return { ...tables, ...book, statTxns, settings, useExc, ratesReady: sharedReady, pending, invoiceDone, dividendDue };
   }, [tables, book, statTxns, useExc, sharedReady, dividendDue]);
 
   // ---------- 動作 ----------
@@ -1192,6 +1194,20 @@ export function LedgerProvider({ backend, user, children }) {
       }
     })();
   }, [dueAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 信件送來的電子發票：帳上已經有的補上品項後收掉，不用問
+  const invBusy = useRef(false); const invTried = useRef(new Set());
+  useEffect(() => {
+    if (!dueAt || !derived || !actions || backend.pending || status.offline || invBusy.current) return;
+    const todo = derived.invoiceDone.filter((x) => !invTried.current.has(x.p.id)); if (!todo.length) return;
+    invBusy.current = true; todo.forEach((x) => invTried.current.add(x.p.id));
+    (async () => {
+      for (const { p, txn, note } of todo) {
+        try { if (note) await actions.updateRow('transactions', txn.id, { note }); await actions.skipPending(p); } catch (e) { console.warn('電子發票整理失敗', e); }
+      }
+      invBusy.current = false;
+    })();
+  }, [dueAt, derived, actions, backend.pending, status.offline]);
 
   // 股票頁開著時每分鐘重讀股價（排程盤中每 10 分鐘寫一次）
   const refreshPrices = useCallback(() => (tablesRef.current ? loadShared(tablesRef.current) : Promise.resolve()), [loadShared]);

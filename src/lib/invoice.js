@@ -136,6 +136,8 @@ export function matchInvoices(invs, { txns, friendsOweId, known = {}, tree }) {
   // 幾乎同一分鐘、金額只有一部分：各付一半
   const part = [];
   for (const v of invs) if (!res.has(v.no) && v.timed) for (const o of outs) { const gap = Math.abs(o.ms - tms(v.at)); if (!used.has(o) && !bare(o.ms) && gap < 5 * MIN && o.amount < v.total && o.amount >= v.total * 0.2) part.push({ v, o, cost: gap }); }
+  // 只知道哪一天的：剛好是整張的二分之一到六分之一，也是各付各的
+  for (const v of invs) if (!res.has(v.no) && !v.timed) for (const o of outs) if (!used.has(o) && localDate(o.txn.occurred_at) === localDate(v.at) && [2, 3, 4, 5, 6].some((k) => Math.abs(o.amount * k - v.total) <= k / 2)) part.push({ v, o, cost: 0 });
   settle(part, true);
   return invs.map((v) => res.get(v.no) ?? { inv: v, state: 'new', txn: null });
 }
