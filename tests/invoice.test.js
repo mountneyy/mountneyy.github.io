@@ -11,7 +11,7 @@ const byId = new Map(C.map(([id, name, parent_id = null]) => [id, { id, name, pa
 const tree = { byId }; const tw = (s) => new Date(`${s}+08:00`).toISOString(); let k = 0;
 const tx = (at, amount, o = {}) => ({ id: `${String(++k).padStart(8, '0')}-0000-4000-8000-000000000000`, type: 'expense', occurred_at: tw(at), account_id: 'c', amount, fx_rate: 1, category_id: 'l', note: '', source: 'manual', group_id: null, parent_id: null, refund_of: null, ...o });
 const match = (lines, txns, o) => matchInvoices(parseInvoices(csv(...lines)), { txns, friendsOweId: 'fo', tree, ...o });
-const states = (r) => r.map((x) => x.state);
+const states = (r) => r.map((x) => (x.loose ? 'loose' : x.state));
 
 describe('讀檔', () => {
   test('一張發票多個品項、折扣、台灣時間', () => {
@@ -42,9 +42,9 @@ describe('比對', () => {
     const r = match([one('2026/03/05 18:00:00', 'AB12345671', 25), one('2026/03/05 10:03:00', 'AB12345672', 25), one('2026/03/05 21:00:00', 'AB12345673', 25)], t);
     expect(r.map((x) => [x.inv.no.slice(-1), x.state, x.txn?.id])).toEqual([['2', 'done', t[0].id], ['1', 'done', t[1].id], ['3', 'new', undefined]]);
   });
-  test('半夜記的、差幾天的：近的算同一筆，隔天以上要問；固定扣款名稱對得上就不問', () => {
+  test('半夜記的、差幾天的：近的算同一筆，隔天以上也當記過（loose）；固定扣款名稱對得上就是同一筆', () => {
     expect(states(match([one('2026/03/05 23:58:00', 'AB12345671', 60)], [tx('2026-03-06T00:10:00', 60)]))).toEqual(['done']);
-    expect(states(match([one('2026/03/05 12:00:00', 'AB12345671', 60)], [tx('2026-03-07T12:30:00', 60)]))).toEqual(['ask']);
+    expect(states(match([one('2026/03/05 12:00:00', 'AB12345671', 60)], [tx('2026-03-07T12:30:00', 60)]))).toEqual(['loose']);
     expect(states(match([one('2026/03/05 12:00:00', 'AB12345671', 60)], [tx('2026-03-12T12:30:00', 60)]))).toEqual(['new']);
     expect(states(match([one('2026/03/05 12:00:00', 'AB12345671', 199, 'YouTube', 'Google Asia Pacific Pte Ltd')], [tx('2026-03-03T00:00:00', 199, { category_id: 'y' })]))).toEqual(['done']);
   });
@@ -53,16 +53,16 @@ describe('比對', () => {
     const main = tx('2026-03-05T12:05:00', 100, g);
     const r = match([one('2026/03/05 12:00:00', 'AB12345671', 300), one('2026/03/05 13:00:00', 'AB12345672', 80), one('2026/03/05 14:00:00', 'AB12345673', 70)],
       [tx('2026-03-05T12:05:00', 200, { ...g, ...lend }), main, tx('2026-03-05T13:01:00', 80, lend), tx('2026-03-05T14:00:00', 70, { type: 'transfer', account_id: 'fo', to_account_id: 'b' }), tx('2026-03-05T14:00:00', 70, { refund_of: 'x' })]);
-    expect([r[0].state, r[0].txn, r[1].state]).toEqual(['done', main, 'done']); expect(r[2].state).toBe('ask'); // 同金額的轉帳：問一下
+    expect([r[0].state, r[0].txn, r[1].state]).toEqual(['done', main, 'done']); expect([r[2].state, r[2].loose]).toEqual(['done', true]); // 同一天同金額的轉帳：先墊錢再收現金
   });
-  test('同一分鐘但只有一部分金額：問；金額不同又差很久：沒記', () => {
-    expect(states(match([one('2026/03/05 18:51:00', 'AB12345671', 2000)], [tx('2026-03-05T18:51:30', 1000)]))).toEqual(['ask']);
+  test('同一分鐘但只有一部分金額：兩人各付一半，當記過；金額不同又差很久：沒記', () => {
+    expect(states(match([one('2026/03/05 18:51:00', 'AB12345671', 2000)], [tx('2026-03-05T18:51:30', 1000)]))).toEqual(['loose']);
     expect(states(match([one('2026/03/05 18:51:00', 'AB12345671', 2000)], [tx('2026-03-05T20:51:30', 1000)]))).toEqual(['new']);
   });
   test('以前匯入過的：改過金額也認得；那筆刪掉了就重新列出來；選過不記的不再問；太舊的丟掉', () => {
     const t = tx('2026-03-05T12:00:00', 999); const v = parseInvoices(csv(one('2026/03/05 12:00:00', 'AB12345671', 60), one('2026/03/05 13:00:00', 'AB12345672', 61)));
     const known = remember({ ZZ00000000: '2412x' }, [{ inv: v[0], id: t.id }, { inv: v[1] }], new Date(2026, 3, 1)); expect(Object.keys(known)).toEqual(['AB12345671', 'AB12345672']);
-    expect(states(matchInvoices(v, { txns: [t], friendsOweId: 'fo', known }))).toEqual(['done', 'skip']); expect(states(matchInvoices(v, { txns: [], friendsOweId: 'fo', known }))).toEqual(['new', 'skip']);
+    expect(states(matchInvoices(v, { txns: [t], friendsOweId: 'fo', known }))).toEqual(['loose', 'skip']); expect(states(matchInvoices(v, { txns: [], friendsOweId: 'fo', known }))).toEqual(['new', 'skip']);
   });
 });
 

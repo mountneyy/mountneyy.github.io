@@ -97,8 +97,10 @@ function outlays(txns, foId) {
 const bare = (ms) => { const d = new Date(ms); return d.getMinutes() === 0 && (d.getHours() === 0 || d.getHours() === 12); }; // 只記了日期、沒記幾點
 
 /**
- * 每張發票跟帳上的哪一筆是同一筆。回傳 [{ inv, state, txn }]：
- *  'done' 記過了；'ask' 可能記過（同金額差了幾天，或同一時間但金額只有一部分）；'new' 還沒記；'skip' 之前選了不用記
+ * 每張發票跟帳上的哪一筆是同一筆。回傳 [{ inv, state, txn, loose }]：
+ *  'done' 記過了；'new' 還沒記；'skip' 之前選了不用記
+ * loose＝金額或日期不完全一樣，但看得出是同一件事（晚幾天才開發票、先墊錢再收現金記成轉帳、兩個人各付一半）。
+ * 帳是自己記的，比發票準，所以一律當作記過，不拿來問；畫面上可以改成另外記。這種的不補備註。
  * known＝以前匯入時記下的 { 發票號碼: 'YYMM' + 帳的 id 前 8 碼 或 'x' }
  */
 export function matchInvoices(invs, { txns, friendsOweId, known = {}, tree }) {
@@ -107,7 +109,11 @@ export function matchInvoices(invs, { txns, friendsOweId, known = {}, tree }) {
   for (const v of invs) {
     const k = known[v.no]?.slice(4); if (!k) continue;
     if (k === 'x') res.set(v.no, { inv: v, state: 'skip', txn: null });
-    else if (byId.has(k)) { res.set(v.no, { inv: v, state: 'done', txn: byId.get(k).txn }); used.add(byId.get(k)); }
+    else if (byId.has(k)) {
+      const o = byId.get(k); used.add(o);
+      const loose = Math.abs(o.amount - v.total) >= 1 || (localDate(o.txn.occurred_at) !== localDate(v.at) && Math.abs(o.ms - tms(v.at)) >= DAY / 4);
+      res.set(v.no, { inv: v, state: 'done', txn: o.txn, loose });
+    }
   }
   const lone = (o) => o.txn.type === 'transfer';
   const pairs = [];
@@ -122,15 +128,15 @@ export function matchInvoices(invs, { txns, friendsOweId, known = {}, tree }) {
       pairs.push({ v, o, cost: (same ? 0 : DAY) + (bare(o.ms) && gap > 10 * MIN ? DAY / 2 : gap), sure: same || gap < DAY / 4 || (!lone(o) && sameName(`${v.seller} ${v.items[0].name}`, { note: o.txn.note }, tree?.byId.get(o.txn.category_id)?.name)) });
     }
   }
-  const settle = (list, state) => { for (const p of list.sort((a, b) => a.cost - b.cost)) if (!res.has(p.v.no) && !used.has(p.o)) { used.add(p.o); res.set(p.v.no, { inv: p.v, state, txn: p.o.txn }); } };
-  settle(pairs.filter((p) => p.sure), 'done'); settle(pairs.filter((p) => !p.sure), 'ask');
-  // 同一天、同金額的轉帳：可能記成轉帳了
+  const settle = (list, loose = false) => { for (const p of list.sort((a, b) => a.cost - b.cost)) if (!res.has(p.v.no) && !used.has(p.o)) { used.add(p.o); res.set(p.v.no, { inv: p.v, state: 'done', txn: p.o.txn, loose }); } };
+  settle(pairs.filter((p) => p.sure)); settle(pairs.filter((p) => !p.sure), true);
+  // 同一天、同金額的轉帳：先墊錢、之後收現金的會記成轉帳
   const moves = txns.filter((t) => t.type === 'transfer' && !t.group_id).map((t) => ({ txn: t, ms: tms(t.occurred_at), amount: twdOf(t) })).filter((o) => !outs.some((x) => x.txn === o.txn));
-  settle(invs.filter((v) => !res.has(v.no)).flatMap((v) => moves.filter((o) => Math.abs(o.amount - v.total) < 1 && localDate(o.txn.occurred_at) === localDate(v.at)).map((o) => ({ v, o, cost: Math.abs(o.ms - tms(v.at)) }))), 'ask');
-  // 幾乎同一分鐘、金額只有一部分：可能是分開付的
+  settle(invs.filter((v) => !res.has(v.no)).flatMap((v) => moves.filter((o) => Math.abs(o.amount - v.total) < 1 && localDate(o.txn.occurred_at) === localDate(v.at)).map((o) => ({ v, o, cost: Math.abs(o.ms - tms(v.at)) }))), true);
+  // 幾乎同一分鐘、金額只有一部分：各付一半
   const part = [];
   for (const v of invs) if (!res.has(v.no) && v.timed) for (const o of outs) { const gap = Math.abs(o.ms - tms(v.at)); if (!used.has(o) && !bare(o.ms) && gap < 5 * MIN && o.amount < v.total && o.amount >= v.total * 0.2) part.push({ v, o, cost: gap }); }
-  settle(part, 'ask');
+  settle(part, true);
   return invs.map((v) => res.get(v.no) ?? { inv: v, state: 'new', txn: null });
 }
 
@@ -146,7 +152,7 @@ export function noteFor(txn, inv, pendingItems = []) {
 
 /** 沒記過的發票猜分類（最多 3 個）。同一份檔案裡已經對到的，也拿來當這家店的紀錄 */
 export function guessInvoice(inv, rows, { txns, tree }) {
-  const mine = new Map(rows.filter((r) => r.state === 'done' && r.txn && r.inv !== inv).map((r) => [r.txn.id, invoiceNote(r.inv)]));
+  const mine = new Map(rows.filter((r) => r.state === 'done' && !r.loose && r.txn && r.inv !== inv).map((r) => [r.txn.id, invoiceNote(r.inv)]));
   const list = txns.map((t) => (mine.has(t.id) ? { ...t, note: mine.get(t.id) } : t));
   return guessShop({ merchant: shopName(inv.seller), amount: inv.total, at: inv.at, txns: list, tree, hint: goodsKind(inv) });
 }
