@@ -95,7 +95,7 @@ function SettleSheet({ p, onClose }) {
   const { data, actions } = useLedger();
   const [run, busy] = useAction();
   const got = p.balance > 0; const owe = Math.abs(p.balance); const name = p.noName ? '' : p.name;
-  const usable = (a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', ...(got ? ['credit_card'] : [])].includes(a.type);
+  const usable = (a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', 'asset', ...(got ? ['credit_card'] : [])].includes(a.type);
   const [amount, setAmount] = useState(String(owe));
   const [acc, setAcc] = useState(() => {
     const ok = (id) => { const a = id && data.accById.get(id); return a && !a.hidden && usable(a) ? id : null; };

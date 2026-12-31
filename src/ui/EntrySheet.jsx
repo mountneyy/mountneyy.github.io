@@ -9,7 +9,7 @@ import { addDays, fromInputDateTime, toInputDateTime, todayStr } from '../lib/da
 import { activeTrip, readTrips } from '../lib/trips.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
-import { costRate, foreignFeeOf, foreignToTwd, shareOut, splitGroupOf, spreadMonthLabel } from '../lib/ledger.js';
+import { canPay, costRate, foreignFeeOf, foreignToTwd, shareOut, splitGroupOf, spreadMonthLabel } from '../lib/ledger.js';
 
 const CUR_NAMES = { TWD: '台幣', JPY: '日圓', USD: '美元', KRW: '韓元', EUR: '歐元', THB: '泰銖', HKD: '港幣', CNY: '人民幣', SGD: '新幣', GBP: '英鎊', AUD: '澳幣', CAD: '加幣', CHF: '瑞郎', NZD: '紐幣' };
 
@@ -136,7 +136,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   // 分帳幫好幾個人代墊：每個人一列（名字＋金額；金額沒填就平分）。金額放在 ex[`p_${id}`]，跟計算機共用
   const [mates, setMates] = useState(() => (whole ? whole.mates.map((m, i) => ({ id: i + 1, name: m.name, paid: m.paid })) : [{ id: 1, name: src.counterparty ?? '' }]));
   // 當場就給錢的：收到哪個帳戶（預設上次收的，沒有就現金）
-  const canReceive = (a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', 'credit_card'].includes(a.type);
+  const canReceive = (a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', 'credit_card', 'asset'].includes(a.type);
   const [paidTo, setPaidTo] = useState(() => whole?.paidTo ?? (() => {
     const l = data.accounts.filter((a) => !a.hidden && canReceive(a)); return (l.find((a) => a.id === remember.get('lastBack')) ?? l.find((a) => a.type === 'cash') ?? l[0])?.id ?? null;
   })());
@@ -702,7 +702,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
             {type !== 'transfer' ? (
               <label className="pe-key soft pe-accbtn" aria-label={`帳戶：${acc?.name ?? '未選'}`}>
                 <Cute name={accountIcon(acc)} />
-                <AccountSelect className="overlay-select" value={accountId} onChange={(v) => { setAccountId(v); setManual((m) => ({ ...m, fx: false })); }} />
+                <AccountSelect className="overlay-select" value={accountId} filter={(a) => canPay(a) || a.id === accountId} onChange={(v) => { setAccountId(v); setManual((m) => ({ ...m, fx: false })); }} />
               </label>
             ) : <span />}
             <div className="pe-display">
@@ -838,7 +838,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
               <div className="ebox">
                 <span className="muted small">帳戶</span><span className="grow">{acc?.name ?? '選擇帳戶'}{acc && acc.currency !== 'TWD' ? `（${acc.currency}）` : ''}</span>
                 {acc && acc.type !== 'brokerage' && <span className="small">餘額 <b className={`num ${data.balances.get(acc.id) < 0 ? 'expense' : ''}`}>{balanceOf(acc)}</b></span>}
-                <AccountSelect id="acc" className="overlay-select" value={accountId} onChange={(v) => { setAccountId(v); setManual((m) => ({ ...m, fx: false })); }} />
+                <AccountSelect id="acc" className="overlay-select" value={accountId} filter={(a) => canPay(a) || a.id === accountId} onChange={(v) => { setAccountId(v); setManual((m) => ({ ...m, fx: false })); }} />
               </div>
             </div>
           ) : (

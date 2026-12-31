@@ -410,6 +410,16 @@ const suites = {
     await row.getByRole('button', { name: '確認', exact: true }).click(); ok(await until(() => db.transactions.length === 2), '按確認才記'); const t = db.transactions[1]; ok(Number(t.amount) === 25 && t.account_id === db.accounts.find((a) => a.name === '現金').id && t.note === '測試飲料店・冰釀綠茶' && t.source === 'email', `記成現金 ${JSON.stringify([t.amount, t.note, t.source])}`);
     ok(await until(async () => /待確認（1）/.test(await g.innerText('.app')) && !/測試飲料店[\s\S]*可能漏記/.test(await g.innerText('.app'))), '清單清掉那筆'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 固定資產（房子、車子）：新增、付款記轉帳、不能拿來付錢、更新價值不算收支 */
+  async asset() {
+    begin('固定資產'); const base = makeDb({ txns: 0 }); const fake = new FakeSupabase(base); const db = fake.db; const bank = db.accounts.find((a) => a.name === '銀行'); const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('accounts');
+    await g.getByRole('button', { name: /新增/ }).first().click(); const sh = g.locator('.sheet').last(); await sh.getByRole('button', { name: '固定資產' }).click(); await sh.locator('input').first().fill('我的車'); ok(/目前價值/.test(await sh.innerText()), '問目前價值'); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT }); await sh.getByRole('button', { name: '儲存', exact: true }).first().click();
+    ok(await until(() => db.accounts.some((a) => a.name === '我的車' && a.type === 'asset')), '新增好了'); const car = db.accounts.find((a) => a.name === '我的車'); await g.go(`account/${car.id}`); await g.getByRole('button', { name: '記錄付款' }).click(); const e = g.locator('.sheet').last();
+    ok(await e.locator('#to').inputValue() === car.id, '付款是轉帳進來'); await e.locator('#acc').selectOption(bank.id); for (const k of ['5', '0', '0']) await g.getByRole('button', { name: k, exact: true }).last().click(); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', '2.png') });
+    await g.getByRole('button', { name: /^儲存$|^完成$/ }).last().click(); ok(await until(() => db.transactions.some((t) => t.type === 'transfer' && t.to_account_id === car.id && Number(t.amount) === 500)), '記成轉帳');
+    await g.getByRole('button', { name: '更新價值' }).click(); const v = g.locator('.sheet').last(); await v.locator('input').fill('400'); await v.getByRole('button', { name: '儲存', exact: true }).first().click(); ok(await until(() => Number(db.accounts.find((a) => a.id === car.id).opening_balance) === -100) && db.transactions.length === 1, '更新價值不多記一筆收支'); await g.waitForTimeout(400); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', '3.png') });
+    await g.go(`account/${bank.id}`); await g.getByRole('button', { name: '記一筆' }).first().click(); const opts = await g.locator('.sheet').last().locator('select#acc').innerText(); ok(!/我的車/.test(opts) && /銀行/.test(opts), '不能拿車子付錢'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

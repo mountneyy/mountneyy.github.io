@@ -118,7 +118,7 @@ export function categoryIcon(tree, id) {
   }
   return 'tag';
 }
-const ACC_ICONS = { cash: 'cash', bank: 'bank', credit_card: 'card', e_payment: 'phone', brokerage: 'stock', friends_owe: 'people', loan: 'doc', other: 'wallet' };
+const ACC_ICONS = { cash: 'cash', bank: 'bank', credit_card: 'card', e_payment: 'phone', brokerage: 'stock', friends_owe: 'people', asset: 'home', loan: 'doc', other: 'wallet' };
 /** 帳戶圖示：自己選的優先，沒有就照類型（也可以直接傳類型字串） */
 export const accountIcon = (a) => (typeof a === 'string' ? ACC_ICONS[a] : (a?.icon && PATHS[a.icon]) ? a.icon : ACC_ICONS[a?.type]) ?? 'wallet';
 

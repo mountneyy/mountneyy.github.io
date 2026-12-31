@@ -13,7 +13,7 @@ import { uid } from '../lib/ledger.js';
 import { currentSub, pushSupport } from '../data/push.js';
 
 const clean = (v) => Number(String(v ?? '').replace(/[,\s$]/g, ''));
-const payable = (a) => a.currency === 'TWD' && !['brokerage', 'friends_owe', 'loan'].includes(a.type);
+const payable = (a) => a.currency === 'TWD' && !['brokerage', 'friends_owe', 'loan', 'asset'].includes(a.type);
 const iconOf = (b) => b.icon || BILL_KINDS[b.kind]?.icon || 'receipt';
 const shortDay = (s) => (s.slice(0, 4) === todayStr().slice(0, 4) ? dayLabel(s) : `${s.slice(0, 4)}/${dayLabel(s)}`);
 const typeName = (v) => POLICY_TYPES.find((x) => x.v === v)?.name;

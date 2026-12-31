@@ -11,6 +11,7 @@ export const ACCOUNT_TYPES = [
   { value: 'e_payment', label: '電子支付/儲值' },
   { value: 'brokerage', label: '證券戶' },
   { value: 'friends_owe', label: '應收款' },
+  { value: 'asset', label: '固定資產' }, // 房子、車子：買進是轉帳，不拿來付錢
   { value: 'loan', label: '借貸' },
   { value: 'other', label: '其他' },
 ];
@@ -19,6 +20,8 @@ export function orderedTypes(order) {
   const pos = new Map((Array.isArray(order) ? order : []).map((v, i) => [v, i]));
   return ACCOUNT_TYPES.map((t, i) => ({ t, k: pos.has(t.value) ? pos.get(t.value) : 100 + i })).sort((a, b) => a.k - b.k).map((x) => x.t);
 }
+/** 可以拿來付錢、收錢的帳戶（房子、車子不行） */
+export const canPay = (a) => a.type !== 'asset';
 export const accountTypeLabel = (v) => ACCOUNT_TYPES.find((t) => t.value === v)?.label ?? v;
 export const TXN_LABEL = { expense: '支出', income: '收入', transfer: '轉帳' };
 

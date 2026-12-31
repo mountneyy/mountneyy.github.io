@@ -101,7 +101,7 @@ export default function Invoices() {
           <Section title={`未記帳（${fresh.length}）`}>
             {fresh.length === 0 ? <Empty>沒有漏記的消費</Empty> : (
               <>
-                <div className="card inv-acc"><Field label="付款帳戶" hint="發票未記載付款方式"><AccountSelect value={acc} onChange={setAcc} filter={(a) => a.currency === 'TWD' && !['friends_owe', 'brokerage'].includes(a.type)} /></Field></div>
+                <div className="card inv-acc"><Field label="付款帳戶" hint="發票未記載付款方式"><AccountSelect value={acc} onChange={setAcc} filter={(a) => a.currency === 'TWD' && !['friends_owe', 'brokerage', 'asset'].includes(a.type)} /></Field></div>
                 <div className="list">
                   {fresh.map((r) => {
                     const no = r.inv.no; const cur = catOf(r); const chips = [...new Set([...(cats[no] && !r.guesses.includes(cats[no]) ? [cats[no]] : []), ...r.guesses])];

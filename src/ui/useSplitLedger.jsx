@@ -26,7 +26,7 @@ export function useSplitLedger(token) {
   }, [data.transactions]);
   const rowsOf = (id) => byGroup.get(id) ?? [];
   const foId = data.friendsOwe?.id;
-  const usable = (a) => a.id !== foId && a.type !== 'brokerage' && a.type !== 'loan';
+  const usable = (a) => a.id !== foId && !['brokerage', 'loan', 'asset'].includes(a.type);
   const okAcc = (id) => { const a = id && data.accById.get(id); return a && !a.hidden && usable(a) ? id : null; };
   const accountOf = (item) => {
     for (const t of item ? rowsOf(item.id) : []) for (const id of [t.account_id, t.to_account_id]) if (id && id !== foId) return id;

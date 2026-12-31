@@ -87,7 +87,7 @@ function GoalSheet({ original, onClose }) {
         <Group label="進度計算"><Seg label="進度計算" value={mode} onChange={setMode} options={[{ value: 'manual', label: '手動輸入' }, { value: 'account', label: '連結帳戶餘額' }]} /></Group>
         {mode === 'account' ? (
           <div className="list">
-            {data.accounts.filter((a) => !a.hidden && a.type !== 'credit_card' && a.type !== 'friends_owe' && a.type !== 'loan').map((a) => (
+            {data.accounts.filter((a) => !a.hidden && a.type !== 'credit_card' && a.type !== 'friends_owe' && a.type !== 'loan' && a.type !== 'asset').map((a) => (
               <label key={a.id} className="item" style={{ cursor: 'pointer' }}>
                 <input type="checkbox" checked={f.accountIds.includes(a.id)} onChange={() => toggleAcc(a.id)} />
                 <span className="main"><span className="title">{a.name}</span></span>
