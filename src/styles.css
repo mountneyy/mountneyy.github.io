@@ -853,6 +853,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 @keyframes ham-bob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
 .ham-cover { position: absolute; inset: 0; z-index: 2500; display: grid; place-items: center; background: rgba(40, 28, 20, .82); color: #fff8ec; font-weight: 700; }
 .ham-drop, .ham-poop, .ham-pee { position: absolute; transform: translate(-50%, -100%); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.ham-drop::after { content: ""; position: absolute; inset: -8px; }
 .ham-drop { width: 7%; animation: ham-glint 2.4s ease-in-out infinite; }
 .ham-drop img { width: 100%; display: block; pointer-events: none; }
 @keyframes ham-glint { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 230, 140, 0)); } 50% { filter: drop-shadow(0 0 5px rgba(255, 230, 140, .95)); } }

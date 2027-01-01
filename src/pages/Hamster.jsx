@@ -8,7 +8,7 @@ import {
   signIn, signinState, tasksOf, todayTxns, toggleDeco, foundHamster, hideSpotsOf,
   THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, layerStep, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
-  needsOf, dropsNow, poopsNow, dropSpot, pickDrop, cleanPoop, refill,
+  needsOf, dropsNow, dropIds, poopIds, dropSpot, pickDrop, cleanPoop, refill,
   eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
   setFur, LEVEL_TEXT, bringBack, MYTH_PITY, placePrize, toggleLamp, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
@@ -110,12 +110,12 @@ function useLoop(key) {
   return step;
 }
 // 便便、尿尿都在砂盆的沙面上（沒擺砂盆才落在地上）
-const messSpot = (s, i, ar) => { // ar：房間寬高比（滿版時隨螢幕）
-  if (!s.decos?.sandbath?.placed) return dropSpot('p', i, s.poopsAt);
+const messSpot = (s, id, ar) => { // ar：房間寬高比（滿版時隨螢幕）
+  if (!s.decos?.sandbath?.placed) return dropSpot('p', id);
   const sp = spotOf(s, 'sandbath');
-  // 沙面上分散的 5 個位置（圖上的比例），每輪換一個起點，不會疊在一起
-  const SLOTS = [[0.33, 0.44], [0.6, 0.41], [0.47, 0.465], [0.7, 0.455], [0.4, 0.405]];
-  const [fx, fy] = SLOTS[(i + Math.floor((s.poopsAt ?? 0) / 60000)) % SLOTS.length];
+  // 沙面上分散的 5 個位置（圖上的比例），照編號分，不會疊在一起
+  const SLOTS = [[0.32, 0.43], [0.61, 0.41], [0.415, 0.405], [0.705, 0.45], [0.51, 0.46]];
+  const [fx, fy] = SLOTS[id % SLOTS.length];
   return { x: sp.x + (fx - 0.5) * sp.w, y: sp.y - (1 - fy - (SAND_LOW[s.skins?.sandbath] ?? 0)) * sp.w * ar };
 };
 
@@ -1068,15 +1068,15 @@ function HamsterRoom({ live = true }) {
             <span className="in" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }}><img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" /><Hat name={h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1'} hat={s.hat} img={img} /></span>
           </div>
         )}
-        {!moving && Array.from({ length: dropsNow(s, now) }, (_, i) => { const p = dropSpot('d', i, s.dropsAt); return (
-          <button key={`d${i}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
-            onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x))) toast('撿到瓜子', { icon: 'food_seed', gain: { seeds: latest.current.seeds - before } }); }}>
+        {!moving && dropIds(s, now).map((id) => { const p = dropSpot('d', id); return (
+          <button key={`d${id}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
+            onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x, now, undefined, id))) toast('撿到瓜子', { icon: 'food_seed', gain: { seeds: latest.current.seeds - before } }); }}>
             <img src={img('food_seed')} alt="瓜子" draggable="false" />
           </button>
         ); })}
-        {!moving && Array.from({ length: poopsNow(s, now) }, (_, i) => { const p = messSpot(s, i, ar); const pee = i % 3 === 1; return (
-          <button key={`p${i}`} type="button" className={pee ? 'ham-pee' : 'ham-poop'} aria-label={pee ? '清尿尿' : '清便便'} style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
-            onClick={() => tryDo((x) => note(cleanPoop(x), today, { poops: 1 }), { text: '清乾淨了', icon: 'floor_sandbath', gain: true })}>{pee ? null : <><i /><i /></>}</button>
+        {!moving && poopIds(s, now).map((id) => { const p = messSpot(s, id, ar); const pee = id % 3 === 1; return (
+          <button key={`p${id}`} type="button" className={pee ? 'ham-pee' : 'ham-poop'} aria-label={pee ? '清尿尿' : '清便便'} style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
+            onClick={() => tryDo((x) => note(cleanPoop(x, now, id), today, { poops: 1 }), { text: '清乾淨了', icon: 'floor_sandbath', gain: true })}>{pee ? null : <><i /><i /></>}</button>
         ); })}
         {!moving && !!s.placed.bottle && (() => { const b = spotOf(s, 'bottle'); const low = needsOf(s, now)[1].value < 40; return (
           <button type="button" className={`ham-bottle${low ? ' low' : ''}`} aria-label="加水"

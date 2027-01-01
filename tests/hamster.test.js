@@ -742,3 +742,20 @@ test('節日套：只在那個節日賣、不進抽獎；聖誕節跨年到 1/6'
   expect(Ham.setDone(x, 'xmas')).toBe(true); expect(Object.keys(Ham.FEST_PRICE).sort()).toEqual(Object.keys(Ham.THEME_PRICE).sort());
   const full = Ham.placeTheme(x, 'xmas'); expect(Ham.fullTheme(full)).toBe('xmas');
 });
+
+import { POOP_MAX, SAND_SLOTS, dropIds, dropSpot, poopIds } from '../src/lib/hamster.js';
+test('撿瓜子、清便便：只少掉點的那個，其他的不動；新掉的排在後面；位置不重疊', () => {
+  const M = 60e3; const H = 60 * M;
+  for (let r = 0; r < 300; r++) {
+    const t0 = new Date('2026-12-16T10:00:00').getTime() + r * 37 * M;
+    let s = { ...ensure(initHamster(t0)), dropsAt: t0, poopsAt: t0 }; const t = t0 + 30 * H;
+    const d = dropIds(s, t); const p = poopIds(s, t);
+    expect([d.length, p.length]).toEqual([DROP_MAX, POOP_MAX]); expect(new Set(p.map((x) => x % SAND_SLOTS)).size).toBe(POOP_MAX);
+    for (const a of d) for (const b of d) if (a !== b) { const [u, v] = [dropSpot('d', a), dropSpot('d', b)]; expect(Math.abs(u.x - v.x) >= 12 || Math.abs(u.y - v.y) >= 7).toBe(true); }
+    for (const x of d) { const q = dropSpot('d', x); expect(q.x >= 16 && q.x <= 84 && q.y >= 60 && q.y <= 84).toBe(true); }
+    s = pickDrop(s, t, 0.5, d[1]); expect(dropIds(s, t)).toEqual([d[0], d[2]]);
+    const more = dropIds(s, t + DROP_MIN * M); expect(more.slice(0, 2)).toEqual([d[0], d[2]]); expect(more.length).toBe(3); expect(d).not.toContain(more[2]);
+    expect(() => pickDrop(s, t, 0.5, d[1])).toThrow();
+    s = cleanPoop(s, t, p[2]); expect(poopIds(s, t)).toEqual(p.filter((x) => x !== p[2])); expect(new Set(poopIds(s, t + 30 * H).map((x) => x % SAND_SLOTS)).size).toBe(POOP_MAX);
+  }
+});

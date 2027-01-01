@@ -420,6 +420,23 @@ const suites = {
     await g.getByRole('button', { name: '更新價值' }).click(); const v = g.locator('.sheet').last(); await v.locator('input').fill('400'); await v.getByRole('button', { name: '儲存', exact: true }).first().click(); ok(await until(() => Number(db.accounts.find((a) => a.id === car.id).opening_balance) === -100) && db.transactions.length === 1, '更新價值不多記一筆收支'); await g.waitForTimeout(400); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', '3.png') });
     await g.go(`account/${bank.id}`); await g.getByRole('button', { name: '記一筆' }).first().click(); const opts = await g.locator('.sheet').last().locator('select#acc').innerText(); ok(!/我的車/.test(opts) && /銀行/.test(opts), '不能拿車子付錢'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 撿瓜子、清便便：只少掉點的那一個，其他的不會跳位置、不會一次少兩個 */
+  async litter() {
+    begin('撿瓜子、清便便'); const H = await import('../../src/lib/hamster.js'); const s0 = H.initHamster(Date.now()); const old = Date.now() - 864e5;
+    for (const sand of [true, false]) {
+      const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: { ...s0, intro: true, seeds: 10, dropsAt: old, poopsAt: old, decos: { ...s0.decos, sandbath: { placed: sand } } } }); await g.go('hamster'); await g.waitForTimeout(1800); if (process.env.SHOT && !sand) await g.screenshot({ path: process.env.SHOT });
+      for (const [cls, n] of [['.ham-drop', H.DROP_MAX], ['.ham-poop, .ham-pee', H.POOP_MAX]]) {
+        const at = () => g.locator('.ham-room').locator(cls).evaluateAll((l) => l.map((e) => `${e.className} ${e.style.left} ${e.style.top}`)); let was = await at(); ok(was.length === n && new Set(was).size === n, `一開始 ${n} 個，位置都不同`);
+        for (let k = n; k > 0; k--) {
+          const loc = g.locator('.ham-room').locator(cls).nth(Math.min(k >> 1, k - 1)); const b = await loc.boundingBox(); const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+          const top = await g.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const d = e?.closest('.ham-drop, .ham-poop, .ham-pee'); return d ? `${d.className} ${d.style.left} ${d.style.top}` : `擋住：${e?.className}`; }, [x, y]); // 砂盆裡可能靠在一起，以最上面那個為準
+          ok(was.includes(top), `點得到 ${top}`); const hit = top; await g.mouse.click(x, y); await g.waitForTimeout(250);
+          const now = await at(); if (!ok(now.length === k - 1 && !now.includes(hit) && now.every((x) => was.includes(x)), `${sand ? '有' : '沒'}砂盆 ${cls.slice(0, 9)} 剩 ${k - 1}：只少掉點的那個`)) console.log({ hit, was, now }); was = now;
+        }
+      }
+      ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+    }
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

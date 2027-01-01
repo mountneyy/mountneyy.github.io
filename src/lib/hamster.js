@@ -1009,24 +1009,39 @@ export function needsOf(s, now = Date.now()) {
   ];
 }
 export const refill = (s, now = Date.now()) => ({ ...s, water: 100, waterAt: now });
-/** 撿一顆瓜子：+1～3 */
-export function pickDrop(s, now = Date.now(), rnd = Math.random()) {
-  const n = dropsNow(s, now);
-  if (n < 1) throw new Error('沒有了');
-  const base = n >= DROP_MAX ? now - (DROP_MAX - 1) * DROP_MIN * MIN : (s.dropsAt ?? now) + DROP_MIN * MIN;
-  return { ...s, seeds: s.seeds + 1 + (rnd < 0.2 ? 1 : 0), dropsAt: base };
+// 地上的每一顆瓜子、每一坨便便都有自己的編號，位置只看編號：撿走一顆，其他的不會動。
+// 存的是 litter: { d|p: { ids, seq } }；時間到了多出來的，照編號往下排（沒存也算得出一樣的結果）
+const LITTER = { d: { at: 'dropsAt', every: DROP_MIN, max: DROP_MAX, now: dropsNow }, p: { at: 'poopsAt', every: POOP_MIN, max: POOP_MAX, now: poopsNow } };
+const mix = (n) => { let x = (n + 0x9e3779b9) | 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b); x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+/** 這個編號落在地上的哪裡（%） */
+export const dropSpot = (kind, id) => { const k = id * 4 + (kind === 'p' ? 2 : 0); return { x: 16 + mix(k) * 68, y: 60 + mix(k + 1) * 24 }; };
+export const SAND_SLOTS = 5; // 砂盆裡有幾個位置（頁面上畫）
+const apart = (a, b) => Math.abs(a.x - b.x) >= 12 || Math.abs(a.y - b.y) >= 7;
+function litterOf(s, kind, now) {
+  const c = LITTER[kind]; const n = c.now(s, now);
+  const rec = s.litter?.[kind] ?? { ids: [], seq: Math.floor((s[c.at] ?? now) / MIN) % 1e6 };
+  const ids = rec.ids.slice(0, n); let { seq } = rec;
+  // 跳過會疊在一起的位置（便便還要看砂盆裡的格子）；試太多次就算了
+  const free = (id) => ids.every((x) => apart(dropSpot(kind, x), dropSpot(kind, id)) && (kind !== 'p' || x % SAND_SLOTS !== id % SAND_SLOTS));
+  while (ids.length < n) { let t = 0; do seq++; while (!free(seq) && ++t < 200); ids.push(seq); }
+  return { ids, seq };
 }
-/** 清一坨便便：+1 瓜子 */
-export function cleanPoop(s, now = Date.now()) {
-  const n = poopsNow(s, now);
-  if (n < 1) throw new Error('很乾淨');
-  const base = n >= POOP_MAX ? now - (POOP_MAX - 1) * POOP_MIN * MIN : (s.poopsAt ?? now) + POOP_MIN * MIN;
-  return { ...s, poopsAt: base, stats: { ...(s.stats ?? {}), cleans: (s.stats?.cleans ?? 0) + 1 } };
+export const dropIds = (s, now = Date.now()) => litterOf(s, 'd', now).ids;
+export const poopIds = (s, now = Date.now()) => litterOf(s, 'p', now).ids;
+/** 拿走一個（沒說哪一個就第一個）。滿了之後沒再累積，從現在重新算下一個。now 要用畫面上的時間，數量才會剛好少一 */
+function take(s, kind, now, id) {
+  const c = LITTER[kind]; const { ids, seq } = litterOf(s, kind, now); const hit = id ?? ids[0];
+  if (!ids.includes(hit)) throw new Error(kind === 'd' ? '沒有了' : '很乾淨');
+  const at = ids.length >= c.max ? now - (c.max - 1) * c.every * MIN : (s[c.at] ?? now) + c.every * MIN;
+  return { ...s, [c.at]: at, litter: { ...s.litter, [kind]: { ids: ids.filter((x) => x !== hit), seq } } };
 }
-/** 第 i 個掉落物的位置（固定，不會每次重畫都跳） */
-export function dropSpot(kind, i, at) {
-  const h = (str) => { let x = 2166136261; for (const c of str) x = Math.imul(x ^ c.codePointAt(0), 16777619); return (x >>> 0) / 4294967295; };
-  return { x: 16 + h(`${kind}${i}${at}x`) * 68, y: 60 + h(`${kind}${i}${at}y`) * 24 };
+/** 撿一顆瓜子：+1，偶爾 +2 */
+export function pickDrop(s, now = Date.now(), rnd = Math.random(), id) {
+  return { ...take(s, 'd', now, id), seeds: s.seeds + 1 + (rnd < 0.2 ? 1 : 0) };
+}
+/** 清一坨便便 */
+export function cleanPoop(s, now = Date.now(), id) {
+  return { ...take(s, 'p', now, id), stats: { ...(s.stats ?? {}), cleans: (s.stats?.cleans ?? 0) + 1 } };
 }
 
 
