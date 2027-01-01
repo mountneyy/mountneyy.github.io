@@ -229,6 +229,10 @@ export const SCENES = {
 export const MYTH_SCENES = Object.keys(SCENES).filter((k) => SCENES[k].myth);
 /** 這個場景能不能用 */
 export const sceneOpen = (s, k) => { const c = SCENES[k]; return c.set ? setDone(s, c.set) : c.myth ? !!s.scenes?.[k] : s.stars >= c.stars; };
+export const openScenes = (s) => Object.keys(SCENES).filter((k) => sceneOpen(s, k));
+/** 剛解鎖、還沒通知過的場景。sceneTold＝通知過的；sceneFresh＝通知過但還沒去看（標 NEW） */
+export const newScenes = (s) => openScenes(s).filter((k) => !(s.sceneTold ?? []).includes(k));
+export const tellScenes = (s) => { const n = newScenes(s); return { ...s, sceneTold: [...(s.sceneTold ?? []), ...n], sceneFresh: [...new Set([...(s.sceneFresh ?? []), ...n])].filter((k) => k !== s.scene) }; };
 export const decoInfo = (k) => (isBig(k) ? BIG[k.slice(4)] : null) ?? DECOS[k] ?? FESTIVAL_ITEMS[k] ?? RARES[k] ?? (isThemeLamp(k) ? { name: themedName('lamp', k.slice(5)) } : { name: k });
 /** 瓜子罐：瓜子越多罐子越滿 */
 export const jarImg = (seeds) => (seeds >= 500 ? 'jar_3' : seeds >= 150 ? 'jar_2' : 'jar_1');
@@ -427,7 +431,7 @@ export function setScene(s, key) {
   if (!sc) throw new Error('沒有這個場景');
   if (sc.stars != null) needStars(s, sc.stars);
   else if (!sceneOpen(s, key)) throw new Error(sc.set ? `收齊「${THEMES[sc.set].name}」就能去` : '抽到神話可以選');
-  return { ...s, scene: key };
+  return { ...s, scene: key, sceneFresh: (s.sceneFresh ?? []).filter((k) => k !== key) };
 }
 /** 補償／禮物：裝飾（沒有的才加、直接擺出來）、瓜子、星星、抽獎券。回傳 [新存檔, 收到的名字] */
 export function applyGift(s, g = {}) {
@@ -502,6 +506,11 @@ export const fromElsewhere = (s) => !!s?.rev && !mine.has(s.rev);
 
 /** 舊存檔補上新欄位 */
 export function ensure(s) {
+  const n = normal(s);
+  // 第一次有這兩個欄位的舊存檔：已經解鎖的當作知道了，不要一次跳一堆
+  return { ...n, sceneTold: n.sceneTold ?? openScenes(n), sceneFresh: n.sceneFresh ?? [] };
+}
+function normal(s) {
   return {
     ...s,
     pos: s.pos ?? {}, layer: s.layer ?? {}, // layer：手動往前、往後調了多少

@@ -9,7 +9,7 @@ import {
   THEMES, THEME_PRICE, themedName, isThemeLamp, isLegendSet, MYTH_PAIRS, choosePair, BIG, isBig, bigHow, grantBig, toggleBig, chooseBig, ownEntries, GEM, GEM_SET, setName, setCount, setDone, focusSet, tierCounts, WANT, wantOf, setWant, layerStep, stamp, seenRev, fromElsewhere, sceneOpen, MYTH_SCENES, mythLeft, chooseScene, placeTheme, fullTheme, setSkin, placeSandbath,
   FOOD_KIND, boredOf, craveOf, BORED_HALF, BORED_REFUSE, CRAVE_SEEDS,
   needsOf, dropsNow, dropIds, poopIds, dropSpot, pickDrop, cleanPoop, refill,
-  eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
+  eatStash, takeStash, runTick, addKm, finishGame, GAMES, GAME_SEEDS_DAILY, gameSeedsLeft, favCheck, questList, claimQuest, SCENES, setScene, newScenes, tellScenes, decoInfo, jarImg, FESTIVAL_ITEMS, buyFestival, farmState, plantSeeds, harvest, note, daysTogether, diaryLine, FARM_COST, FARM_GAIN,
   setFur, LEVEL_TEXT, bringBack, MYTH_PITY, placePrize, toggleLamp, furLeft, chooseFur, BADGE_GROUPS, badgeSeries, claimAllBadges, bestText, KM_PER_TAP, bowlCap, bowlHours, eatBowl, fillBowl, putBowl, runBowl, takeBowl,
 } from '../lib/hamster.js';
 import { HAM_NAMES, hamImg } from '../ui/hamImg.js';
@@ -484,6 +484,14 @@ function HamsterRoom({ live = true }) {
     seenDone.current = ids;
     if (fresh.length) setTimeout(() => toast(fresh.map((b) => b.title).join('、'), { icon: 'icon_trophy', sub: '成就達成，可以領獎了' }), 1900);
   }, [doneIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 新場景：手邊沒在做別的事才跳出來（抽獎、小遊戲、擺家具時等做完）
+  const [found, setFound] = useState([]);
+  const fresh = newScenes(s).join(); const idle = s.intro && !sheet && !game && !game2 && !holding && !moving && !found.length;
+  useEffect(() => {
+    if (!live || !fresh || !idle) return undefined;
+    const t = setTimeout(() => { const n = newScenes(latest.current).filter((k) => k !== latest.current.scene); save(tellScenes(latest.current)); setFound(n); }, 900);
+    return () => clearTimeout(t);
+  }, [fresh, idle]); // eslint-disable-line react-hooks/exhaustive-deps
   const sign = signinState(s, today);
   const dots = {
     games: farmState(s, now).ready, // 只有種的瓜子可以收成才亮；遊戲本身隨時能玩，不提醒
@@ -493,7 +501,7 @@ function HamsterRoom({ live = true }) {
     signin: false,
     badges: badges.some((b) => b.done && !b.claimed),
     decorate: s.fresh.some((k) => !k.startsWith('hat_')), profile: s.fresh.some((k) => k.startsWith('hat_')),
-    gacha: s.furPicks > 0,
+    gacha: s.furPicks > 0, scene: s.sceneFresh.length > 0,
   };
   const full = fullNow(s, now);
   // 沒人理牠就睡；摸、抓、餵、玩會把牠吵醒，醒著 2.5 分鐘沒人理又睡回去
@@ -1254,8 +1262,20 @@ function HamsterRoom({ live = true }) {
           </div>
         </Sheet>
       )}
+      {found.length > 0 && (
+        <Sheet title="解鎖新場景" onClose={() => setFound([])}>
+          <div className={found.length > 1 ? 'ham-grid three' : 'ham-found'}>
+            {found.map((k) => (
+              <button key={k} type="button" onClick={() => { if (tryDo((x) => setScene(x, k), { text: `來到${SCENES[k].name}`, icon: 'icon_scene' })) setFound([]); }}>
+                <div className="ham-scene" style={{ backgroundImage: bgCss(SCENES[k]) }} /><b>{SCENES[k].name}</b>
+              </button>
+            ))}
+          </div>
+          {found.length === 1 && <button type="button" className="btn primary block" onClick={() => { if (tryDo((x) => setScene(x, found[0]), { text: `來到${SCENES[found[0]].name}`, icon: 'icon_scene' })) setFound([]); }}>去看看</button>}
+        </Sheet>
+      )}
       {sheet === 'scene' && (
-        <Sheet title="場景" onClose={() => setSheet(null)}>
+        <Sheet title="場景" onClose={() => { if (s.sceneFresh.length) save({ ...latest.current, sceneFresh: [] }); setSheet(null); }}>
           {(() => { const st = Object.values(SCENES).filter((v) => v.stars != null); const nx = st.filter((v) => v.stars > s.stars).sort((a, b) => a.stars - b.stars)[0]; const from = Math.max(...st.filter((v) => v.stars <= s.stars).map((v) => v.stars));
             return nx ? <><div className="ham-bowl-head"><b>下一個：{nx.name}</b><span>再 <Star /> {nx.stars - s.stars}</span></div><div className="ham-meter-line"><i style={{ width: `${((s.stars - from) / (nx.stars - from)) * 100}%` }} /></div></> : null; })()}
           {[['用星星解鎖', (v) => v.stars != null], ['收齊整套家具', (v) => v.set], ['神話自選', (v) => v.myth]].map(([label, is]) => (
@@ -1267,6 +1287,7 @@ function HamsterRoom({ live = true }) {
                   return (
                     <button key={k} type="button" className={s.scene === k ? 'own' : ''} onClick={() => { if (tryDo((x) => setScene(x, k))) setSheet(null); }}>
                       <div className="ham-scene" style={{ backgroundImage: `url(${img(v.day)})`, opacity: locked ? 0.45 : 1 }} />
+                      {s.sceneFresh.includes(k) && <i className="ham-new">NEW</i>}
                       <b>{v.name}</b>{!locked ? <span>{s.scene === k ? '現在' : ' '}</span> : v.stars != null ? <span className="ham-price"><Star />{v.stars}</span> : <span>{v.set ? THEMES[v.set].name : '抽獎'}</span>}
                     </button>
                   );
@@ -1704,7 +1725,7 @@ export function HomeHamster() {
   const sad = moodOf(s, now) === 'sad';
   const bad = needsOf(s, now).find((n) => n.bad && n.key !== 'clean')?.key;
   // 餓了、沒水冒泡泡；有東西可以領亮紅點
-  const todo = dropsNow(s, now) > 0 || sad;
+  const todo = dropsNow(s, now) > 0 || sad || newScenes(s).length > 0 || s.sceneFresh.length > 0;
   return (
     <button type="button" className="ham-pet" aria-label={s.name} onClick={() => go('hamster')}>
       <img src={img(`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`)} alt="" /><Hat name={`a_${sad ? 'sad' : homeAct}_${OV_ORDER[step]}`} hat={s.hat} img={img} />
@@ -2302,8 +2323,9 @@ export function HamsterAuto({ route }) {
     const t = setTimeout(() => {
       const { data: d, days: ds, today: td } = ref.current;
       if (!d.settings.hamster) return;
-      const r = dailyAuto(ensure(d.settings.hamster), ds, d.transactions, td, d.pending.length);
-      if (r.note) actions.updateSettings({ hamster: stamp(r.s) }).then(() => toast(r.note.text, r.note)).catch(() => {});
+      const was = ensure(d.settings.hamster); const r = dailyAuto(was, ds, d.transactions, td, d.pending.length);
+      const got = newScenes(r.s).filter((k) => !newScenes(was).includes(k)).map((k) => SCENES[k].name); // 記帳拿到的星星剛好夠開新場景
+      if (r.note) actions.updateSettings({ hamster: stamp(r.s) }).then(() => { toast(r.note.text, r.note); if (got.length) setTimeout(() => toast(`解鎖新場景「${got.join('」「')}」`, { icon: 'icon_scene', sub: `${r.s.name}那邊可以去看了` }), 2600); }).catch(() => {});
     }, 2500);
     return () => clearTimeout(t);
   }, [!!raw, synced, days, data.transactions.length, data.pending.length, today, route]); // eslint-disable-line react-hooks/exhaustive-deps

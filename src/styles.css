@@ -921,6 +921,7 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 .ham-bubble img { width: 72%; }
 .ham-drop-icon { position: absolute; left: 50%; bottom: 102%; width: 14px; height: 14px; margin-left: -7px; background: #6fb6e8; border: 2px solid #3d6f96; border-radius: 0 50% 50% 50%; transform: rotate(45deg); animation: ham-bob 1s ease-in-out infinite; }
 .ham-dots { letter-spacing: 2px; color: #e0a23a !important; }
+.ham-found { display: grid; justify-items: center; margin-bottom: 14px; } .ham-found button { width: min(66%, 240px); padding: 0; border: 0; background: none; font: inherit; color: inherit; } .ham-found b { display: block; margin-top: 10px; font-size: 18px; text-align: center; } .ham-found .ham-scene { border-radius: 18px; }
 .ham-scene { width: 100%; aspect-ratio: 9 / 12; border-radius: 10px; background-size: cover; background-position: center top; }
 .ham-sec { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-weight: 700; }
 .ham-timer { padding: 1px 8px; background: #fff3d6; border: 1.5px solid #e0a23a; border-radius: 999px; font-size: 12px; color: #9a6418; }

@@ -437,6 +437,16 @@ const suites = {
       ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     }
   },
+  /** 解鎖新場景：首頁記帳拿到星星會說一聲，進房間跳出來，忙的時候等忙完；關掉後標 NEW */
+  async newscene() {
+    begin('解鎖新場景'); const H = await import('../../src/lib/hamster.js'); const base = H.ensure(H.initHamster(Date.now())); const told = { ...base, intro: true, stars: 46, sceneTold: ['room', 'kitchen', 'jam'] };
+    const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: told }); await g.go('hamster'); const sh = g.locator('.sheet'); ok(await until(async () => (await sh.count()) === 1 && /解鎖新場景[\s\S]*花園/.test(await sh.innerText())), '進房間就跳出來'); await g.waitForTimeout(500); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    await sh.getByRole('button', { name: /關閉|取消/ }).first().click(); await g.waitForTimeout(1500); ok(await sh.count() === 0, '關掉不會再跳'); await g.locator('.ham-fold').click(); ok(await g.locator('.ham-menu button', { hasText: '場景' }).locator('em').count() === 1, '場景按鈕有紅點'); await g.locator('.ham-menu button', { hasText: '場景' }).click(); ok(await sh.locator('button', { hasText: '花園' }).locator('.ham-new').count() === 1 && await sh.locator('.ham-new').count() === 1, '標 NEW');
+    await sh.locator('button', { hasText: '花園' }).click(); await g.waitForTimeout(500); await g.locator('.ham-fold').click(); ok(await g.locator('.ham-menu button', { hasText: '場景' }).locator('em').count() === 0, '去過紅點就消失'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+    const b = await phone(browser, { base: trial.url }); await demo(b, { hamster: { ...told, stars: 75 } }); await b.go('hamster'); await b.locator('.sheet').waitFor(); ok(await b.locator('.sheet .ham-scene').count() === 2, '一次兩個都列出來'); await b.locator('.sheet button', { hasText: '楓葉林地' }).click(); ok(await until(async () => (await b.locator('.sheet').count()) === 0 && /來到楓葉林地/.test(await b.innerText('body'))), '點了就過去'); await b.context().close();
+    const c = await phone(browser, { base: trial.url }); await demo(c, { hamster: { ...told, stars: 46, sceneTold: undefined } }); await c.go('hamster'); await c.waitForTimeout(2500); ok(await c.locator('.sheet').count() === 0, '舊存檔已經解鎖的不跳'); await c.context().close();
+    const d = await phone(browser, { base: trial.url }); await demo(d, { hamster: { ...told, stars: 44 } }); await d.go('home'); ok(await until(async () => /解鎖新場景「花園」/.test(await d.innerText('body')), 12000), '在首頁拿到星星剛好解鎖，也會說'); ok(await d.locator('.ham-pet em').count() === 1, '首頁的倉鼠有紅點'); await d.go('hamster'); ok(await until(async () => /解鎖新場景/.test(await d.locator('.sheet').innerText().catch(() => ''))), '進房間再看圖'); await d.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');
@@ -470,7 +480,7 @@ const suites = {
     ok(!(await g.locator('.tabbar').isVisible()), '設定時沒有底部選單擋住'); await next(); const last4 = g.locator('.cap-last4').first(); await last4.fill('12'); await next(); ok(/4 位數字/.test(await g.innerText('body')) && /步驟 2/.test(await text()), '末四碼沒填完會擋'); await last4.fill('1234'); await next();
     ok(await until(() => db.accounts.some((a) => a.card_keys?.[0] === '1234')), '末四碼直接存進帳戶'); ok(!db.inbox_tokens.length, '還沒按複製就不會多一組記帳碼');
     await g.getByRole('button', { name: '複製記帳碼' }).first().click(); ok(await until(() => db.inbox_tokens.length === 1), '按複製才登記'); const code = await g.evaluate(() => navigator.clipboard.readText()); const { createHash } = await import('node:crypto'); ok(createHash('sha256').update(code).digest('hex') === db.inbox_tokens[0].token_hash, '複製到的就是登記的那組');
-    await g.reload(); await g.waitForTimeout(1200); ok(/步驟 3/.test(await text()), '切去捷徑再回來，停在同一步'); await next(); ok(/立即執行/.test(await text()), '有教立即執行'); await next(); ok(/等待第一則通知/.test(await text()), '最後等通知進來');
+    await g.reload(); ok(await until(async () => /步驟 3/.test(await text().catch(() => '')), 12000), '切去捷徑再回來，停在同一步'); await next(); ok(/立即執行/.test(await text()), '有教立即執行'); await next(); ok(/等待第一則通知/.test(await text()), '最後等通知進來');
     db.inbox_tokens[0].last_used_at = new Date().toISOString(); ok(await until(async () => /設定完成/.test(await text()), 7000), '收到就顯示完成'); await g.go('cards'); ok(await until(async () => /運作中[\s\S]*1234/.test(await text())), '之後打開看得到狀態和卡片'); ok(!(await g.evaluate(() => localStorage['ledger.cardSetup'])), '記帳碼不留在手機上');
     if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT }); await g.getByRole('button', { name: '停用' }).click(); await g.locator('.dialog').getByRole('button', { name: '停用' }).click(); ok(await until(() => !db.inbox_tokens.length) && await until(async () => /開始設定/.test(await text())), '停用後回到一開始'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
     const a = await phone(browser, { base: app.url, fake, width: 320, ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36', context: clip }); await login(a); await a.go('cards/setup'); const wide = () => a.evaluate(() => document.documentElement.scrollWidth - innerWidth); await a.waitForTimeout(400);

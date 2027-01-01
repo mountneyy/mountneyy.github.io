@@ -759,3 +759,13 @@ test('撿瓜子、清便便：只少掉點的那個，其他的不動；新掉�
     s = cleanPoop(s, t, p[2]); expect(poopIds(s, t)).toEqual(p.filter((x) => x !== p[2])); expect(new Set(poopIds(s, t + 30 * H).map((x) => x % SAND_SLOTS)).size).toBe(POOP_MAX);
   }
 });
+
+import { newScenes, openScenes, tellScenes } from '../src/lib/hamster.js';
+test('新場景：剛解鎖的通知一次，去過或看過就不再標 NEW；舊存檔不會一次跳一堆', () => {
+  const now = Date.now(); const raw = { ...initHamster(now), stars: 50 }; delete raw.sceneTold;
+  let s = ensure(raw); expect(newScenes(s)).toEqual([]); expect(openScenes(s)).toEqual(['room', 'kitchen', 'jam', 'garden']);
+  s = ensure({ ...s, stars: 96 }); expect(newScenes(s)).toEqual(['maple', 'beach']);
+  s = tellScenes(s); expect([newScenes(s), s.sceneFresh]).toEqual([[], ['maple', 'beach']]);
+  s = setScene(s, 'beach'); expect(s.sceneFresh).toEqual(['maple']); expect(newScenes(ensure(s))).toEqual([]);
+  const neu = ensure(initHamster(now)); expect(newScenes(neu)).toEqual([]); expect(newScenes({ ...neu, stars: 10 })).toEqual(['kitchen']);
+});
