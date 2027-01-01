@@ -1017,27 +1017,28 @@ const mix = (n) => { let x = (n + 0x9e3779b9) | 0; x = Math.imul(x ^ (x >>> 16),
 export const dropSpot = (kind, id) => { const k = id * 4 + (kind === 'p' ? 2 : 0); return { x: 16 + mix(k) * 68, y: 60 + mix(k + 1) * 24 }; };
 export const SAND_SLOTS = 5; // 砂盆裡有幾個位置（頁面上畫）
 const apart = (a, b) => Math.abs(a.x - b.x) >= 12 || Math.abs(a.y - b.y) >= 7;
-function litterOf(s, kind, now) {
+function litterOf(s, kind, now, ok = () => true) {
   const c = LITTER[kind]; const n = c.now(s, now);
   const rec = s.litter?.[kind] ?? { ids: [], seq: Math.floor((s[c.at] ?? now) / MIN) % 1e6 };
   const ids = rec.ids.slice(0, n); let { seq } = rec;
   // 跳過會疊在一起的位置（便便還要看砂盆裡的格子）；試太多次就算了
-  const free = (id) => ids.every((x) => apart(dropSpot(kind, x), dropSpot(kind, id)) && (kind !== 'p' || x % SAND_SLOTS !== id % SAND_SLOTS));
+  const free = (id) => ok(id) && ids.every((x) => apart(dropSpot(kind, x), dropSpot(kind, id)) && (kind !== 'p' || x % SAND_SLOTS !== id % SAND_SLOTS));
   while (ids.length < n) { let t = 0; do seq++; while (!free(seq) && ++t < 200); ids.push(seq); }
   return { ids, seq };
 }
-export const dropIds = (s, now = Date.now()) => litterOf(s, 'd', now).ids;
+/** ok(id)：這個位置能不能放（頁面用來避開砂盆）；撿的時候要給同一個 */
+export const dropIds = (s, now = Date.now(), ok) => litterOf(s, 'd', now, ok).ids;
 export const poopIds = (s, now = Date.now()) => litterOf(s, 'p', now).ids;
 /** 拿走一個（沒說哪一個就第一個）。滿了之後沒再累積，從現在重新算下一個。now 要用畫面上的時間，數量才會剛好少一 */
-function take(s, kind, now, id) {
-  const c = LITTER[kind]; const { ids, seq } = litterOf(s, kind, now); const hit = id ?? ids[0];
+function take(s, kind, now, id, ok) {
+  const c = LITTER[kind]; const { ids, seq } = litterOf(s, kind, now, ok); const hit = id ?? ids[0];
   if (!ids.includes(hit)) throw new Error(kind === 'd' ? '沒有了' : '很乾淨');
   const at = ids.length >= c.max ? now - (c.max - 1) * c.every * MIN : (s[c.at] ?? now) + c.every * MIN;
   return { ...s, [c.at]: at, litter: { ...s.litter, [kind]: { ids: ids.filter((x) => x !== hit), seq } } };
 }
 /** 撿一顆瓜子：+1，偶爾 +2 */
-export function pickDrop(s, now = Date.now(), rnd = Math.random(), id) {
-  return { ...take(s, 'd', now, id), seeds: s.seeds + 1 + (rnd < 0.2 ? 1 : 0) };
+export function pickDrop(s, now = Date.now(), rnd = Math.random(), id, ok) {
+  return { ...take(s, 'd', now, id, ok), seeds: s.seeds + 1 + (rnd < 0.2 ? 1 : 0) };
 }
 /** 清一坨便便 */
 export function cleanPoop(s, now = Date.now(), id) {

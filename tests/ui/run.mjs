@@ -423,14 +423,14 @@ const suites = {
   /** 撿瓜子、清便便：只少掉點的那一個，其他的不會跳位置、不會一次少兩個 */
   async litter() {
     begin('撿瓜子、清便便'); const H = await import('../../src/lib/hamster.js'); const s0 = H.initHamster(Date.now()); const old = Date.now() - 864e5;
-    for (const sand of [true, false]) {
-      const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: { ...s0, intro: true, seeds: 10, dropsAt: old, poopsAt: old, decos: { ...s0.decos, sandbath: { placed: sand } } } }); await g.go('hamster'); await g.waitForTimeout(1800); if (process.env.SHOT && !sand) await g.screenshot({ path: process.env.SHOT });
+    for (const [sand, seq] of [[true, 1], [true, 77], [true, 300], [true, 4242], [false, 9], [false, 555]]) { // 固定幾組編號，不看執行的時間
+      const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: { ...s0, intro: true, seeds: 10, dropsAt: old, poopsAt: old, litter: { d: { ids: [], seq }, p: { ids: [], seq } }, decos: { ...s0.decos, sandbath: { placed: sand } } } }); await g.go('hamster'); await g.waitForTimeout(1800); if (process.env.SHOT && !sand) await g.screenshot({ path: process.env.SHOT });
       for (const [cls, n] of [['.ham-drop', H.DROP_MAX], ['.ham-poop, .ham-pee', H.POOP_MAX]]) {
         const at = () => g.locator('.ham-room').locator(cls).evaluateAll((l) => l.map((e) => `${e.className} ${e.style.left} ${e.style.top}`)); let was = await at(); ok(was.length === n && new Set(was).size === n, `一開始 ${n} 個，位置都不同`);
         for (let k = n; k > 0; k--) {
           const loc = g.locator('.ham-room').locator(cls).nth(Math.min(k >> 1, k - 1)); const b = await loc.boundingBox(); const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
           const top = await g.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const d = e?.closest('.ham-drop, .ham-poop, .ham-pee'); return d ? `${d.className} ${d.style.left} ${d.style.top}` : `擋住：${e?.className}`; }, [x, y]); // 砂盆裡可能靠在一起，以最上面那個為準
-          ok(was.includes(top), `點得到 ${top}`); const hit = top; await g.mouse.click(x, y); await g.waitForTimeout(250);
+          ok(was.includes(top), `點得到${cls.slice(0, 9)}：${top}`); const hit = top; await g.mouse.click(x, y); await g.waitForTimeout(250);
           const now = await at(); if (!ok(now.length === k - 1 && !now.includes(hit) && now.every((x) => was.includes(x)), `${sand ? '有' : '沒'}砂盆 ${cls.slice(0, 9)} 剩 ${k - 1}：只少掉點的那個`)) console.log({ hit, was, now }); was = now;
         }
       }

@@ -119,6 +119,13 @@ const messSpot = (s, id, ar) => { // ar：房間寬高比（滿版時隨螢幕�
   return { x: sp.x + (fx - 0.5) * sp.w, y: sp.y - (1 - fy - (SAND_LOW[s.skins?.sandbath] ?? 0)) * sp.w * ar };
 };
 
+// 瓜子不掉在砂盆上（會跟便便疊在一起）
+const offSand = (s, ar) => {
+  if (!s.decos?.sandbath?.placed) return undefined;
+  const sp = spotOf(s, 'sandbath');
+  return (id) => { const p = dropSpot('d', id); return !(Math.abs(p.x - sp.x) < sp.w / 2 + 4 && p.y > sp.y - sp.w * ar && p.y < sp.y + 5); };
+};
+
 // 網址帶這張圖的內容指紋（打包時算），圖沒換就一直用快取
 const rawImg = hamImg;
 // 毛色：倉鼠的圖換成那個毛色的檔案（整組下載好才一次換上）
@@ -1068,9 +1075,9 @@ function HamsterRoom({ live = true }) {
             <span className="in" style={{ left: `${(houseDoor.d[0] + houseDoor.d[2]) * 50}%`, top: `${houseDoor.d[3] * 100}%`, width: `${(houseDoor.d[2] - houseDoor.d[0]) * 105}%` }}><img src={img(h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1')} alt="" draggable="false" /><Hat name={h.sprite === 'hamster_sleep' ? 'a_sleep_2' : 'a_idle_1'} hat={s.hat} img={img} /></span>
           </div>
         )}
-        {!moving && dropIds(s, now).map((id) => { const p = dropSpot('d', id); return (
-          <button key={`d${id}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1500 }}
-            onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x, now, undefined, id))) toast('撿到瓜子', { icon: 'food_seed', gain: { seeds: latest.current.seeds - before } }); }}>
+        {!moving && dropIds(s, now, offSand(s, ar)).map((id) => { const p = dropSpot('d', id); return (
+          <button key={`d${id}`} type="button" className="ham-drop" style={{ left: `${p.x}%`, top: `${p.y}%`, zIndex: 1501 }}
+            onClick={() => { const before = latest.current.seeds; if (tryDo((x) => pickDrop(x, now, undefined, id, offSand(x, ar)))) toast('撿到瓜子', { icon: 'food_seed', gain: { seeds: latest.current.seeds - before } }); }}>
             <img src={img('food_seed')} alt="瓜子" draggable="false" />
           </button>
         ); })}
