@@ -447,6 +447,13 @@ const suites = {
     const c = await phone(browser, { base: trial.url }); await demo(c, { hamster: { ...told, stars: 46, sceneTold: undefined } }); await c.go('hamster'); await c.waitForTimeout(2500); ok(await c.locator('.sheet').count() === 0, '舊存檔已經解鎖的不跳'); await c.context().close();
     const d = await phone(browser, { base: trial.url }); await demo(d, { hamster: { ...told, stars: 44 } }); await d.go('home'); ok(await until(async () => /解鎖新場景「花園」/.test(await d.innerText('body')), 12000), '在首頁拿到星星剛好解鎖，也會說'); ok(await d.locator('.ham-pet em').count() === 1, '首頁的倉鼠有紅點'); await d.go('hamster'); ok(await until(async () => /解鎖新場景/.test(await d.locator('.sheet').innerText().catch(() => ''))), '進房間再看圖'); await d.context().close();
   },
+  /** 秒開的那幾秒（還沒連上線）每一頁都不能壞掉 */
+  async cold() {
+    begin('還沒連上線時打開'); const fake = new FakeSupabase(makeDb({ settings: { onboardingDone: true, tipsOff: true } })); const g = await phone(browser, { base: app.url, fake }); await login(g); await g.waitForTimeout(1500);
+    let hold = true; const held = []; await g.route('**/*supabase.co/**', async (r) => { if (hold) await new Promise((res) => held.push(res)); return fake.handle(r); });
+    for (const r of ['inbox', 'cards', 'cards/setup', 'settings', 'settings/notify', 'settings/backup', 'groups', 'people', 'hamster']) { await g.evaluate((h) => { location.hash = h; }, r); await g.reload(); await g.waitForTimeout(1300); const t = await g.innerText('body'); ok(!/發生錯誤/.test(t) && t.trim().length > 12, `${r} 正常`); }
+    await g.evaluate(() => { location.hash = 'inbox'; }); hold = false; held.splice(0).forEach((f) => f()); await g.waitForTimeout(1500); ok(!/發生錯誤/.test(await g.innerText('body')), '連上之後也正常'); const bad = g.errors.filter((e) => /TypeError/.test(e)); ok(!bad.length, `沒有錯誤 ${bad[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

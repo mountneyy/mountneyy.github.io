@@ -9,10 +9,12 @@ import { importDataKey, unb64 } from '../lib/e2ee.js';
 import { friendlyError } from '../data/errors.js';
 
 // 秒開時先交給畫面的後端：讀資料先擱著（換成真的後端後會重新讀），寫入等真的後端好了再送
-const WAIT_METHODS = ['insert', 'update', 'updateMany', 'remove', 'removeImported', 'signOut', 'deleteAccount', 'updatePassword', 'inboxKey', 'inboxTokens', 'backupStatus', 'restoreBackup'];
-function waitingBackend(ready) {
+const WAIT_METHODS = ['insert', 'update', 'updateMany', 'remove', 'removeImported', 'signOut', 'deleteAccount', 'updatePassword', 'backupStatus', 'restoreBackup'];
+const WAIT_GROUPS = { inboxTokens: ['list', 'add', 'remove'] }; // backend.inboxTokens.list() 這種分組的
+export function waitingBackend(ready) {
   const b = { kind: 'supabase', pending: true, passkey: { supported: false }, loadAll: () => new Promise(() => {}), loadShared: () => new Promise(() => {}) };
   for (const m of WAIT_METHODS) b[m] = (...a) => ready.then((real) => real[m](...a));
+  for (const [g, ms] of Object.entries(WAIT_GROUPS)) b[g] = Object.fromEntries(ms.map((m) => [m, (...a) => ready.then((real) => real[g][m](...a))]));
   return b;
 }
 
