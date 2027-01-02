@@ -26,8 +26,7 @@ function BackupSection() {
   const [err, setErr] = useState('');
   const [secret, setSecret] = useState(false);
   const fileRef = useRef(null);
-  if (!h) return null;
-
+  // h 還沒讀到（或離線）：下載和還原照樣能用
   const download = async () => {
     setErr('');
     setBusy('準備中…');
@@ -64,20 +63,20 @@ function BackupSection() {
   };
 
   return (
-    <Section title="備份">
+    <Section>
       <div className="list">
-        <Item left={<Tile name="repeat" />} title="自動備份" sub="每天" value={<span className="small">{h.snapshot}</span>} />
+        <Item left={<Tile name="repeat" />} title="自動備份" sub="每天" value={<span className="small muted">{h ? h.snapshot : '讀取中'}</span>} />
         <Item left={<Tile name="download" />} title="下載我的資料" onClick={busy ? undefined : download} chevron />
         <Item left={<Tile name="upload" />} title="從備份檔還原" onClick={busy ? undefined : () => fileRef.current?.click()} chevron />
       </div>
       <input ref={fileRef} type="file" accept=".gz,.json,.glbk,application/gzip,application/json" onChange={onFile} style={{ display: 'none' }} />
-      {h.admin && (
+      {h?.admin && (
         <div className="list" style={{ marginTop: 10 }}>
           <Item left={<Tile name="download" />} title="異地備份" sub="管理者" value={<span className="small">{h.offsite}</span>} />
           <Item left={<Tile name="shield" />} title="備份密碼" sub="管理者" onClick={() => setSecret(true)} chevron />
         </div>
       )}
-      {h.warning && <div className="notice warn" role="alert">{h.warning}</div>}
+      {h?.warning && <div className="notice warn" role="alert">{h.warning}</div>}
       {busy && <p className="small muted center">{busy}</p>}
       {err && <div className="notice warn" role="alert">{err}</div>}
       {secret && <SecretSheet onClose={() => setSecret(false)} />}

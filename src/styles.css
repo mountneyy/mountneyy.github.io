@@ -1062,6 +1062,9 @@ button.card.goal { display: grid; gap: 8px; width: 100%; border: 0; text-align: 
 
 /* ---------- 空白狀態的倉鼠、選檔案 ---------- */
 .empty.pic { display: grid; justify-items: center; gap: 4px; padding: 20px 16px 24px; }
+.empty.pic .btn { margin-top: 10px; }
+.card a:not(.btn):not(.item) { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
+input[list]::-webkit-calendar-picker-indicator { opacity: .45; transform: scale(.7); }
 .empty.pic img { width: 104px; height: 104px; object-fit: contain; }
 .empty.pic b { font-size: 16px; color: var(--ink); }
 .input.file { padding: 8px; }

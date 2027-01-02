@@ -128,7 +128,7 @@ export function Templates() {
       {list.length > 1 && <button className="link" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '排序'}</button>}
       {!sorting && <button className="iconbtn" aria-label="新增範本" onClick={() => setEdit({})}><Icon name="plus" /></button>}
     </>}>
-      <div className="list">
+      {list.length > 0 && <div className="list">
         {list.length ? list.map((t) => {
           const acc = data.accById.get(t.account_id);
           if (sorting) {
@@ -143,8 +143,9 @@ export function Templates() {
               sub={[TXN_LABEL[t.type], t.category_id && data.tree.path(t.category_id), acc?.name].filter(Boolean).join(' · ')}
               value={t.amount != null ? <Money value={t.amount} currency={acc?.currency} /> : <span className="muted small">未設定</span>} />
           );
-        }) : <Empty pose="hamster_t_look" title="尚無範本">將常用交易存為範本，一鍵完成記帳</Empty>}
-      </div>
+        }) : null}
+      </div>}
+      {!list.length && <Empty pose="hamster_t_look" title="尚無範本" action={<button type="button" className="btn primary" onClick={() => setEdit({})}>新增範本</button>}>將常用交易存為範本，一鍵完成記帳</Empty>}
       {edit && <TemplateSheet original={edit.id ? edit : null} onClose={() => setEdit(null)} />}
     </Page>
   );

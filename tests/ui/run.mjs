@@ -539,6 +539,18 @@ const suites = {
     const g = await phone(browser, { base: app.url, fake }); await login(g); await g.go('accounts'); await g.waitForTimeout(600); const t = await g.innerText('.app'); ok(/淨資產[\s\S]{0,20}\$7,500/.test(t), '淨資產不含應收款'); ok(/應收款[\s\S]{0,30}不計入淨資產[\s\S]{0,12}\$2,500/.test(t), '帳戶照樣看得到');
     await g.go('worth'); await g.waitForTimeout(600); const w = await g.innerText('.app'); ok(/\$7,500/.test(w) && !/\$10,000/.test(w.split('月底淨資產')[0]) && !/應收款/.test(w), '走勢頁同一個數字'); await g.go('people'); ok(/待收[\s\S]{0,8}\$2,500/.test(await g.innerText('.app')), '分帳頁還是看得到要收多少'); ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
   },
+  /** 平常少用的：繳帳單（按鈕清楚、分類不卡住）、空白頁有按鈕、備份頁讀不到狀態也能用、新增帳戶猜類型 */
+  async rare() {
+    begin('少用的頁面'); const fake = new FakeSupabase(makeDb({ txns: 0 })); const db = fake.db; const g = await phone(browser, { base: app.url, fake }); await login(g); const sh = g.locator('.sheet').last(); const body = () => g.innerText('.app');
+    await g.go('bills'); await g.locator('.topbar .iconbtn').last().click(); await g.getByRole('button', { name: '電費', exact: true }).click(); await sh.locator('input[type=date]').first().fill(D(3)); await sh.getByRole('button', { name: '儲存' }).first().click(); await g.waitForTimeout(500);
+    ok(/1 筆待繳/.test(await body()) && !/？/.test(await body()), '沒填金額寫清楚，不寫 $0 和問號'); await g.getByRole('button', { name: '繳款', exact: true }).first().click(); await sh.getByLabel('金額').waitFor(); ok(await until(async () => !await g.locator('.toast').count(), 600), '打開視窗時上一個提示收掉，不蓋住按鈕'); await sh.getByLabel('金額').fill('1260');
+    const big = sh.locator('.btn.block'); ok(await big.count() === 1 && /確認已繳 \$1,260/.test(await big.innerText()), '最大的按鈕是確認，不是略過'); await big.click(); ok(await until(() => db.transactions.length === 1 && Number(db.transactions[0].amount) === 1260 && !!db.transactions[0].category_id), '繳了就記好，分類不會卡住');
+    await g.go('bills/bill'); await g.locator('.content .item').first().click(); await sh.getByRole('button', { name: '取消上次繳款' }).click(); await g.waitForTimeout(400); const yes = g.locator('.dialog button').last(); if (await yes.count()) await yes.click(); ok(await until(() => db.transactions.length === 0), '按錯可以取消'); await g.keyboard.press('Escape');
+    await g.go('templates'); await g.getByRole('button', { name: '新增範本' }).last().click(); ok(/新增範本/.test(await sh.innerText()), '範本空白頁有按鈕'); await g.keyboard.press('Escape');
+    await g.go('settings/backup'); await g.waitForTimeout(500); ok(/下載我的資料/.test(await body()) && /從備份檔還原/.test(await body()), '備份狀態讀不到，下載和還原還在');
+    await g.go('accounts'); await g.getByRole('button', { name: '新增帳戶' }).click(); await sh.getByLabel('名稱').fill('悠遊卡'); ok(await sh.getByRole('button', { name: '電子支付/儲值' }).getAttribute('aria-pressed') === 'true', '悠遊卡自動選電子支付'); await sh.getByRole('button', { name: '其他', exact: true }).click(); await sh.getByLabel('名稱').fill('一卡通'); ok(await sh.getByRole('button', { name: '其他', exact: true }).getAttribute('aria-pressed') === 'true', '自己選過就不會被改掉');
+    ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

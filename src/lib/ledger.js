@@ -117,6 +117,13 @@ export function monthlyTrend(txns, accById, monthKeys, includeExceptions = true)
   }));
 }
 
+const TYPE_WORDS = [
+  ['e_payment', /悠遊|一卡通|i ?cash|愛金卡|街口|line ?pay|全支付|全盈|歐付寶|pi ?錢包|橘子支付|apple ?pay|支付/i], ['brokerage', /證券|複委託/], ['credit_card', /信用卡|cube ?卡|visa|master|jcb/i],
+  ['loan', /學貸|房貸|車貸|信貸|貸款/], ['cash', /現金|錢包|皮夾|零錢|撲滿/],
+];
+/** 帳戶名稱 → 類型（新增帳戶時先幫忙選好）；看不出來回傳 null */
+export const typeOfName = (name) => TYPE_WORDS.find(([, re]) => re.test(name))?.[0] ?? null;
+
 /** 應收款是別人還沒給的錢，不在自己手上：看得到，但不算進淨資產（欠別人的也一樣） */
 export const inWorth = (a) => !a.hidden && a.type !== 'friends_owe';
 

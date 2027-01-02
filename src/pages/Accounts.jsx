@@ -1,14 +1,14 @@
 import { tms, todayStr } from '../lib/dates.js';
 import { cardOwed, currentBill, readBills } from '../lib/bills.js';
 // 帳戶：依類型分組、餘額（外幣另顯示台幣）、隱藏帳戶、新增／修改；帳戶明細
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLedger } from '../store.jsx';
 import { Empty, EyeButton, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useBal, useUI, Tile, accountIcon, IconPicker } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { BrokerageView } from './Stocks.jsx';
 import { WorthCard } from './Home.jsx';
 import { GoalCard, useGoals } from './Goals.jsx';
-import { ACCOUNT_TYPES, accountTypeLabel, orderedTypes } from '../lib/ledger.js';
+import { ACCOUNT_TYPES, accountTypeLabel, orderedTypes, typeOfName } from '../lib/ledger.js';
 import { CURRENCIES, fmt, round2 } from '../lib/money.js';
 import { CategoryButton } from '../ui/pickers.jsx';
 
@@ -24,6 +24,10 @@ export function AccountSheet({ original, initial, onClose }) {
   const used = original && (data.transactions.some((t) => t.account_id === original.id || t.to_account_id === original.id)
     || data.stock_trades.some((t) => t.brokerage_account_id === original.id || t.settlement_account_id === original.id));
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
+
+  // 名稱看得出類型（悠遊卡、學貸…）就先選好；自己選過就不再動
+  const picked = useRef(!!original || !!initial?.type);
+  const typeName = (e) => { const name = e.target.value; const t = picked.current ? null : typeOfName(name); setF((x) => ({ ...x, name, ...(t ? { type: t } : {}) })); };
 
   async function save() {
     if (!f.name.trim()) { setErr('請輸入帳戶名稱'); return; }
@@ -43,10 +47,10 @@ export function AccountSheet({ original, initial, onClose }) {
       <div className="form">
         {!sys && (
           <Group label="帳戶類型">
-            <div className="chips wrap">{ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe').map((t) => <button key={t.value} type="button" className="chip" aria-pressed={f.type === t.value} onClick={() => set('type')(t.value)}>{t.label}</button>)}</div>
+            <div className="chips wrap">{ACCOUNT_TYPES.filter((t) => t.value !== 'friends_owe').map((t) => <button key={t.value} type="button" className="chip" aria-pressed={f.type === t.value} onClick={() => { picked.current = true; set('type')(t.value); }}>{t.label}</button>)}</div>
           </Group>
         )}
-        <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={set('name')} placeholder={{ cash: '例如：錢包', bank: '例如：郵局', credit_card: '例如：國泰 Cube 卡', e_payment: '例如：LINE Pay', brokerage: '例如：國泰台股', asset: '例如：房子、車子', loan: '例如：學貸' }[f.type] ?? '帳戶名稱'} /></Field>
+        <Field label="名稱"><input className="input" value={f.name} maxLength={40} onChange={typeName} placeholder={{ cash: '例如：錢包', bank: '例如：郵局', credit_card: '例如：國泰 Cube 卡', e_payment: '例如：LINE Pay', brokerage: '例如：國泰台股', asset: '例如：房子、車子', loan: '例如：學貸' }[f.type] ?? '帳戶名稱'} /></Field>
         <div className="grid2">
           <Field label="幣別">
             <select className="input" value={f.currency} onChange={set('currency')} disabled={used || !!sys}>

@@ -45,7 +45,7 @@ export function PaySheet({ bill, onClose }) {
   const [f, setF] = useState(() => ({
     amount: String((card ? o.amount : bill.amount) || ''), at: today,
     account_id: usable(bill.account_id) ?? usable(data.settings.defaultAccountId) ?? usable(remember.get('lastAccount')) ?? null,
-    category_id: bill.category_id ?? findCat(data.tree, bill.kind === 'tax' ? /稅/ : bill.kind === 'insurance' ? /保險/ : null, /繳費|帳單/) ?? null,
+    category_id: bill.category_id ?? findCat(data.tree, bill.kind === 'tax' ? /稅/ : bill.kind === 'insurance' ? /保險/ : null, /繳費|帳單/) ?? [...data.tree.byId.values()].find((n) => n.system_key === 'other_expense')?.id ?? null,
   }));
   const [err, setErr] = useState('');
   const set = (k) => (v) => { setErr(''); setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v })); };
@@ -86,7 +86,8 @@ export function PaySheet({ bill, onClose }) {
           </>
         )}
         {err && <div className="error" role="alert">{err}</div>}
-        <button type="button" className="btn block" onClick={skip} disabled={busy}>略過本期</button>
+        <button type="button" className="btn primary block" onClick={save} disabled={busy}>{bill.kind === 'card' ? '確認繳卡費' : '確認已繳'}{amount > 0 ? ` ${fmt(amount)}` : ''}</button>
+        <button type="button" className="link small" style={{ justifySelf: 'center' }} onClick={skip} disabled={busy}>略過本期，不記帳</button>
       </div>
     </Sheet>
   );
@@ -335,7 +336,7 @@ export default function Bills({ arg }) {
           <div className="title">{r.name}</div>
           <div className={`sub ${left < 0 ? 'expense' : ''}`}>{leftLabel(left)} · {shortDate(r.date, today)}{r.kind === 'rule' ? ' · 固定收支' : r.kind === 'sub' ? ' · 訂閱' : ''}</div>
         </button>
-        <div className="value">{r.amount == null ? <span className="small muted">？</span> : <span className="num">{fmt(r.amount)}</span>}</div>
+        <div className="value">{r.amount == null ? <span className="small muted">金額未定</span> : <span className="num">{fmt(r.amount)}</span>}</div>
         {hit && <button type="button" className="btn small" onClick={() => pay(r.bill)}>繳款</button>}
       </div>
     );
@@ -360,9 +361,10 @@ export default function Bills({ arg }) {
         <>
           <div className="card bill-hero">
             <span className="small muted">未來 30 天應付</span>
-            <b className="num">{fmt(total)}</b>
-            <span className="small muted">扣除後現金與存款約 <b className="num">{bal(fmt(cash - total + byCard))}</b>{byCard > 0 ? '（刷卡款項於下期扣款）' : ''}</span>
-            {unknown > 0 && <span className="small muted">{unknown} 筆金額未定，未計入</span>}
+            {total > 0 || !unknown ? <b className="num">{fmt(total)}</b> : <b className="words">{unknown} 筆待繳</b>}
+            {total > 0 && <span className="small muted">扣除後現金與存款約 <b className="num">{bal(fmt(cash - total + byCard))}</b>{byCard > 0 ? '（刷卡款項於下期扣款）' : ''}</span>}
+            {total > 0 && unknown > 0 && <span className="small muted">{unknown} 筆金額未定，未計入</span>}
+            {!total && unknown > 0 && <span className="small muted">金額未定，收到帳單後再填</span>}
           </div>
           {groups.map(([t, list]) => list.length > 0 && <Section key={t} title={t}><div className="list">{list.map(soonRow)}</div></Section>)}
         </>

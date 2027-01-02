@@ -140,7 +140,7 @@ export function TradeSheet({ original, initial = {}, onClose }) {
             )}
           </>
         )}
-        <button type="button" className="adv-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span>{f.side === 'opening' ? '名稱、備註' : '手續費、扣款帳戶、備註'}</span><Icon name="chev" className={`chev ${more ? 'up' : 'down'}`} /></button>
+        <button type="button" className="adv-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span>{f.side === 'opening' ? '名稱、備註' : settleAcc && initialSettle ? `手續費、${f.side === 'buy' ? '扣款' : '入帳'}帳戶、備註` : '手續費、備註'}</span><Icon name="chev" className={`chev ${more ? 'up' : 'down'}`} /></button>
         {more && (
           <>
             {f.side !== 'opening' && (

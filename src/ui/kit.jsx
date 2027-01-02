@@ -368,7 +368,7 @@ export function Field({ label, hint, children }) {
 
 // ---------- 底部面板 ----------
 export function Sheet({ title, onClose, onSave, saveLabel = '儲存', saving, full, bare, className = '', closeX, children }) {
-  useEffect(() => { lockScroll(); return unlockScroll; }, []);
+  useEffect(() => { lockScroll(); dispatchEvent(new Event('ui:sheet')); return unlockScroll; }, []);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -411,6 +411,8 @@ export function UIProvider({ children, extra }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToastMsg(null), action ? 5000 : 2600);
   }, []);
+  // 新視窗打開時，上一個動作的提示收掉，不要蓋在新視窗的按鈕上
+  useEffect(() => { const off = () => setToastMsg((t) => (t && !t.action && !t.look ? null : t)); addEventListener('ui:sheet', off); return () => removeEventListener('ui:sheet', off); }, []);
   const confirm = useCallback((message, { ok = '確定', danger = false, cancel = '取消' } = {}) => new Promise((resolve) => {
     setDialog({ message, ok, danger, cancel, resolve });
   }), []);

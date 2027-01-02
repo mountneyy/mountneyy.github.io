@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { evaluate, press } from '../src/lib/calc.js';
 import { occurrenceDate, dueOccurrences } from '../src/lib/recurring.js';
-import { buildSplit, computeBalances, summarize, categoryBreakdown, netWorth, netWorthSeries, buildFee, monthlyTrend, counts } from '../src/lib/ledger.js';
+import { buildSplit, computeBalances, summarize, categoryBreakdown, netWorth, netWorthSeries, typeOfName, buildFee, monthlyTrend, counts } from '../src/lib/ledger.js';
 import { buildTree, validateCategory, parentOptions } from '../src/lib/categories.js';
 import { makeFx } from '../src/lib/fx.js';
 import { runFifo, makePriceBook, valuePositions, realizedByPeriod, allocation, estimateTwFee, estimateTwTax, stockValueByAccount, realizedTxnPlan } from '../src/lib/stocks.js';
@@ -319,6 +319,10 @@ describe('淨資產', () => {
     const series = netWorthSeries({ accounts, txns, monthKeys: ['2026-09', '2026-10'], fx, stockValueAt: () => new Map([['s', { twd: 5000 }]]), now: new Date('2026-11-24T12:00:00') });
     expect(series).toEqual([{ month: '2026-09', total: 1000 + 3000 + 5000 }, { month: '2026-10', total: 1000 + 3000 - 300 + 5000 }]);
   });
+});
+
+test('新增帳戶：名稱看得出類型就先選好', () => {
+  for (const [n, t] of [['悠遊卡', 'e_payment'], ['LINE Pay', 'e_payment'], ['Pi 錢包', 'e_payment'], ['國泰證券', 'brokerage'], ['國泰 Cube 卡', 'credit_card'], ['學貸', 'loan'], ['錢包', 'cash'], ['郵局', null], ['國泰', null], ['', null]]) expect([n, typeOfName(n)]).toEqual([n, t]);
 });
 
 describe('應收款不計入淨資產', () => {
