@@ -79,6 +79,12 @@ export function myPart(it, meId) {
 }
 
 /** 這一筆跟我有沒有關係（要不要進我的帳本） */
+/** 自己的分類（從細到粗的名稱）→ 分帳本的圖示分類 */
+const CAT_WORDS = [['coffee', /飲料|咖啡|紅茶|手搖/], ['plane', /機票|航空/], ['home', /住宿|旅館|飯店|民宿/], ['bus', /交通|捷運|車票|加油|停車|計程/], ['film', /娛樂|門票|電影|玩/], ['shirt', /衣|服飾|鞋/], ['food', /餐|飲食|吃|宵夜|零食|點心/], ['bag', /購物|日常|用品|伴手禮|紀念品|雜貨/]];
+export function catOfNames(names) {
+  for (const n of names) { const hit = CAT_WORDS.find(([, re]) => re.test(n)); if (hit) return hit[0]; }
+  return 'receipt';
+}
 export const involves = (it, meId) => (it.kind === 'pay' ? it.payer === meId || it.shares?.[meId] != null : Number(paysOf(it)[meId] ?? 0) > 0 || Number(it.shares?.[meId] ?? 0) > 0);
 
 /** 一筆的指紋：會影響我帳本的內容變了，指紋就不一樣（用來發現「別人改過這筆」） */

@@ -365,7 +365,9 @@ function useHamsterAI(state, mood, onRun, arRef, onFind) {
     return () => { alive = false; clearTimeout(t); stopWalk(); };
   }, [mood, state.placed.wheel, state.placed.bed, Object.keys(state.decos ?? {}).filter((k) => isBig(k) && state.decos[k].placed).join(), JSON.stringify(state.pos), walkTo, act]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { h, walkTo, act, set, ride, stop: stopWalk };
+  /** 指定等一下睡哪裡（抱到床上就睡床，不要再抽一次小屋） */
+  const napAt = useCallback((where) => { sleepSpot.current = where; }, []);
+  return { h, walkTo, act, set, ride, stop: stopWalk, napAt };
 }
 
 // 秒開時畫面先用上次存在手機的資料，那份可能是舊的；拿舊的存檔寫回去會把之後買的東西蓋掉，
@@ -528,7 +530,7 @@ function HamsterRoom({ live = true }) {
   const hour = new Date(now).getHours();
   const dark = hour >= 19 || hour < 6; // 只影響背景
   const night = false;
-  const { h, walkTo, act, set, ride, stop } = useHamsterAI(s, mood, (km) => save(note(addKm(latest.current, km), dayOf(Date.now()), { km })), arRef, (slot) => bring(slot));
+  const { h, walkTo, act, set, ride, stop, napAt } = useHamsterAI(s, mood, (km) => save(note(addKm(latest.current, km), dayOf(Date.now()), { km })), arRef, (slot) => bring(slot));
   const meRef = useRef(null);
   const petT = useRef([]);
   const petHist = useRef([]);
@@ -736,13 +738,16 @@ function HamsterRoom({ live = true }) {
   };
   const pctOf = (e) => { const r = roomRef.current.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }; };
   /** 把倉鼠放在某個東西上：回傳 true 表示有對應的行為 */
-  const dropOn = (px, py) => {
+  // 抓著時畫在手指上方，放手會往下掉一點：從腳到掉下去那一段，碰到東西就算（看起來在床上就是在床上）
+  const dropOn = (px, feet) => {
+    const py = feet + 12;
     const cur = latest.current;
     const cands = [];
     const add = (key, ok) => {
       if (!ok) return;
       const sp = spotOf(cur, key); const hgt = sp.w * arRef.current;
-      if (Math.abs(px - sp.x) <= sp.w / 2 + 2 && py <= sp.y + 4 && py >= sp.y - hgt - 2) cands.push({ key, sp, d: Math.hypot(px - sp.x, py - (sp.y - hgt / 2)) });
+      const mid = sp.y - hgt / 2;
+      if (Math.abs(px - sp.x) <= sp.w / 2 + 2 && feet <= sp.y + 4 && py >= sp.y - hgt - 2) cands.push({ key, sp, d: Math.hypot(px - sp.x, Math.max(feet, Math.min(py, mid)) - mid) });
     };
     add('sandbath', cur.decos.sandbath?.placed); add('bedding', cur.decos.bedding?.placed);
     add('wheel', cur.placed.wheel); add('tunnel', cur.placed.tunnel); add('house', cur.placed.house);
@@ -755,7 +760,12 @@ function HamsterRoom({ live = true }) {
     const later = (fn, ms) => petT.current.push(setTimeout(fn, ms));
     // 先落在放下的地方愣一下，再自己慢慢爬過去做那件事
     const pause = rand(1400, 2400);
-    act('hamster_walk_1', pause + 300, { ...base, x: Math.max(AREA.x0, Math.min(AREA.x1, px)), y: Math.max(AREA.y0, Math.min(AREA.y1, py)) });
+    if (key === 'bed') { // 直接放到床上：就趴在床上，過一下睡著
+      act('hamster_walk_1', pause + 300, { ...base, ...bedRest(sp, arRef.current), dur: 200, inBed: true, hidden: false });
+      later(() => { napAt('bed'); setAwakeUntil(0); act('hamster_sleep', 1500, { ...bedRest(sp, arRef.current), inBed: true, flip: false }); }, pause);
+      return true;
+    }
+    act('hamster_walk_1', pause + 300, { ...base, x: Math.max(AREA.x0, Math.min(AREA.x1, px)), y: Math.max(AREA.y0, Math.min(AREA.y1, py, sp.y + 4)) });
     const go = (tx, ty, fn) => later(() => walkTo(Math.max(5, Math.min(95, tx)), ty, fn), pause);
     switch (key) {
       case 'sandbath':
@@ -784,9 +794,6 @@ function HamsterRoom({ live = true }) {
       case 'house':
         // 丟到小屋：鑽進去，從門口探出頭趴一下再出來
         go(sp.x, Math.min(AREA.y1, sp.y + 1), () => { act('hamster_idle', 8000, { hidden: true, inHouse: true }); later(() => done(sp.x + 4, Math.min(AREA.y1, sp.y + 4)), 8000); });
-        return true;
-      case 'bed':
-        go(sp.x, Math.min(AREA.y1 + 3, sp.y + 2), () => { setAwakeUntil(0); act('hamster_sleep', 1500, { ...bedRest(sp, arRef.current), inBed: true, flip: false }); }); // 走到床前、爬上去睡
         return true;
       case 'bowl': {
         go(sp.x + 10, sp.y - 1, () => {
@@ -881,7 +888,7 @@ function HamsterRoom({ live = true }) {
       if (!g.moved) { onPet(e); return; }
       save(note(latest.current, today, { grabbed: 1 }));
       // 放到東西上：做那個東西的事（沙浴盆就滾沙、跑輪就跑、床就睡…）
-      if (dropOn(latestH.current.x, latestH.current.y + 12)) return;
+      if (dropOn(latestH.current.x, latestH.current.y)) return;
       // 放在空地：落回地板，愣一下再爬走
       const x = Math.max(AREA.x0, Math.min(AREA.x1, latestH.current.x));
       const y = Math.max(AREA.y0, Math.min(AREA.y1, latestH.current.y + 16));

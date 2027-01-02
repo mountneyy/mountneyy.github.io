@@ -983,16 +983,17 @@ export function LedgerProvider({ backend, user, children }) {
       const share = Number(item.shares?.[meId] ?? 0);
       const feePct = needAcc && item.kind !== 'pay' ? foreignFeeOf(acc) : 0;
       if (item.kind !== 'pay' && (share > 0 || (feePct > 0 && item.currency !== 'TWD')) && !p.categoryId) throw new Error('請選擇分類');
-      const toTwd = book.currency === 'TWD' ? 1 : d.rateFor(book.currency, date) ?? d.fx.latest(book.currency);
+      const toTwd = book.currency === 'TWD' ? 1 : p.toTwd ?? d.rateFor(book.currency, date) ?? d.fx.latest(book.currency);
       if (!toTwd) throw new Error(`找不到 ${book.currency} 匯率`);
       const old = T().transactions.filter((t) => t.group_id === p.id);
       const accRate = !acc || acc.currency === 'TWD' ? 1 : costRate(T().transactions.filter((t) => t.group_id !== p.id), acc, date) ?? d.rateFor(acc.currency, date) ?? d.fx.latest(acc.currency);
       if (!accRate) throw new Error(`找不到 ${acc.currency} 匯率`);
-      const at = old[0] && localDate(old[0].occurred_at) === date ? old[0].occurred_at : date === todayStr() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
+      const at = p.at && localDate(p.at) === date ? p.at : old[0] && localDate(old[0].occurred_at) === date ? old[0].occurred_at : date === todayStr() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
       let n = 0; const key = [p.id, itemSig(item, meId), acc?.id ?? '', p.categoryId ?? ''].join('|');
       const made = ledgerRows({ name, currency: book.currency, item, meId, people, toTwd, foId: needFo(), acc, accRate, feePct, categoryId: p.categoryId, at, uid: () => fixedId(`${key}|${n++}`) });
       const exc = d.useExc && p.categoryId && exceptionSource(d.tree, p.categoryId, d.settings.exceptionCats);
-      if (exc) made.forEach((r) => { if (r.type === 'expense') r.is_exception = true; });
+      if (exc || p.exc) made.forEach((r) => { if (r.type === 'expense') r.is_exception = true; });
+      if (p.pendingId && made[0]) made[0].pending_item_id = p.pendingId; // 待確認的刷卡：記進分帳本就算確認
       return made;
     }
     /** 旅行裡只有我自己的一筆：不進分帳本，直接記成一般支出。回傳交易 id */
@@ -1006,7 +1007,7 @@ export function LedgerProvider({ backend, user, children }) {
     /**
      * 把分帳本的幾筆記進（或更新、拿掉）我的帳本。
      * plans：[{ id, item, accountId, categoryId, off, keep }]；item 是 null＝分帳本裡已經刪掉；off＝這筆不用記（記過的拿掉）；
-     * keep＝我帳本裡的照舊，只是不要再問
+     * keep＝我帳本裡的照舊，只是不要再問；已經記好的帳移進分帳本時：at＝原本的時間、toTwd＝實際扣的匯率、pendingId＝待確認、replace＝被換掉的交易
      */
     async function syncSplit({ token, book, people, meId, plans }) {
       const name = booksOf().find((b) => b.token === token)?.name || book.name;
@@ -1021,10 +1022,16 @@ export function LedgerProvider({ backend, user, children }) {
       const ids = new Set(plans.filter((p) => !p.keep).map((p) => p.id));
       const had = T().transactions.filter((t) => ids.has(t.group_id)); const keep = new Set(rows.map((r) => r.id));
       const fresh = rows.filter((r) => !had.some((t) => t.id === r.id)); // 內容完全一樣的不用動
-      const old = had.filter((t) => !keep.has(t.id)).map((t) => t.id);
+      const swap = new Set(plans.flatMap((p) => p.replace ?? []));
+      const old = [...had.filter((t) => !keep.has(t.id)), ...T().transactions.filter((t) => swap.has(t.id))].map((t) => t.id);
       // 先記新的再拿掉舊的：中途斷線最多是重複，再按一次就會整理好，不會不見
       if (fresh.length) await insertRows('transactions', fresh, { ignoreDuplicates: true, onConflict: 'id' });
       if (old.length) await removeRows('transactions', old);
+      // 刷卡自動記帳：在這裡確認的，也記住「銀行消費類別 → 你的分類」
+      for (const p of plans.filter((x) => x.pendingId && x.categoryId)) {
+        const q = T().pending_items.find((x) => x.id === p.pendingId); const bc = q?.source === 'card' ? q.payload?.bank_category : null; const map = T().profiles[0]?.settings?.bankCatMap ?? {};
+        if (bc && map[bc] !== p.categoryId) await updateSettings({ bankCatMap: { ...map, [bc]: p.categoryId } });
+      }
       await patchBook(token, (cur) => {
         const s = { ...(cur?.sig ?? {}), ...sig }; const rec = new Set(cur?.rec ?? []);
         for (const p of plans) { if (p.item) rec.add(p.id); else { rec.delete(p.id); delete s[p.id]; } }

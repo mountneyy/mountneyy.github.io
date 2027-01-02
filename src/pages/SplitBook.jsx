@@ -1,8 +1,9 @@
 // 共用分帳本畫面（登入的人和拿連結進來的訪客共用）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Field, Group, Icon, Page, Section, Sheet, Tile, UIProvider, useAction, useUI } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Item, Page, Section, Sheet, Tile, UIProvider, useAction, useUI } from '../ui/kit.jsx';
 import { CategoryButton } from '../ui/pickers.jsx';
-import { AutoSync, PayWith } from '../ui/useSplitLedger.jsx';
+import { AutoSync, PayWith, useSplitLedger } from '../ui/useSplitLedger.jsx';
+import { useLedger } from '../store.jsx';
 import { bookKeys, bookNets, bookSettles, checkItem, inBook, involves, linkOf, openBook, openRow, payerText, paysOf, sealBook, sealRow } from '../lib/splitbook.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
@@ -223,18 +224,19 @@ function WhoAmI({ people, onPick, onNew }) {
   );
 }
 
-function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
+/** draft：已經記好或待確認的一筆要放進來（金額、日期、帳戶都定了，一定是我付的） */
+function ItemSheet({ b, me, original, ledger, nameOf, api, own, draft, onClose, onDone }) {
   const { confirm, prompt } = useUI();
   const [run, busy] = useAction();
   const { book } = b;
   const people = useMemo(() => [...b.people].sort((x, y) => Number(y.id === me) - Number(x.id === me)), [b.people, me]); // 我排第一個
   const isPay = original?.kind === 'pay';
-  const [title, setTitle] = useState(original?.title ?? '');
-  const [cat, setCat] = useState(original?.cat ?? 'food');
-  const [date, setDate] = useState(original?.date ?? todayStr());
-  const [currency, setCurrency] = useState(original?.currency ?? (localStorage.getItem('mountney.split.cur') || book.currency));
-  const [amount, setAmount] = useState(original ? String(original.amount) : '');
-  const [rate, setRate] = useState(original ? String(original.rate) : '1');
+  const [title, setTitle] = useState(original?.title ?? draft?.title ?? '');
+  const [cat, setCat] = useState(original?.cat ?? draft?.cat ?? 'food');
+  const [date, setDate] = useState(original?.date ?? draft?.date ?? todayStr());
+  const [currency, setCurrency] = useState(original?.currency ?? draft?.currency ?? (localStorage.getItem('mountney.split.cur') || book.currency));
+  const [amount, setAmount] = useState(original ? String(original.amount) : draft ? String(draft.amount) : '');
+  const [rate, setRate] = useState(original ? String(original.rate) : draft?.rate ? String(draft.rate) : '1');
   const [payer, setPayer] = useState(original?.payer ?? me);
   // 好幾個人一起付：填其他人付多少，剩下的算 payer 付
   const [multi, setMulti] = useState(!!original?.payers);
@@ -244,13 +246,13 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
   const [custom, setCustom] = useState(!!original && !isPay && new Set(Object.values(original.shares).map(String)).size > 1);
   const [note, setNote] = useState(original?.note ?? '');
   const [rateNote, setRateNote] = useState('');
-  const touchedRate = useRef(!!original);
+  const touchedRate = useRef(!!original || !!draft?.rate);
   const idRef = useRef(original?.id ?? uuid()); // 存到一半失敗再按一次，還是同一筆
   // 登入的人：我的部分自動算進自己的帳，只要選用什麼付
   const [more, setMore] = useState(!!original?.note);
-  const [acc, setAcc] = useState(() => ledger?.accountOf(original) ?? null);
-  const [catId, setCatId] = useState(() => ledger?.categoryOf(original ?? { cat: 'food' }) ?? null);
-  const pickedCat = useRef(!!original && !!ledger?.has(original.id));
+  const [acc, setAcc] = useState(() => draft?.acc ?? ledger?.accountOf(original) ?? null);
+  const [catId, setCatId] = useState(() => draft?.catId ?? ledger?.categoryOf(original ?? { cat: draft?.cat ?? 'food' }) ?? null);
+  const pickedCat = useRef(!!draft?.catId || (!!original && !!ledger?.has(original.id)));
   const chooseCat = (k) => { setCat(k); if (ledger && !pickedCat.current) setCatId(ledger.categoryOf({ cat: k })); };
 
   // 換幣別或日期：自動抓匯率（換成帳本幣別）；自己改過就不動
@@ -300,9 +302,10 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
     const work = async () => {
       if (asOwn) { own(await ledger.saveOwn(b, it, acc, catId), date); return; }
       await b.put('item', id, body);
-      if (related || (original && ledger?.has(original.id))) await ledger.sync(b, [{ id, item: it, accountId: iPay ? acc : null, categoryId: catId }]);
+      if (related || (original && ledger?.has(original.id))) await ledger.sync(b, [{ id, item: it, accountId: iPay ? acc : null, categoryId: catId, ...draft?.plan }]);
     };
     await (ledger ? ledger.busyWith(work) : work());
+    if (draft) { onDone(); return; }
     try { localStorage.setItem('mountney.split.cur', currency); } catch { /* ignore */ }
     onClose();
   });
@@ -334,20 +337,20 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
   })();
 
   return (
-    <Sheet title={isPay ? '還款' : original ? '編輯花費' : '新增花費'} onClose={onClose} onSave={save} saving={busy}>
+    <Sheet title={isPay ? '還款' : original ? '編輯花費' : draft ? `加入「${book.name}」` : '新增花費'} onClose={onClose} onSave={save} saving={busy}>
       <div className="form">
         {isPay && <div className="card center"><b>{nameOf(original.payer)} 給 {nameOf(Object.keys(original.shares)[0])}</b></div>}
         <div className="row-flex it-amt" style={{ gap: 8 }}>
-          <select className="input" style={{ width: 100 }} value={currency} onChange={(e) => { touchedRate.current = false; setCurrency(e.target.value); }} aria-label="幣別">
+          <select className="input" style={{ width: 100 }} value={currency} disabled={!!draft} onChange={(e) => { touchedRate.current = false; setCurrency(e.target.value); }} aria-label="幣別">
             {[...new Set([book.currency, ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}
           </select>
-          <input className="input num grow" inputMode="decimal" value={amount} placeholder="金額" onChange={(e) => setAmount(e.target.value)} />
+          <input className="input num grow" inputMode="decimal" value={amount} placeholder="金額" readOnly={!!draft} onChange={(e) => setAmount(e.target.value)} />
         </div>
         {!isPay && (
           <>
             <input className="input" maxLength={60} value={title} placeholder="項目名稱" aria-label="項目名稱" onChange={(e) => setTitle(e.target.value)} />
             <div className="sb-cats">{CATS.map(([k, l]) => <button key={k} type="button" aria-pressed={cat === k} onClick={() => chooseCat(k)}><Tile name={k} size={40} /><span>{l}</span></button>)}</div>
-            {people.length > 1 && (
+            {people.length > 1 && !draft && (
               <Group label="付款人">
                 <div className="chips wrap">
                   {people.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={!multi && payer === p.id} onClick={() => { setMulti(false); setPays({}); setPayer(p.id); }}>{nameOf(p.id)}</button>)}
@@ -368,7 +371,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
             )}
           </>
         )}
-        {ledger && iPay && <Group label={isPay ? (receiver === me ? '入帳帳戶' : '付款帳戶') : '我的付款帳戶'}><PayWith ledger={ledger} value={acc} currency={currency} onChange={setAcc} /></Group>}
+        {ledger && iPay && !draft && <Group label={isPay ? (receiver === me ? '入帳帳戶' : '付款帳戶') : '我的付款帳戶'}><PayWith ledger={ledger} value={acc} currency={currency} onChange={setAcc} /></Group>}
         {!isPay && (
           <Group label="分攤成員">
             <div className="chips wrap">
@@ -390,7 +393,7 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
         <button type="button" className="adv-toggle" aria-expanded={more} onClick={() => setMore(!more)}><span>{date === todayStr() ? '日期、備註' : `${dayLabel(date)}、備註`}{currency !== book.currency ? '、匯率' : ''}</span><Icon name="chev" className={`chev ${more ? 'up' : 'down'}`} /></button>
         {more && (
           <>
-            <Field label="日期"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="日期"><input className="input" type="date" value={date} disabled={!!draft} onChange={(e) => setDate(e.target.value)} /></Field>
             {currency !== book.currency && (
               <Field label={`匯率：1 ${currency} = ? ${book.currency}`} hint={rateNote}>
                 <input className="input num" inputMode="decimal" value={rate} onChange={(e) => { touchedRate.current = true; setRate(e.target.value); }} />
@@ -404,6 +407,38 @@ function ItemSheet({ b, me, original, ledger, nameOf, api, own, onClose }) {
       </div>
     </Sheet>
   );
+}
+
+/** 記一筆畫面裡的「加入分帳本」：在原地打開，不用跑去那本再回來。books 超過一本先選 */
+export function AddToBook({ books, draft, onClose, onDone }) {
+  const [token, setToken] = useState(books.length === 1 ? books[0].token : null);
+  if (token) return <AddItem key={token} token={token} draft={draft} onClose={books.length > 1 ? () => setToken(null) : onClose} onDone={onDone} />;
+  return (
+    <Sheet title="加入分帳本" onClose={onClose}>
+      <div className="list">{books.map((x) => <Item key={x.token} left={<Tile name="people" />} title={x.name || '分帳本'} onClick={() => setToken(x.token)} />)}</div>
+    </Sheet>
+  );
+}
+function AddItem({ token, draft, onClose, onDone }) {
+  const { backend } = useLedger();
+  const { toast } = useUI();
+  const b = useBook(backend.split, token);
+  const ledger = useSplitLedger(token);
+  const me = ledger.meId; const meP = b.status === 'ok' && b.people.find((p) => p.id === me);
+  if (!meP) {
+    return (
+      <Sheet title="加入分帳本" onClose={onClose}>
+        <p className="center muted">{b.status === 'loading' ? '載入中…' : b.status === 'ok' ? '請先開啟這本分帳本，選擇你的身分' : b.status === 'missing' ? '找不到此分帳本' : '無法載入，請確認網路連線'}</p>
+      </Sheet>
+    );
+  }
+  // 卡片實際扣的台幣固定不變：台幣的帳本把差額算在匯率，外幣的帳本另外帶
+  const { twd, feePct = 0, plan, ...rest } = draft; const net = twd ? twd / (1 + feePct / 100) : null; const cur = b.book.currency;
+  const d = { ...rest, plan: { ...plan } };
+  if (net && cur === 'TWD') d.rate = Math.round((net / rest.amount) * 1e6) / 1e6;
+  else if (cur !== 'TWD' && cur === rest.currency) d.plan.toTwd = net ? net / rest.amount : undefined;
+  return <ItemSheet b={b} me={me} ledger={ledger} api={backend.split} draft={d} nameOf={(id) => (id === me ? '我' : b.people.find((p) => p.id === id)?.name ?? '')}
+    onClose={onClose} onDone={() => { toast(`已加入「${b.book.name}」`); onDone(); }} />;
 }
 
 function SettleSheet({ b, nets, me, nameOf, ledger, onClose }) {

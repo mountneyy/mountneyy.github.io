@@ -460,6 +460,48 @@ const suites = {
     const a = await open(59); ok(/減半前還有\s*1/.test(await a.innerText('.sheet')), '還沒滿：寫還剩幾顆'); await a.locator('.sheet button', { hasText: '跑輪衝刺' }).click(); await a.locator('.ham-game button.btn, .ham-game .primary').first().click(); await a.getByRole('button', { name: /收下|領取|好|完成/ }).first().click({ timeout: 16000 }); ok(await until(async () => /接下來瓜子減半/.test(await a.innerText('body')), 25000), '剛好滿的那局會說'); ok(!a.errors.length, `沒有錯誤 ${a.errors[0] ?? ''}`); await a.context().close();
     const b = await open(60); ok(/今天瓜子減半/.test(await b.innerText('.sheet')), '滿了：寫減半'); if (process.env.SHOT) await b.screenshot({ path: process.env.SHOT }); await b.context().close();
   },
+  /** 刷卡的帳放進分帳本：記好的、待確認的、外幣的；換掉原本那筆，不會記兩次 */
+  async cardbook() {
+    begin('刷卡的帳加入分帳本'); const base = makeDb({ txns: 0 }); base.pending_items ??= []; const fake = new FakeSupabase(base); const db = fake.db; const acc = (n) => db.accounts.find((a) => a.name === n); const bank = acc('銀行'); const lunch = db.categories.find((c) => c.name === '午餐');
+    const day = D(-1); const T = (t) => new Date(`${day}T${t}:00+08:00`).toISOString(); const iso = (x) => new Date(x).toISOString(); const id = (n) => `eeeeeeee-0000-4000-8000-0000000000${n}`;
+    const txn = (n, t, o) => ({ id: id(n), user_id: bank.user_id, type: 'expense', occurred_at: T(t), account_id: bank.id, to_account_id: null, fx_rate: 1, category_id: lunch.id, is_exception: false, parent_id: null, group_id: null, source: 'card', pending_item_id: null, created_at: T(t), updated_at: T(t), ...o });
+    const g = await phone(browser, { base: app.url, fake }); await login(g); const sh = g.locator('.sheet').last(); const eff = (n) => Math.round(db.transactions.reduce((x, t) => x - (t.account_id === acc(n).id ? Number(t.amount) : 0) + (t.to_account_id === acc(n).id ? Number(t.to_amount) : 0), 0) * 100) / 100;
+    await g.go('people'); await g.getByRole('button', { name: '新增分帳' }).click(); await sh.locator('.item', { hasText: '分帳本' }).first().click(); await g.getByLabel('名稱', { exact: true }).fill('室友'); await g.getByLabel('你的名字').fill('小綠'); await sh.getByRole('button', { name: '建立' }).first().click(); await until(() => db.profiles[0].settings.splitBooks?.length);
+    const token = db.profiles[0].settings.splitBooks[0].token; const f = await phone(browser, { base: app.url, fake }); await f.goto(`${app.url}/index.html#split/${token}`); await f.getByPlaceholder('你的名字').fill('小明'); await f.getByRole('button', { name: '加入' }).click(); await f.waitForTimeout(700);
+    db.transactions.push(txn('01', '12:05', { amount: 560, note: '好吃小館' }), txn('02', '13:10', { amount: 2231, orig_currency: 'JPY', orig_amount: 10000, note: '海外餐廳' }));
+    db.pending_items.push({ id: id('11'), user_id: bank.user_id, source: 'card', status: 'pending', recurring_id: null, occurrence_index: null, dedupe_key: 'card:t1', due_date: day, created_at: T('18:30'), resolved_at: null, updated_at: T('18:30'), payload: { amount: 301, currency: 'TWD', at: T('18:30'), merchant: '測試火鍋', vias: ['notify'], account_id: bank.id } });
+    await g.reload(); await g.go('home'); const row = (n) => g.locator('.item', { hasText: n }).first(); await g.go('transactions'); await row('好吃小館').click(); await g.getByText('加入分帳本').click(); await sh.getByText('加入「室友」').waitFor(); await g.waitForTimeout(400); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT });
+    ok(await g.getByPlaceholder('金額').inputValue() === '560' && await g.getByLabel('項目名稱').inputValue() === '好吃小館', '金額、店名都帶好'); ok(!/付款人|付款帳戶/.test(await sh.innerText()), '不再問用什麼付'); ok(/待收 \$280（小明）/.test(await sh.innerText()), '寫出要收多少');
+    await sh.getByRole('button', { name: '儲存', exact: true }).first().click(); ok(await until(() => !db.transactions.some((t) => t.id === id('01'))), '原本那筆換掉'); ok(eff('應收款') === 280 && eff('銀行') === -560 - 2231, `銀行扣的錢沒變（${eff('銀行')}、應收 ${eff('應收款')}）`);
+    ok(db.transactions.filter((t) => t.group_id).every((t) => iso(t.occurred_at) === T('12:05') && (t.type !== 'expense' || (t.category_id === lunch.id && Number(t.amount) === 280))), '時間和分類照原本的');
+    await g.waitForTimeout(600); await row('海外餐廳').click(); await g.getByText('加入分帳本').click(); await sh.getByText('加入「室友」').waitFor(); await g.waitForTimeout(400); ok(await g.getByPlaceholder('金額').inputValue() === '10000', '外幣帶原本的金額'); await sh.getByRole('button', { name: '儲存', exact: true }).first().click();
+    ok(await until(() => !db.transactions.some((t) => t.id === id('02'))) && eff('銀行') === -560 - 2231, `外幣照實際扣的台幣（${eff('銀行')}）`);
+    await g.go('home'); await row('測試火鍋').getByRole('button', { name: /編輯|選擇分類|檢視/ }).click(); await g.waitForTimeout(400); if (!await g.getByText('加入分帳本').count()) throw new Error(await g.locator('.sheet').innerText()); await g.getByText('加入分帳本').click(); await sh.getByText('加入「室友」').waitFor(); await g.waitForTimeout(400); await sh.getByRole('button', { name: '儲存', exact: true }).first().click();
+    ok(await until(() => db.transactions.filter((t) => t.pending_item_id === id('11')).length === 1) && await until(async () => !/測試火鍋[\s\S]*略過/.test(await g.innerText('.app'))), '待確認的也可以，放進去就算確認'); db.pending_items.find((p) => p.id === id('11')).status = 'confirmed'; /* 正式環境由資料庫改 */ ok(eff('銀行') === -560 - 2231 - 301, `只記一次（${eff('銀行')}）`);
+    const n = db.transactions.length; await g.reload(); await g.go('split/' + token); await g.waitForTimeout(2500); ok(db.transactions.length === n && !/選擇付款帳戶|尚未記入/.test(await g.innerText('.app')), '打開分帳本不會再記一次、也不再問');
+    await f.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await f.waitForTimeout(900); const ft = await f.innerText('body'); ok(/好吃小館/.test(ft) && /海外餐廳/.test(ft) && /測試火鍋/.test(ft), '朋友那邊看得到三筆');
+    await g.go('transactions'); await row('好吃小館').click(); await g.waitForTimeout(400); ok(/此筆屬於分帳本「室友」/.test(await g.innerText('.sheet')), '再點開會帶去分帳本改');
+    ok(!g.errors.length && !f.errors.length, `沒有錯誤 ${g.errors[0] ?? f.errors[0] ?? ''}`); await g.context().close(); await f.context().close();
+  },
+  /** 抱到床上：就睡在床上，不會瞬移回小屋 */
+  async tobed() {
+    begin('抱到床上睡'); const H = await import('../../src/lib/hamster.js'); const s0 = H.initHamster(Date.now()); const now = Date.now();
+    for (const [r, dy] of [[0.05, 0], [0.5, 0], [0.95, 0], [0.5, -40], [0.5, 30]]) { // 抽到哪裡都一樣；放高一點、低一點也算
+      const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: { ...s0, intro: true, dropsAt: now, poopsAt: now, owned: { ...s0.owned, bed: 1 }, placed: { ...s0.placed, bed: 1 } } }); await g.go('hamster'); await g.waitForTimeout(1500);
+      const at = (sel) => g.locator(sel).first().evaluate((e) => { const b = e.getBoundingClientRect(); const m = document.querySelector('.ham-room').getBoundingClientRect(); return { x: (b.left + b.width / 2 - m.left) / m.width * 100, hid: Number(getComputedStyle(e).opacity) < 0.1, px: b.left + b.width / 2, py: b.top + b.height / 2, src: e.querySelector('img')?.src ?? e.src ?? '' }; });
+      const bed = await at('.ham-room img[src*="bed_1"]');
+      const door = g.getByRole('button', { name: '叫牠出來' }); if (await door.count()) { await door.click(); await g.waitForTimeout(700); } // 兩成機率一開始就睡床上
+     
+      let held = false; for (let k = 0; k < 6 && !held; k++) { // 牠可能剛好走開，沒抓到就再抓一次
+        const me = await at('.ham-me'); await g.mouse.move(me.px, me.py); await g.mouse.down(); for (let i = 1; i <= 10; i++) { await g.mouse.move(me.px + (bed.px - me.px) * i / 10, me.py + (bed.py + dy - me.py) * i / 10); await g.waitForTimeout(30); }
+        held = await g.locator('.ham-me.grabbed').count() > 0; if (!held) { await g.mouse.up(); await g.waitForTimeout(800); }
+      }
+      ok(held, '抓得起來'); await g.evaluate((v) => { Math.random = () => v; }, r); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', `_hold${r}.png`) }); await g.mouse.up();
+      const asleep = await until(async () => /sleep/.test((await at('.ham-me')).src), 15000); await g.waitForTimeout(300); const a0 = await at('.ham-me'); ok(asleep && Math.abs(a0.x - bed.x) < 12, `抽到 ${r}、高低 ${dy}：在床上睡著（${Math.round(a0.x)}，床 ${Math.round(bed.x)}）`);
+      await g.waitForTimeout(3000); const z = await at('.ham-me'); ok(!z.hid && Math.abs(z.x - bed.x) < 12, `抽到 ${r}、高低 ${dy}：過一會還在床上（${Math.round(z.x)}，床 ${Math.round(bed.x)}）`); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', `_${r}.png`) });
+      ok(!g.errors.length, `沒有錯誤 ${g.errors[0] ?? ''}`); await g.context().close();
+    }
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');

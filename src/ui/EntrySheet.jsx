@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
 import { Cute, Icon, addOverride, Seg, Sheet, Tile, accountIcon, categoryIcon, go, useAction, useBal, usePink, useUI } from './kit.jsx';
 import { AccountSelect, CategoryPicker } from './pickers.jsx';
+import { AddToBook } from '../pages/SplitBook.jsx';
 import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
-import { addDays, fromInputDateTime, toInputDateTime, todayStr } from '../lib/dates.js';
+import { addDays, fromInputDateTime, localDate, toInputDateTime, todayStr } from '../lib/dates.js';
 import { activeTrip, readTrips } from '../lib/trips.js';
+import { catOfNames } from '../lib/splitbook.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
 import { canPay, costRate, foreignFeeOf, foreignToTwd, shareOut, splitGroupOf, spreadMonthLabel } from '../lib/ledger.js';
@@ -80,8 +82,9 @@ function splitInit(whole, src) {
 }
 
 function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
-  const { data, actions } = useLedger();
+  const { data, actions, backend, user } = useLedger();
   const { confirm, toast, openEntry, prompt } = useUI();
+  const [toBook, setToBook] = useState(null); // 要放進分帳本的內容
   const [run, busy] = useAction();
   const { accById, settings } = data;
   const feeChild = original ? data.transactions.find((t) => t.parent_id === original.id) : null;
@@ -562,15 +565,36 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
 
   // 旅行中、有跟別人分帳：一起花的直接去那趟記，不用自己算
   const trip = !original && !initial.pending_item_id && !initial.repeat && type === 'expense' ? activeTrip(settings, todayStr()) : null;
+  // 刷卡記好的（或待確認的）直接放進分帳本：金額、帳戶、時間照原本的，原本那筆換成我的部分，不會記兩次
+  const shareBooks = backend?.split && !user?.demo && (original || initial.pending_item_id) && !home && type === 'expense' && !split && !spread && !refunded.length
+    && !original?.group_id && !original?.refund_of && !original?.parent_id && acc && acc.type !== 'friends_owe' ? settings.splitBooks ?? [] : [];
+  function shareIt() {
+    let form;
+    try { form = buildForm(); } catch (e) { setError(e.message); return; }
+    setError('');
+    const names = []; for (let n = data.tree.byId.get(form.category_id); n; n = n.parent_id ? data.tree.byId.get(n.parent_id) : null) names.push(n.name);
+    setToBook({
+      title: (form.note.trim() || names[0] || '').split('\n')[0].slice(0, 60), cat: catOfNames(names), catId: form.category_id, date: localDate(form.occurred_at),
+      currency: form.orig_currency ?? currency, amount: form.orig_amount ?? form.amount, acc: form.account_id,
+      ...(form.orig_currency ? { twd: form.amount, feePct } : {}),
+      plan: { at: form.occurred_at, exc: form.is_exception, pendingId: form.pending_item_id ?? null, replace: original ? [original.id] : [] },
+    });
+  }
   const tripRow = home ? (
     <button type="button" className="notice row-flex split-notice" onClick={() => { onClose(false); go(...home.to); }}>
       <span className="grow">此筆屬於分帳本「{home.name}」</span><b>前往修改</b><Icon name="chev" className="chev" />
+    </button>
+  ) : shareBooks.length ? (
+    <button type="button" className="notice row-flex split-notice" onClick={shareIt}>
+      <span className="grow">{shareBooks.length === 1 ? `分帳本「${shareBooks[0].name || '分帳本'}」` : '分帳'}</span><b>加入分帳本</b><Icon name="chev" className="chev" />
     </button>
   ) : trip?.book && (
     <button type="button" className="notice row-flex split-notice" onClick={() => { addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
       <span className="grow">旅行「{trip.name}」</span><b>加入分帳本</b><Icon name="chev" className="chev" />
     </button>
   );
+
+  if (toBook) return <AddToBook books={shareBooks} draft={toBook} onClose={() => setToBook(null)} onDone={() => { onSaved?.(); onClose(true); }} />;
 
   if (pink) {
     const kind = type === 'transfer' ? 'expense' : type;

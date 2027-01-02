@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { bookKeys, bookNets, bookSettles, checkItem, fixedId, itemSig, ledgerRows, outOfSync, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
+import { catOfNames, bookKeys, bookNets, bookSettles, checkItem, fixedId, itemSig, ledgerRows, outOfSync, newToken, isToken, openRow, sealRow } from '../src/lib/splitbook.js';
 
 const people = [{ id: 'a', name: '我' }, { id: 'b', name: '小明' }, { id: 'c', name: '阿華' }];
 const exp = (o) => ({ kind: 'expense', title: '晚餐', date: '2026-08-20', currency: 'TWD', rate: 1, ...o });
@@ -103,4 +103,14 @@ test('固定 id：同樣內容一樣、不同內容不一樣，格式是 uuid', 
   expect(fixedId('a|1')).toBe(fixedId('a|1'));
   const s = new Set(Array.from({ length: 20000 }, (_, i) => fixedId(`item-${i % 100}|${i}`))); expect(s.size).toBe(20000);
   for (const x of [...s].slice(0, 200)) expect(x).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('自己的分類換成分帳本的圖示：先看細的，再看主分類', () => {
+  expect(catOfNames(['飲料', '飲食'])).toBe('coffee');
+  expect(catOfNames(['午餐', '飲食'])).toBe('food');
+  expect(catOfNames(['機票', '旅遊'])).toBe('plane');
+  expect(catOfNames(['捷運', '交通'])).toBe('bus');
+  expect(catOfNames(['日用品', '購物'])).toBe('bag');
+  expect(catOfNames(['保險'])).toBe('receipt');
+  expect(catOfNames([])).toBe('receipt');
 });
