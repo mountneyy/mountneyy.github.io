@@ -493,7 +493,7 @@ const suites = {
       const door = g.getByRole('button', { name: '叫牠出來' }); if (await door.count()) { await door.click(); await g.waitForTimeout(700); } // 兩成機率一開始就睡床上
      
       let held = false; for (let k = 0; k < 6 && !held; k++) { // 牠可能剛好走開，沒抓到就再抓一次
-        const me = await at('.ham-me'); await g.mouse.move(me.px, me.py); await g.mouse.down(); for (let i = 1; i <= 10; i++) { await g.mouse.move(me.px + (bed.px - me.px) * i / 10, me.py + (bed.py + dy - me.py) * i / 10); await g.waitForTimeout(30); }
+        const me = await at('.ham-me'); await g.mouse.move(me.px, me.py); await g.mouse.down(); await g.mouse.move(me.px - 60, me.py - 30, { steps: 4 }); /* 一開始就睡床上時，先拖開才算拖 */ for (let i = 1; i <= 10; i++) { await g.mouse.move(me.px + (bed.px - me.px) * i / 10, me.py + (bed.py + dy - me.py) * i / 10); await g.waitForTimeout(30); }
         held = await g.locator('.ham-me.grabbed').count() > 0; if (!held) { await g.mouse.up(); await g.waitForTimeout(800); }
       }
       ok(held, '抓得起來'); await g.evaluate((v) => { Math.random = () => v; }, r); if (process.env.SHOT) await g.screenshot({ path: process.env.SHOT.replace('.png', `_hold${r}.png`) }); await g.mouse.up();
