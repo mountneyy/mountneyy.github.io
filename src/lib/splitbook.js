@@ -3,8 +3,8 @@
 // 內容用邀請碼導出的鑰匙加密，所以沒有連結的人（包括開資料庫的人）看不到。
 //
 // 資料：
-//   book   { name, currency }                       帳本，currency＝結算用的幣別
-//   person { name }                                  成員
+//   book   { name, currency, by?, type?, from?, to? }  群組，currency＝結算用的幣別；by＝建立的人；type、from、to 見 lib/grouplist.js
+//   person { name, on?, c? }                         成員，on＝本人加入過了（別人先幫他加的名字沒有）；c＝頭像顏色
 //   item   { kind: 'expense' | 'pay', title, cat, date, currency, amount, rate,
 //            payer: 成員id, shares: { 成員id: 金額 }, note, payers?: { 成員id: 金額 } }
 //          payers＝好幾個人一起付的時候，每個人各付多少（payer 是其中付最多的）
@@ -33,6 +33,13 @@ export const sealRow = (key, lookup, id, kind, obj) => encryptJSON(key, obj, `${
 export const openRow = (key, lookup, id, kind, enc) => decryptJSON(key, enc, `${kind}:${lookup}:${id}`);
 
 export const linkOf = (token, base = `${location.origin}${location.pathname}`) => `${base}#split/${token}`;
+
+/** 新成員：挑一個還沒用過的頭像顏色（之後改名、有人加入都不會變） */
+export function newPerson(people, name, more = {}) {
+  const used = new Set(people.map((p) => p.c)); let c = 0; while (used.has(c) && c < 7) c++;
+  return { name: name.trim().slice(0, 20), c: used.has(c) ? people.length % 8 : c, ...more };
+}
+export const editPerson = (p, patch) => ({ name: p.name, ...(p.c != null ? { c: p.c } : {}), ...(p.on ? { on: true } : {}), ...patch });
 
 /** 誰付了多少：{ 成員id: 金額 } */
 export const paysOf = (it) => (it.payers && it.kind !== 'pay' ? it.payers : { [it.payer]: Number(it.amount) });
@@ -78,13 +85,22 @@ export function myPart(it, meId) {
   return { paid: Number(paysOf(it)[meId] ?? 0), share: Number(it.shares?.[meId] ?? 0) };
 }
 
-/** 這一筆跟我有沒有關係（要不要進我的帳本） */
 /** 自己的分類（從細到粗的名稱）→ 分帳本的圖示分類 */
 const CAT_WORDS = [['coffee', /飲料|咖啡|紅茶|手搖/], ['plane', /機票|航空/], ['home', /住宿|旅館|飯店|民宿/], ['bus', /交通|捷運|車票|加油|停車|計程/], ['film', /娛樂|門票|電影|玩/], ['shirt', /衣|服飾|鞋/], ['food', /餐|飲食|吃|宵夜|零食|點心/], ['bag', /購物|日常|用品|伴手禮|紀念品|雜貨/]];
 export function catOfNames(names) {
   for (const n of names) { const hit = CAT_WORDS.find(([, re]) => re.test(n)); if (hit) return hit[0]; }
   return 'receipt';
 }
+/** 項目名稱 → 圖示分類；看不出來回傳 null（不要亂換） */
+const TITLE_WORDS = [
+  ['coffee', /飲料|咖啡|紅茶|綠茶|奶茶|手搖|拿鐵|果汁|啤酒|酒吧|星巴克|珍奶/], ['plane', /機票|航空|飛機|班機/], ['home', /住宿|旅館|飯店|民宿|青旅|房租|房費|水電|瓦斯|網路費|hotel|airbnb/i],
+  ['bus', /地鐵|捷運|公車|巴士|火車|高鐵|台鐵|新幹線|計程車|車票|車資|加油|停車|租車|機場快線|西瓜卡|uber|taxi|grab/i], ['film', /門票|電影|樂園|環球|迪士尼|ktv|唱歌|展覽|演唱會|密室|遊樂|票券|水族館/i],
+  ['shirt', /衣|褲|鞋|襪|帽|uniqlo|gu\b/i], ['food', /餐|宵夜|便當|[飯麵粥餃鍋燒烤]|壽司|拉麵|牛排|火鍋|居酒屋|小吃|甜點|蛋糕|麵包|冰淇淋|漢堡|披薩|生魚片|吃/],
+  ['bag', /超市|超商|藥妝|便利商店|全家|7-?11|全聯|家樂福|唐吉|伴手禮|紀念品|日用品|衛生紙|購物|買/],
+];
+export const catOfTitle = (title) => TITLE_WORDS.find(([, re]) => re.test(title))?.[0] ?? null;
+
+/** 這一筆跟我有沒有關係（要不要進我的帳本） */
 export const involves = (it, meId) => (it.kind === 'pay' ? it.payer === meId || it.shares?.[meId] != null : Number(paysOf(it)[meId] ?? 0) > 0 || Number(it.shares?.[meId] ?? 0) > 0);
 
 /** 一筆的指紋：會影響我帳本的內容變了，指紋就不一樣（用來發現「別人改過這筆」） */

@@ -889,9 +889,9 @@ export function LedgerProvider({ backend, user, children }) {
     async function saveGroup(form, original) {
       const name = form.name.trim();
       const members = [...new Set(form.members.map((m) => m.trim()).filter(Boolean))];
-      if (!name) throw new Error('請輸入分帳本名稱');
+      if (!name) throw new Error('請輸入群組名稱');
       if (members.length < 2) throw new Error('至少需有一位其他成員');
-      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已有同名分帳本');
+      if (groupsOf().some((g) => g.id !== original?.id && g.name === name)) throw new Error('已有同名群組');
       if (original) {
         const used = new Set([...(original.expenses ?? []).flatMap((e) => [e.payer, ...Object.keys(e.shares ?? {})]), ...(original.settles ?? []).flatMap((x) => [x.from, x.to])]);
         const gone = [...used].filter((m) => !members.includes(m));
@@ -914,7 +914,7 @@ export function LedgerProvider({ backend, user, children }) {
     /** 新增／修改一筆群組花費；accountId＝我付的時候從哪個帳戶，categoryId＝我那份的分類 */
     async function saveGroupExpense(groupId, form, { accountId, categoryId }, original) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到此分帳本');
+      if (!group) throw new Error('找不到此群組');
       const exp = { id: original?.id ?? uid(), date: form.date, desc: form.desc.trim() || '花費', payer: form.payer, amount: round2(Number(form.amount)), shares: form.shares };
       const err = checkExpense(exp);
       if (err) throw new Error(err);
@@ -936,7 +936,7 @@ export function LedgerProvider({ backend, user, children }) {
     /** 記一筆結清（例如小華還我 400）；跟我有關才記交易 */
     async function settleGroup(groupId, { from, to, amount, date }, accountId) {
       const group = groupsOf().find((g) => g.id === groupId);
-      if (!group) throw new Error('找不到此分帳本');
+      if (!group) throw new Error('找不到此群組');
       const settle = { id: uid(), date: date ?? todayStr(), from, to, amount: round2(Number(amount)) };
       if (!(settle.amount > 0)) throw new Error('請輸入金額');
       if ((from === '我' || to === '我') && !accountId) throw new Error('請選擇帳戶');

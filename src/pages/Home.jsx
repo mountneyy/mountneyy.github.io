@@ -13,6 +13,7 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
 import { BILL_KINDS, billState, cardOwed, currentBill, dueBills, expiringPolicies, leftLabel, readBills, shortDate } from '../lib/bills.js';
+import { groupList } from '../lib/grouplist.js';
 import { activeTrip, tripDays, tripLinks, tripState, tripSummary } from '../lib/trips.js';
 import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
@@ -308,6 +309,26 @@ function TripNow() {
   );
 }
 
+/** 分帳入口：沒用過的人看得到有這個功能，用過的人看得到還有多少沒收 */
+export function SplitHome() {
+  const { data } = useLedger();
+  const bal = useBal(); const today = todayStr();
+  const groups = useMemo(() => groupList(data.settings, today), [data.settings, today]);
+  if (data.settings.homeShowSplit === false) return null;
+  const v = data.friendsOwe ? data.balances.get(data.friendsOwe.id) ?? 0 : 0; const has = Math.abs(v) >= 0.5;
+  const names = groups.filter((g) => !g.trip || tripState(g.trip, today).s !== 'after').map((g) => g.name);
+  return (
+    <div className="list">
+      <button type="button" className="item" onClick={() => go('people')}>
+        <Tile name="people" size={34} />
+        <div className="main"><div className="title">分帳</div><div className="sub">{names.length ? names.join('、') : has ? '單筆分帳與代墊款' : '旅行、室友、聚餐，自動算好誰該給誰'}</div></div>
+        {has && <div className="value"><b className={`num ${v > 0 ? 'income' : 'expense'}`}>{bal(fmt(Math.abs(v)))}</b><span className="sub">{v > 0 ? '待收' : '待還'}</span></div>}
+        <Icon name="chev" className="chev" />
+      </button>
+    </div>
+  );
+}
+
 /** 首頁提醒：旅行中、帳單到期、訂閱快到期、備份有問題 */
 export function HomeNotices() {
   const { data, user, actions } = useLedger();
@@ -407,6 +428,7 @@ export default function Home() {
       <PendingList />
       <HamsterInvite />
       {homeShowWorth && <WorthCard eye={false} />}
+      <SplitHome />
       <div className="card" style={{ padding: '10px 8px 14px', display: 'grid', gap: 12 }}
         onTouchStart={(e) => { const t = e.touches[0]; touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, top: window.scrollY, at: Date.now() } : null; }}
         onTouchCancel={() => { touch.current = null; }}

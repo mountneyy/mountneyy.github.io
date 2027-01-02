@@ -5,7 +5,7 @@ import { useLedger, remember } from '../store.jsx';
 import { Cute, Icon, Item, MoveButtons, Money, go, useAction, useBal, useHideBalance, accountIcon } from '../ui/kit.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { BudgetCard } from './Budget.jsx';
-import { HomeNotices, PendingList, WorthCard } from './Home.jsx';
+import { HomeNotices, PendingList, SplitHome, WorthCard } from './Home.jsx';
 import { AccountSheet, GoalsStrip } from './Accounts.jsx';
 import { useMoreLinks } from './Manage.jsx';
 import { counts, twdOf, accountTypeLabel, orderedTypes } from '../lib/ledger.js';
@@ -168,6 +168,7 @@ export function PinkHome() {
         <HomeNotices />
         <div ref={pendingRef} style={{ scrollMarginTop: 12 }}><PendingList /></div>
         {homeShowWorth && <WorthCard eye={false} />}
+        <SplitHome />
         {homeShowBudget && <BudgetCard month={month} />}
       <HomeStocks />
 
@@ -203,7 +204,7 @@ export function PinkAccounts() {
   const [sorting, setSorting] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const inc = data.settings.worthIncludeStocks;
-  const rows = data.worth.rows.filter((r) => inc || r.account.type !== 'brokerage');
+  const rows = data.worth.rows.filter((r) => !r.off && (inc || r.account.type !== 'brokerage'));
   const assets = rows.reduce((s, r) => s + Math.max(0, r.twd), 0);
   const debts = rows.reduce((s, r) => s + Math.min(0, r.twd), 0);
   const total = inc ? data.worth.total : data.worthNoStocks;
@@ -228,7 +229,7 @@ export function PinkAccounts() {
     const isBrk = a.type === 'brokerage';
     const native = isBrk ? data.stockValue.get(a.id)?.native ?? 0 : data.balances.get(a.id);
     const twd = data.worth.rows.find((r) => r.account.id === a.id)?.twd;
-    const sub = isBrk ? '股票市值' : data.unsettled.get(a.id) ? `待交割 ${fmt(data.unsettled.get(a.id), a.currency, { sign: true })}` : null;
+    const sub = isBrk ? '股票市值' : data.unsettled.get(a.id) ? `待交割 ${fmt(data.unsettled.get(a.id), a.currency, { sign: true })}` : a.type === 'friends_owe' ? '不計入淨資產' : null;
     return (
       <button key={a.id} type="button" className="pk-acc" onClick={() => go('account', a.id)}>
         <Cute name={accountIcon(a)} />

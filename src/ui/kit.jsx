@@ -69,6 +69,8 @@ const PATHS = {
   arrowUp: 'M12 19V5m-6 6 6-6 6 6',
   arrowLeft: 'M19 12H5m6-6-6 6 6 6',
   arrowDown: 'M12 5v14m-6-6 6 6 6-6',
+  pie: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.4A9 9 0 0 1 20.6 8H16z',
+  userplus: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0M19 8v6m-3-3h6',
   layers: 'm12 3 9 5-9 5-9-5zm-9 9 9 5 9-5M3 16l9 5 9-5',
   car: 'M4 16v-4l2-5h12l2 5v4zM4 16v3h3v-3m10 0v3h3v-3M4 12h16M7.5 14h.01M16.5 14h.01',
   gas: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3',

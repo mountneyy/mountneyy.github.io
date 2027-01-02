@@ -45,7 +45,7 @@ export default function Worth() {
   const groups = useMemo(() => {
     const m = new Map();
     for (const r of data.worth.rows) {
-      if (!inc && r.account.type === 'brokerage') continue;
+      if (r.off || (!inc && r.account.type === 'brokerage')) continue;
       const g = m.get(r.account.type) ?? { type: r.account.type, total: 0, rows: [] };
       g.total += r.twd; g.rows.push(r); m.set(r.account.type, g);
     }

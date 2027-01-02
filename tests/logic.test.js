@@ -321,6 +321,21 @@ describe('淨資產', () => {
   });
 });
 
+describe('應收款不計入淨資產', () => {
+  const accounts = [{ id: 'b', type: 'bank', currency: 'TWD', opening_balance: 10000 }, { id: 'fo', type: 'friends_owe', currency: 'TWD', opening_balance: 0 }];
+  const fx = makeFx([]); const txn = (o) => ({ fx_rate: 1, to_fx_rate: 1, occurred_at: at('2026-10-15T10:00:00'), ...o });
+  const lend = txn({ type: 'transfer', account_id: 'b', amount: 800, to_account_id: 'fo', to_amount: 800 });
+  const paid = txn({ type: 'transfer', account_id: 'fo', amount: 800, to_account_id: 'b', to_amount: 800, occurred_at: at('2026-11-02T10:00:00') });
+  test('代墊出去就少，收回來才加回；應收款列得出來但不加總', () => {
+    const nw = netWorth({ accounts, balances: computeBalances(accounts, [lend]), fx });
+    expect(nw.total).toBe(9200); expect(nw.rows.find((r) => r.account.id === 'fo')).toMatchObject({ twd: 800, off: true });
+    expect(netWorth({ accounts, balances: computeBalances(accounts, [lend, paid]), fx }).total).toBe(10000);
+  });
+  test('走勢圖跟現在的數字同一個算法', () => {
+    expect(netWorthSeries({ accounts, txns: [lend, paid], monthKeys: ['2026-10', '2026-11'], fx, now: new Date('2026-11-24T12:00:00') }).map((x) => x.total)).toEqual([9200, 10000]);
+  });
+});
+
 describe('從 CW 匯入', () => {
   const csv = '﻿日期,類別,主分類,子分類,帳戶,專案,金額,匯率,小計,更新時間,地址,發票號碼,轉帳,備註\r\n'
     + '2023/10/29,支出,飲食,早餐,現金,,85,1,85,2023/10/29 08:00,台北市某路,AB12345678,,蛋餅\r\n'

@@ -1,42 +1,28 @@
-// 應收款：「應收款」帳戶按人分，誰還欠多少、哪幾筆；收回時一鍵記還款
-import { useMemo, useState } from 'react';
+// 個人分帳：「應收款」帳戶按人分，誰還欠多少、哪幾筆；收回時一鍵記還款
+import { useState } from 'react';
 import { remember, useLedger } from '../store.jsx';
-import { Field, Icon, Section, Sheet, Tile, go, useAction } from '../ui/kit.jsx';
+import { Field, Icon, Section, Sheet, Tile, useAction } from '../ui/kit.jsx';
 import { AccountSelect } from '../ui/pickers.jsx';
 import { TxnList } from '../ui/TxnList.jsx';
 import { localDate } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
-import { NO_NAME, friendBalances } from '../lib/friends.js';
-import { readTrips } from '../lib/trips.js';
+import { NO_NAME } from '../lib/friends.js';
 
-/** 誰欠我、我欠誰（「分帳與欠款」頁的一段）。旅行和分帳本的在那邊結，點了直接過去 */
-export function FriendCards() {
+/** 個人：誰欠我、我欠誰。群組的在群組頁結，不列在這裡 */
+export function FriendCards({ people }) {
   const { data } = useLedger();
   const [open, setOpen] = useState(null);
   const [showDone, setShowDone] = useState(false);
   const [naming, setNaming] = useState(null);
   const [settle, setSettle] = useState(null);
   const fo = data.friendsOwe;
-  const people = useMemo(() => (fo ? friendBalances(data.transactions, fo.id) : []), [data.transactions, fo]);
   if (!fo) return null;
 
   const owing = people.filter((p) => Math.abs(p.balance) >= 0.005);
   const theirs = owing.filter((p) => p.balance > 0); const mine = owing.filter((p) => p.balance < 0);
   const done = people.filter((p) => Math.abs(p.balance) < 0.005);
-  const bookOf = (p) => !p.noName && (data.settings.splitBooks ?? []).find((b) => b.name === p.name);
   const card = (p) => {
     const k = p.key ?? p.name;
-    const book = bookOf(p);
-    if (book) {
-      const trip = readTrips(data.settings).find((t) => t.book === book.token);
-      return (
-        <div key={k} className="list"><button type="button" className="item" onClick={() => (trip ? go('trips', trip.id) : go('split', book.token))}>
-          <Tile name={trip ? 'plane' : 'people'} round size={40} />
-          <div className="main"><div className="title">{p.name}</div><div className="sub">{p.balance > 0 ? '待收款' : '待還款'}</div></div>
-          <b className={`num ${p.balance < 0 ? 'expense' : 'income'}`}>{fmt(Math.abs(p.balance))}</b><Icon name="chev" className="chev" />
-        </button></div>
-      );
-    }
     return (
     <div key={k} className="card friend">
       <button type="button" className="friend-head" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
@@ -58,7 +44,6 @@ export function FriendCards() {
     );
   };
 
-  if (!people.length) return null;
   return (
     <>
       {theirs.length > 0 && <Section title="待收款"><div className="stack">{theirs.map(card)}</div></Section>}
@@ -68,7 +53,7 @@ export function FriendCards() {
         {done.length > 0 && <button className="link small" style={{ justifySelf: 'start' }} onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已結清（{done.length}）</button>}
         {showDone && done.map(card)}
       </div>
-      {naming && <NameSheet p={naming} known={people.filter((x) => !x.noName && !bookOf(x)).map((x) => x.name)} onClose={() => setNaming(null)} />}
+      {naming && <NameSheet p={naming} known={people.filter((x) => !x.noName).map((x) => x.name)} onClose={() => setNaming(null)} />}
       {settle && <SettleSheet p={settle} onClose={() => setSettle(null)} />}
     </>
   );

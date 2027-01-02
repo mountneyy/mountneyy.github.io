@@ -22,7 +22,7 @@ export function useMoreLinks() {
     ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳可獲得瓜子'],
     ['transactions', 'doc', '明細', '搜尋與篩選所有交易'],
     ['bills', 'receipt', '固定收支', due ? `${due} 筆即將到期` : '帳單、訂閱、保險、稅金'],
-    ['people', 'people', '分帳與欠款', owe > 0 ? `待收 ${owe.toLocaleString()}` : '旅行、分帳、代墊款'],
+    ['people', 'people', '分帳', owe > 0 ? `待收 ${owe.toLocaleString()}` : owe < 0 ? `待還 ${(-owe).toLocaleString()}` : '旅行、室友、聚餐、代墊款'],
     ['budget', 'wallet', '預算與目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月預算、儲蓄目標'],
     ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`]]),
     ['year', 'calendar', '年度回顧', '年度收支分析'],
@@ -53,7 +53,7 @@ export const FilesHub = () => <Hub title="匯入與匯出" links={[['invoices', 
 
 export function More() {
   const links = new Map(useMoreLinks().map((l) => [l[0], l]));
-  const groups = [['', ['hamster']], ['', ['transactions', 'bills', 'people', 'budget', 'stocks', 'year']], ['', ['auto', 'templates', 'categories', 'files', 'settings']]];
+  const groups = [['', ['hamster']], ['', ['people', 'transactions', 'bills', 'budget', 'stocks', 'year']], ['', ['auto', 'templates', 'categories', 'files', 'settings']]];
   return (
     <Page title="更多">
       {groups.map(([label, keys]) => (

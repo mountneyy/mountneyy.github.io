@@ -10,6 +10,12 @@ export function tripState(t, today) {
   if (today > t.to) return { s: 'after', n: 0 };
   return { s: 'now', n: Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${t.from}T00:00:00Z`)) / 864e5) + 1 };
 }
+const short = (d, today) => `${d.slice(0, 4) !== today.slice(0, 4) ? `${d.slice(0, 4)}/` : ''}${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+/** 「1/13–1/19 · 11 天後出發」 */
+export function tripLine(t, today) {
+  const s = tripState(t, today);
+  return `${short(t.from, today)}–${short(t.to, t.from)} · ${s.s === 'before' ? (s.n === 1 ? '明天出發' : `${s.n} 天後出發`) : s.s === 'now' ? `第 ${s.n} 天` : `共 ${tripDays(t)} 天`}`;
+}
 const spend = (t) => t.type === 'expense' || !!t.refund_of;
 /** 這趟接的分帳本裡，記過的那些 id（交易的 group_id） */
 export function tripLinks(settings, trip) {

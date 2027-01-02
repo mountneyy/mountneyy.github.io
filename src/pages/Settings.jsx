@@ -355,6 +355,7 @@ export function Settings({ arg }) {
         <div className="card form">
           <Switch label="本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
           <Switch label="淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
+          <Switch label="分帳" checked={s.homeShowSplit !== false} onChange={(v) => upd({ homeShowSplit: v })} />
           <Switch label="範本" checked={s.homeShowTemplates} onChange={(v) => upd({ homeShowTemplates: v })} />
           <Switch label="預算" checked={s.homeShowBudget} onChange={(v) => upd({ homeShowBudget: v })} />
           {hasStocks && <Switch label="今日股票" hint="持有股票時顯示" checked={s.homeShowStocks !== false} onChange={(v) => upd({ homeShowStocks: v })} />}
@@ -468,7 +469,7 @@ export function Privacy({ standalone, onClose }) {
         <li>資料以加密方式傳輸。金額、備註、名稱等記帳內容另外加密儲存；日期、收支類型等欄位為運作所需，不另加密。</li>
         <li>每個帳號只能存取自己的資料。以上是註冊後的做法；不註冊時，帳本由你手機的螢幕鎖保護。</li>
         <li>管理者僅在維護服務、協助你處理問題，或依法律要求時，才會存取必要的資料。</li>
-        <li>共用分帳本以連結分享，拿到連結的人都能查看和修改，請只傳給一起分帳的人。</li>
+        <li>分帳群組以連結分享，拿到連結的人都能查看和修改，請只傳給一起分帳的人。</li>
       </ul>
       <h3>你的權利</h3>
       <p>你可以隨時對自己的資料：</p>
@@ -484,7 +485,7 @@ export function Privacy({ standalone, onClose }) {
       <ul>
         <li>不註冊的帳本不會自動備份。移除 App、清除瀏覽器資料或換手機前，請先在「設定」備份。</li>
         <li>註冊的資料會定期備份，備份保留 30 天。</li>
-        <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的共用分帳本會保留給其他成員。</li>
+        <li>刪除帳號後，資料會立即移除，備份中的資料於 35 天內清除。你建立的分帳群組會保留給其他成員。</li>
       </ul>
       <h3>未成年人</h3>
       <p>未滿 18 歲，請先讓家長或監護人看過本頁並同意，再註冊使用。</p>

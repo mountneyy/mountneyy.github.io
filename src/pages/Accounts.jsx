@@ -169,7 +169,7 @@ export default function Accounts() {
     const twd = data.worth.rows.find((r) => r.account.id === a.id)?.twd;
     return (
       <Item key={a.id} title={a.name} left={<Tile name={accountIcon(a)} tone={a.type === 'friends_owe' ? 'income' : a.type === 'credit_card' || a.type === 'loan' ? 'expense' : ''} />}
-        sub={isBrk ? '股票市值' : data.unsettled.get(a.id) ? `待交割 ${fmt(data.unsettled.get(a.id), a.currency, { sign: true })}` : a.currency !== 'TWD' ? a.currency : null}
+        sub={isBrk ? '股票市值' : data.unsettled.get(a.id) ? `待交割 ${fmt(data.unsettled.get(a.id), a.currency, { sign: true })}` : a.type === 'friends_owe' ? '不計入淨資產' : a.currency !== 'TWD' ? a.currency : null}
         value={<Money value={native} currency={a.currency} className={native < 0 ? 'expense' : ''} balance />}
         valueSub={a.currency !== 'TWD' && twd != null ? `≈ ${bal(fmt(twd))}` : null}
         onClick={() => go('account', a.id)} />

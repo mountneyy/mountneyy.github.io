@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
 import { Cute, Icon, addOverride, Seg, Sheet, Tile, accountIcon, categoryIcon, go, useAction, useBal, usePink, useUI } from './kit.jsx';
 import { AccountSelect, CategoryPicker } from './pickers.jsx';
-import { AddToBook } from '../pages/SplitBook.jsx';
+import { AddToBook, BookItem } from '../pages/SplitItem.jsx';
 import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
 import { addDays, fromInputDateTime, localDate, toInputDateTime, todayStr } from '../lib/dates.js';
 import { activeTrip, readTrips } from '../lib/trips.js';
 import { catOfNames } from '../lib/splitbook.js';
+import { typeOf } from '../lib/grouplist.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
 import { canPay, costRate, foreignFeeOf, foreignToTwd, shareOut, splitGroupOf, spreadMonthLabel } from '../lib/ledger.js';
@@ -53,21 +54,22 @@ function MiniAmount({ label, expr, active, onFocus, currency, placeholder = '0',
   );
 }
 
-/** 點到分帳的其中一筆，打開的是整筆分帳；分帳本裡的要回分帳本改 */
+/** 點到分帳的其中一筆，打開的是整筆分帳；群組裡的要回群組改 */
 export default function EntrySheet(props) {
-  const { data } = useLedger();
+  const { data, backend, user } = useLedger();
   const [opened] = useState(() => {
     const t = props.original; const st = data.settings;
     if (!t?.group_id) return {};
     const trips = readTrips(st);
     const book = (st.splitBooks ?? []).find((b) => (b.rec ?? []).includes(t.group_id) || b.sig?.[t.group_id]);
     const local = (st.splitGroups ?? []).find((g) => [...(g.expenses ?? []), ...(g.settles ?? [])].some((e) => e.id === t.group_id));
-    if (book) { const trip = trips.find((x) => x.book === book.token); return { home: { name: book.name, to: trip ? ['trips', trip.id] : ['split', book.token] } }; }
+    if (book) { const trip = trips.find((x) => x.book === book.token); return { home: { name: book.name, token: book.token, to: trip ? ['trips', trip.id] : ['split', book.token] } }; }
     if (local) return { home: { name: local.name, to: ['group', local.id] } };
     const whole = splitGroupOf(t, data.transactions, data.friendsOwe?.id);
     return whole ? { whole } : {};
   });
-  return <EntryForm {...props} original={opened.whole?.original ?? props.original} whole={opened.whole} home={opened.home} />;
+  const form = <EntryForm {...props} original={opened.whole?.original ?? props.original} whole={opened.whole} home={opened.home} />;
+  return opened.home?.token && backend?.split && !user?.demo ? <BookItem token={opened.home.token} id={props.original.group_id} to={opened.home.to} fallback={form} onClose={() => props.onClose(true)} /> : form;
 }
 
 /** 打開時每個人填了多少：剛好平分的留空（改總額會跟著重分），不一樣的帶原本的金額 */
@@ -84,7 +86,7 @@ function splitInit(whole, src) {
 function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const { data, actions, backend, user } = useLedger();
   const { confirm, toast, openEntry, prompt } = useUI();
-  const [toBook, setToBook] = useState(null); // 要放進分帳本的內容
+  const [toBook, setToBook] = useState(null); // 要放進群組的內容 { books, draft }
   const [run, busy] = useAction();
   const { accById, settings } = data;
   const feeChild = original ? data.transactions.find((t) => t.parent_id === original.id) : null;
@@ -256,10 +258,12 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     if (shares.mine < 0 || shares.mates.some((v) => v < 0)) throw new Error('分攤金額合計超過總額');
     if (Math.abs(shares.diff) > 0.005) throw new Error(`分攤金額合計${shares.diff > 0 ? '少' : '多'} ${fmt(Math.abs(shares.diff), foreignPay ?? currency)}`);
   };
-  function buildForm() {
-    if (!(amount > 0)) throw new Error(split ? '請輸入總額' : '請輸入金額');
+  /** all＝不管分帳那塊，照整筆算（要放進群組時，怎麼分在那邊決定） */
+  function buildForm(all = false) {
+    const sp = split && !all; const other = byOther && !all;
+    if (!(amount > 0)) throw new Error(sp ? '請輸入總額' : '請輸入金額');
     if (!acc) throw new Error('請選擇帳戶');
-    if (type !== 'transfer' && !categoryId && !(split && !byOther && shares.mine === 0)) throw new Error('請選擇分類');
+    if (type !== 'transfer' && !categoryId && !(sp && !other && shares.mine === 0)) throw new Error('請選擇分類');
     if (type === 'transfer') {
       if (!toAcc) throw new Error('請選擇轉入帳戶');
       if (toAcc.id === acc.id) throw new Error('轉出與轉入帳戶不可相同');
@@ -279,8 +283,8 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     };
     if (foreignPay) Object.assign(form, { amount: twdAmount, fx_rate: 1, orig_currency: foreignPay, orig_amount: amount });
     if (whole) form.whole_split = true;
-    if (split && !data.friendsOwe) throw new Error('找不到「應收款」帳戶');
-    if (byOther) {
+    if (sp && !data.friendsOwe) throw new Error('找不到「應收款」帳戶');
+    if (other) {
       // 別人先付：只記我那份。還沒還他就掛在應收款（我欠他），已經還了就從帳戶扣
       if (!(myPart > 0)) throw new Error('我的分攤金額需大於 0');
       checkShares();
@@ -291,7 +295,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
         amount: !code ? myPart : Math.round(foreignPay ? (manual.twd ? (twdAmount * myPart) / amount : myPart * payRate) : myPart * Number(fxRate)),
         orig_currency: code, orig_amount: code ? myPart : null,
       });
-    } else if (split) {
+    } else if (sp) {
       checkShares();
       if (!shares.mates.some((v) => v > 0)) throw new Error('其他人的分攤金額皆為 0，請關閉分帳');
       form.split = { mine: shares.mine };
@@ -389,7 +393,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   const people = useMemo(() => {
     const m = new Map();
     data.transactions.forEach((t) => { if (t.counterparty) m.set(t.counterparty, (m.get(t.counterparty) ?? 0) + 1); });
-    // 分帳本的名字也記在對象欄，不是人，不列
+    // 群組的名字也記在對象欄，不是人，不列
     const books = new Set([...(settings.splitBooks ?? []), ...(settings.splitGroups ?? [])].map((b) => b.name));
     return [...m].filter(([n]) => !books.has(n)).sort((a, b) => b[1] - a[1]).map(([n]) => n);
   }, [data.transactions, settings.splitBooks, settings.splitGroups]);
@@ -438,10 +442,22 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
   // 正在填的那格不要被鍵盤蓋住
   useEffect(() => { if (active === 'mine' || active?.startsWith('p_')) { const t = setTimeout(() => splitRef.current?.querySelector('.mini-amount.active')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); return () => clearTimeout(t); } return undefined; }, [active]);
   const paidBtn = (m, name) => <button type="button" className="sp-state" aria-pressed={!!m.paid} aria-label={`${m.name.trim() || name}已還款`} onClick={() => togglePaid(m)}><i><Icon name="check" /></i>已還款</button>;
+  // 可以放進去的群組（還沒分過、不是還款或退款）
+  const intoBooks = backend?.split && !user?.demo && !home && !whole && type === 'expense' && !spread && !refunded.length && !original?.group_id && !original?.refund_of && !original?.parent_id && acc && acc.type !== 'friends_owe'
+    ? (settings.splitBooks ?? []).filter((x) => x.me).map((x) => ({ ...x, type: readTrips(settings).some((t) => t.book === x.token) ? 'trip' : x.type })) : [];
   const splitBlock = (
     <>
       {split && (
         <div className="formlist sp" ref={splitRef}>
+          {intoBooks.length > 0 && (
+            <div className="sp-pad sp-who">
+              <span className="lbl">分帳方式</span>
+              <div className="chips wrap" role="group" aria-label="分帳方式">
+                <button type="button" className="chip" aria-pressed>單筆</button>
+                {intoBooks.map((x) => <button key={x.token} type="button" className="chip opt" aria-pressed={false} onClick={() => shareIt([x])}><Icon name={typeOf(x.type).icon} />{x.name || '群組'}</button>)}
+              </div>
+            </div>
+          )}
           <div className="sp-pad"><Seg label="付款人" value={payer} onChange={(v) => { setPayer(v); setError(''); setMates((ms) => ms.map((m) => ({ ...m, paid: false }))); }} options={[{ value: 'me', label: '我付款' }, { value: 'other', label: '其他人付款' }]} /></div>
           <div className="sp-pad sp-who">
             <span className="lbl">分帳對象</span>
@@ -565,36 +581,36 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
 
   // 旅行中、有跟別人分帳：一起花的直接去那趟記，不用自己算
   const trip = !original && !initial.pending_item_id && !initial.repeat && type === 'expense' ? activeTrip(settings, todayStr()) : null;
-  // 刷卡記好的（或待確認的）直接放進分帳本：金額、帳戶、時間照原本的，原本那筆換成我的部分，不會記兩次
-  const shareBooks = backend?.split && !user?.demo && (original || initial.pending_item_id) && !home && type === 'expense' && !split && !spread && !refunded.length
-    && !original?.group_id && !original?.refund_of && !original?.parent_id && acc && acc.type !== 'friends_owe' ? settings.splitBooks ?? [] : [];
-  function shareIt() {
+  // 直接放進群組：金額、帳戶、時間照原本的；已經記好的，原本那筆換成我的部分，不會記兩次
+  const shareBooks = (original || initial.pending_item_id) && !split ? intoBooks : [];
+  function shareIt(books) {
     let form;
-    try { form = buildForm(); } catch (e) { setError(e.message); return; }
-    setError('');
+    try { form = buildForm(true); } catch (e) { setError(e.message); return; }
+    setError(''); setActive(null);
     const names = []; for (let n = data.tree.byId.get(form.category_id); n; n = n.parent_id ? data.tree.byId.get(n.parent_id) : null) names.push(n.name);
-    setToBook({
+    setToBook({ books, draft: {
       title: (form.note.trim() || names[0] || '').split('\n')[0].slice(0, 60), cat: catOfNames(names), catId: form.category_id, date: localDate(form.occurred_at),
       currency: form.orig_currency ?? currency, amount: form.orig_amount ?? form.amount, acc: form.account_id,
       ...(form.orig_currency ? { twd: form.amount, feePct } : {}),
       plan: { at: form.occurred_at, exc: form.is_exception, pendingId: form.pending_item_id ?? null, replace: original ? [original.id] : [] },
-    });
+    } });
   }
+  const tripBook = trip?.book && intoBooks.find((x) => x.token === trip.book);
   const tripRow = home ? (
     <button type="button" className="notice row-flex split-notice" onClick={() => { onClose(false); go(...home.to); }}>
-      <span className="grow">此筆屬於分帳本「{home.name}」</span><b>前往修改</b><Icon name="chev" className="chev" />
+      <span className="grow">此筆屬於群組「{home.name}」</span><b>前往修改</b><Icon name="chev" className="chev" />
     </button>
   ) : shareBooks.length ? (
-    <button type="button" className="notice row-flex split-notice" onClick={shareIt}>
-      <span className="grow">{shareBooks.length === 1 ? `分帳本「${shareBooks[0].name || '分帳本'}」` : '分帳'}</span><b>加入分帳本</b><Icon name="chev" className="chev" />
+    <button type="button" className="notice row-flex split-notice" onClick={() => shareIt(shareBooks)}>
+      <span className="grow">{shareBooks.length === 1 ? `群組「${shareBooks[0].name || '群組'}」` : '和群組分帳'}</span><b>加入群組</b><Icon name="chev" className="chev" />
     </button>
-  ) : trip?.book && (
-    <button type="button" className="notice row-flex split-notice" onClick={() => { addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
-      <span className="grow">旅行「{trip.name}」</span><b>加入分帳本</b><Icon name="chev" className="chev" />
+  ) : tripBook && !split && (
+    <button type="button" className="notice row-flex split-notice" onClick={() => { if (amount > 0) { shareIt([tripBook]); return; } addOverride.want = trip.id; onClose(false); go('trips', trip.id); }}>
+      <span className="grow">群組「{trip.name}」</span><b>加入群組</b><Icon name="chev" className="chev" />
     </button>
   );
 
-  if (toBook) return <AddToBook books={shareBooks} draft={toBook} onClose={() => setToBook(null)} onDone={() => { onSaved?.(); onClose(true); }} />;
+  if (toBook) return <AddToBook books={toBook.books} draft={toBook.draft} onClose={() => setToBook(null)} onDone={() => { onSaved?.(); onClose(true); }} />;
 
   if (pink) {
     const kind = type === 'transfer' ? 'expense' : type;

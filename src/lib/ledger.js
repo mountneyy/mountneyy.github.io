@@ -117,8 +117,11 @@ export function monthlyTrend(txns, accById, monthKeys, includeExceptions = true)
   }));
 }
 
+/** 應收款是別人還沒給的錢，不在自己手上：看得到，但不算進淨資產（欠別人的也一樣） */
+export const inWorth = (a) => !a.hidden && a.type !== 'friends_owe';
+
 /**
- * 淨資產：未隱藏帳戶的餘額換成台幣；證券戶用股票市值取代帳上餘額。
+ * 淨資產：未隱藏帳戶的餘額換成台幣；證券戶用股票市值取代帳上餘額。應收款列出來但不加總（off）。
  * stockValue: Map(證券戶 id → { twd, native })
  */
 export function netWorth({ accounts, balances, fx, stockValue }) {
@@ -137,20 +140,19 @@ export function netWorth({ accounts, balances, fx, stockValue }) {
       const rate = fx.latest(a.currency);
       if (rate == null) { missingRate.push(a); twd = 0; } else twd = native * rate;
     }
-    total += twd;
-    rows.push({ account: a, native: round2(native), twd: round2(twd) });
+    const off = !inWorth(a); if (!off) total += twd;
+    rows.push({ account: a, native: round2(native), twd: round2(twd), ...(off ? { off } : {}) });
   }
   return { total: round2(total), rows, missingRate };
 }
 
-/** 每月月底的淨資產（最多到今天） */
 /**
  * 每月月底淨資產。證券戶：有股票紀錄之後用市值；第一筆股票紀錄之前（例如只記了今天的期初持股），
  * 用帳上金額（轉進去的錢＝成本）代替，不然以前的月份會像是錢憑空不見。
  * stockStart: Map(證券戶 id → 第一筆股票紀錄日期)
  */
 export function netWorthSeries({ accounts, txns, monthKeys, fx, stockValueAt, now = new Date(), includeStocks = true, stockStart = null }) {
-  const visible = accounts.filter((a) => !a.hidden);
+  const visible = accounts.filter(inWorth);
   const bal = new Map(accounts.map((a) => [a.id, Number(a.opening_balance) || 0]));
   const sorted = sortByTime(txns);
   let p = 0;

@@ -23,7 +23,7 @@ export function NotifySync() {
       try {
         const sub = await currentSub(); if (!sub) return;
         const book = {};
-        for (const b of (s.splitBooks ?? []).slice(-50)) book[(await bookKeys(b.token)).lookup] = b.name ?? '分帳本';
+        for (const b of (s.splitBooks ?? []).slice(-50)) book[(await bookKeys(b.token)).lookup] = b.name ?? '群組';
         await savePlan({ bill, book });
         if (!saved.current) { await push.on(sub.toJSON()); saved.current = true; }
         await push.sync({ bill_days: Object.keys(bill), books: Object.keys(book) });

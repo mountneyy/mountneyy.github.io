@@ -65,7 +65,7 @@ self.addEventListener('push', (e) => {
     const lines = []; let url = '#home';
     if (m.hi) lines.push('通知已開啟', '有提醒事項時，會於每晚 8:35 通知，每日最多一則。');
     if (m.bill) { lines.push(plan.bill?.[m.d] ?? '有帳單即將到期'); url = '#bills'; }
-    for (const [k, n] of Object.entries(m.trips ?? {})) { lines.push(plan.book?.[k] ? `「${plan.book[k]}」新增 ${n} 筆花費` : `分帳本新增 ${n} 筆花費`); if (url === '#home') url = '#people'; }
+    for (const [k, n] of Object.entries(m.trips ?? {})) { lines.push(plan.book?.[k] ? `「${plan.book[k]}」新增 ${n} 筆花費` : `群組新增 ${n} 筆花費`); if (url === '#home') url = '#people'; }
     if (m.none) lines.push('今天還沒記帳，阿山在等你');
     if (m.err) lines.push(`過去 24 小時有 ${m.err} 種程式錯誤，可請 Claude 查看`);
     if (!lines.length) lines.push('開啟 Mountney 查看');
