@@ -36,3 +36,14 @@ export function splitOwes(people, groups) {
   for (const g of groups) if (g.local && !byGroup.has(g.id)) byGroup.set(g.id, groupNets(g.local)[ME] ?? 0);
   return { byGroup, persons };
 }
+
+/** 中文跟英文名字中間留一格：「小明要還我」「Amy 要還我」 */
+const glue = (a, b) => (/[\w)]$/.test(a) || /^[\w(]/.test(b) ? `${a} ${b}` : `${a}${b}`);
+/** 名字接動詞，例如「我付」「Amy 付」 */
+export const nameDo = (name, verb) => glue(String(name ?? '').trim(), verb);
+/** 誰要還誰，整個 app 同一種說法。v＞0＝別人要還我；names 沒給就只寫方向 */
+export function oweText(v, names = []) {
+  const ns = names.map((n) => String(n ?? '').trim()).filter(Boolean); const who = ns.length > 2 ? `${ns.length} 人` : ns.join('、');
+  if (v > 0) return who ? glue(who, '要還我') : '要還我';
+  return who ? glue('我要還', who) : '我要還';
+}

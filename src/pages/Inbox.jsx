@@ -25,7 +25,7 @@ export default function Inbox() {
   useEffect(() => { if (api) api.list().then(setTokens).catch(() => setTokens([])); }, [api]);
 
   if (user.demo || !api) {
-    return <Page title="iPhone 捷徑" onBack={() => back('auto')}><div className="card">登入後即可使用此功能。</div></Page>;
+    return <Page title="iPhone 捷徑" onBack={() => back('settings')}><div className="card">登入後即可使用此功能。</div></Page>;
   }
 
   async function create(label) {
@@ -46,7 +46,7 @@ export default function Inbox() {
   const body = JSON.stringify({ token: fresh?.token ?? '記帳碼', item: { amount: '金額', category: '分類', note: '備註' } });
 
   return (
-    <Page title="iPhone 捷徑" onBack={() => back('auto')}>
+    <Page title="iPhone 捷徑" onBack={() => back('settings')}>
       <Section title="功能說明">
         <div className="card small">
           對 Siri 說「<b>記一筆</b>」，輸入金額並選擇分類即可記帳，無需開啟 App。無法對應分類時，會列入首頁「待確認」。

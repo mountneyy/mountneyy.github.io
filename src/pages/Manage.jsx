@@ -1,70 +1,61 @@
-// 「更多」選單，以及範本、固定收支、分類的管理頁
+// 「功能」頁，以及範本、固定收支、分類的管理頁
 import { useMemo, useState } from 'react';
 import { useLedger } from '../store.jsx';
-import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useUI, Tile, categoryIcon, IconPicker } from '../ui/kit.jsx';
+import { Empty, Field, Group, Icon, Item, MoveButtons, Money, Page, Section, Seg, Sheet, Toggle, back, go, useAction, useUI, Tile, categoryIcon, IconPicker, useBal } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { exceptionSource, parentOptions, validateCategory } from '../lib/categories.js';
 import { SplitFields, SplitRow, normSplit, splitError } from '../ui/SplitRule.jsx';
 import { describe, nextDate, splitMine, UNIT_LABEL } from '../lib/recurring.js';
 import { currentBill, dueBills, readBills, shortDate } from '../lib/bills.js';
 import { TXN_LABEL } from '../lib/ledger.js';
+import { oweText } from '../lib/grouplist.js';
 import { todayStr } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 
-/** 「更多」的項目：[頁面, 圖示, 名稱, 小字]。性質一樣的放同一頁，入口越少越好找 */
-export function useMoreLinks() {
+/**
+ * 「功能」的項目：[頁面, 圖示, 名稱, 現在的狀況, 要不要注意]。
+ * 只放會拿來用的；設一次就好的（分類、刷卡自動記帳、匯入、外觀…）都在「設定」，兩邊不重複，才不會分不清楚在哪一頁
+ */
+export function useFeatures() {
   const { data, user } = useLedger();
-  const today = todayStr();
+  const bal = useBal(); const today = todayStr();
   const bills = readBills(data.settings).filter((b) => !b.ended);
   const due = dueBills(bills.map((b) => currentBill(b, { accById: data.accById, txns: data.transactions }, today)), today).length;
   const fo = data.friendsOwe; const owe = fo ? Math.round(data.balances.get(fo.id) ?? 0) : 0;
+  const total = Number(data.settings.budget?.total) || 0;
   return [
+    ['people', 'people', '分帳', owe ? `${oweText(owe)} ${bal(fmt(Math.abs(owe)))}` : '旅行、室友、聚餐'],
+    ['transactions', 'doc', '明細', '搜尋所有交易'],
+    ['bills', 'receipt', '固定收支', due ? `${due} 筆即將到期` : '帳單、訂閱、保險', due > 0],
+    ['budget', 'wallet', '預算與目標', total ? `每月 ${bal(fmt(total))}` : '每月預算、儲蓄'],
+    ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', data.holdings.length ? `${data.holdings.length} 檔持股` : '持股與損益']]),
+    ['year', 'calendar', '年度回顧', '全年收支分析'],
     ['hamster', 'paw', '養倉鼠', data.settings.hamster ? `瓜子 ${data.settings.hamster.seeds}` : '記帳可獲得瓜子'],
-    ['transactions', 'doc', '明細', '搜尋與篩選所有交易'],
-    ['bills', 'receipt', '固定收支', due ? `${due} 筆即將到期` : '帳單、訂閱、保險、稅金'],
-    ['people', 'people', '分帳', owe > 0 ? `待收 ${owe.toLocaleString()}` : owe < 0 ? `待還 ${(-owe).toLocaleString()}` : '旅行、室友、聚餐、代墊款'],
-    ['budget', 'wallet', '預算與目標', data.settings.budget?.total ? `每月 ${Number(data.settings.budget.total).toLocaleString()}` : '每月預算、儲蓄目標'],
-    ...(user.device && !data.accounts.some((a) => a.type === 'brokerage') ? [] : [['stocks', 'stock', '股票', `${data.holdings.length} 檔持股`]]),
-    ['year', 'calendar', '年度回顧', '年度收支分析'],
-    user.device ? ['templates', 'bolt', '範本', '常用交易一鍵記帳'] : ['auto', 'bolt', '快速記帳', '刷卡自動記帳、捷徑、範本'],
-    ['categories', 'tag', '分類', '新增、改名、排序'],
-    ['files', 'upload', '匯入與匯出', '電子發票、CWMoney、CSV'],
-    ['settings', 'gear', '設定', user.demo ? '範例' : user.device ? '備份、外觀' : user.email],
   ];
 }
+export const GearButton = ({ className = 'iconbtn' }) => <button type="button" className={className} aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>;
 
-/** 只有幾個連結的小頁 */
-function Hub({ title, links }) {
+/** 功能：大方格，跟「設定」的直條清單一眼就分得出來 */
+export function Features() {
+  const list = useFeatures(); const pet = list.find((l) => l[0] === 'hamster');
   return (
-    <Page title={title} onBack={() => back('more')}>
-      <div className="list">{links.map(([href, icon, name, sub]) => <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={name} sub={sub} chevron />)}</div>
+    <Page title="功能" right={<GearButton />}>
+      <div className="feats">
+        {list.filter((l) => l !== pet).map(([href, icon, title, sub, warn]) => (
+          <a key={href} href={`#${href}`} className="feat"><Tile name={icon} size={46} /><b>{title}</b><span className={`num ${warn ? 'warn' : ''}`}>{sub}</span></a>
+        ))}
+        <a href="#hamster" className="feat wide"><img src="./hamster/a_idle_1.webp" alt="" /><span><b>{pet[2]}</b><span>{pet[3]}</span></span><Icon name="chev" className="chev" /></a>
+      </div>
     </Page>
   );
 }
-export function AutoHub() {
-  const { data } = useLedger();
-  return <Hub title="快速記帳" links={[
-    ['cards', 'card', '刷卡自動記帳', '由銀行通知自動建立'],
-    ['inbox', 'phone', 'iPhone 捷徑', '使用 Siri 記帳'],
-    ['templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常用交易一鍵記帳'],
-  ]} />;
-}
-export const FilesHub = () => <Hub title="匯入與匯出" links={[['invoices', 'receipt', '匯入電子發票', '找出漏記的消費、補上品項'], ['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '可用 Excel 開啟']]} />;
 
-export function More() {
-  const links = new Map(useMoreLinks().map((l) => [l[0], l]));
-  const groups = [['', ['hamster']], ['', ['people', 'transactions', 'bills', 'budget', 'stocks', 'year']], ['', ['auto', 'templates', 'categories', 'files', 'settings']]];
+/** 匯入與匯出：只有幾個連結的小頁 */
+export function FilesHub() {
+  const links = [['invoices', 'receipt', '匯入電子發票', '找出漏記的消費、補上品項'], ['import', 'upload', '從其他 App 匯入', 'CWMoney、Money+'], ['export', 'download', '匯出 CSV', '可用 Excel 開啟']];
   return (
-    <Page title="更多">
-      {groups.map(([label, keys]) => (
-        <Section key={keys[0]} title={label || undefined}>
-          <div className="list">
-            {keys.map((k) => links.get(k)).filter(Boolean).map(([href, icon, title, sub]) => (
-              <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={title} sub={sub || undefined} chevron />
-            ))}
-          </div>
-        </Section>
-      ))}
+    <Page title="匯入與匯出" onBack={() => back('settings')}>
+      <div className="list">{links.map(([href, icon, name, sub]) => <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={name} sub={sub} chevron />)}</div>
     </Page>
   );
 }
@@ -124,7 +115,7 @@ export function Templates() {
   const list = [...data.templates].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'zh-Hant'));
   const ids = list.map((t) => t.id);
   return (
-    <Page title="範本" onBack={() => back('auto')} right={<>
+    <Page title="範本" onBack={() => back('settings')} right={<>
       {list.length > 1 && <button className="link" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '排序'}</button>}
       {!sorting && <button className="iconbtn" aria-label="新增範本" onClick={() => setEdit({})}><Icon name="plus" /></button>}
     </>}>
@@ -337,7 +328,7 @@ export function Categories() {
     ? <button className="iconbtn fold" aria-expanded={open.has(n.id)} aria-label={`${open.has(n.id) ? '收起' : '展開'}「${n.name}」`} onClick={() => toggle(n.id)}><Icon name="chev" /></button>
     : <span className="fold-gap" />);
   return (
-    <Page title="分類" onBack={() => back('more')} right={<>
+    <Page title="分類" onBack={() => back('settings')} right={<>
       <button className="link" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '排序'}</button>
       {!sorting && <button className="iconbtn" aria-label="新增分類" onClick={() => setEdit({ kind })}><Icon name="plus" /></button>}
     </>}>

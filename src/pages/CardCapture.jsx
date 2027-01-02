@@ -320,7 +320,7 @@ export default function CardCapture({ arg }) {
   const cards = data.accounts.filter((a) => isCard(a) && (a.type === 'credit_card' || (a.card_keys ?? []).length));
 
   return (
-    <Page title="刷卡自動記帳" onBack={() => back('auto')}>
+    <Page title="刷卡自動記帳" onBack={() => back('settings')}>
       {api && tokens == null ? <p className="center muted">載入中…</p> : lastUsed ? (
         <>
           <div className={`card cap-state ${quiet ? 'warn' : ''}`}><span className="cap-dot"><Icon name={quiet ? 'bell' : 'check'} /></span>

@@ -7,6 +7,7 @@ import { TxnList } from '../ui/TxnList.jsx';
 import { localDate } from '../lib/dates.js';
 import { fmt } from '../lib/money.js';
 import { NO_NAME } from '../lib/friends.js';
+import { oweText } from '../lib/grouplist.js';
 
 /** 個人：誰欠我、我欠誰。群組的在群組頁結，不列在這裡 */
 export function FriendCards({ people }) {
@@ -46,10 +47,10 @@ export function FriendCards({ people }) {
 
   return (
     <>
-      {theirs.length > 0 && <Section title="待收款"><div className="stack">{theirs.map(card)}</div></Section>}
-      {mine.length > 0 && <Section title="待還款"><div className="stack">{mine.map(card)}</div></Section>}
+      {theirs.length > 0 && <Section title={oweText(1)}><div className="stack">{theirs.map(card)}</div></Section>}
+      {mine.length > 0 && <Section title={oweText(-1)}><div className="stack">{mine.map(card)}</div></Section>}
       <div className="stack">
-        {!owing.length && <div className="card small muted center">目前沒有待收或待還款項</div>}
+        {!owing.length && <div className="card small muted center">已全部結清</div>}
         {done.length > 0 && <button className="link small" style={{ justifySelf: 'start' }} onClick={() => setShowDone(!showDone)}>{showDone ? '收起' : '顯示'}已結清（{done.length}）</button>}
         {showDone && done.map(card)}
       </div>

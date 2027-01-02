@@ -214,6 +214,15 @@ const ART = {
     <path d="M12 12h8.5a8.5 8.5 0 0 1-5.2 7.8z" {...s(C.mint)} />
     <circle cx="12" cy="12" r="3" {...s(C.white)} />
   </>,
+  trash: <>
+    <path d="M6 8h12l-1 11.2a1.6 1.6 0 0 1-1.6 1.3H8.6A1.6 1.6 0 0 1 7 19.2z" {...s(C.pink)} />
+    <path d="M9.5 5.5V4.4A1 1 0 0 1 10.5 3.5h3a1 1 0 0 1 1 1v1" {...s()} /><rect x="4" y="5.5" width="16" height="3" rx="1.3" {...s(C.white)} />
+    <path d="M10.3 12v5M13.7 12v5" {...s()} />
+  </>,
+  grid: <>
+    <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2" {...s(C.pink)} /><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2" {...s(C.yellow)} />
+    <rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2" {...s(C.blue)} /><rect x="13" y="13" width="7.5" height="7.5" rx="2.2" {...s(C.lav)} />
+  </>,
   more: <>
     <rect x="3" y="5" width="18" height="14" rx="3" {...s(C.lav)} />
     <circle cx="8" cy="12" r="1.2" {...s(C.white)} /><circle cx="12" cy="12" r="1.2" {...s(C.white)} /><circle cx="16" cy="12" r="1.2" {...s(C.white)} />
@@ -315,7 +324,7 @@ const ART = {
   </>,
 };
 // 外框寬一點、圓角大一點的「圖示」統一處理
-const ALIAS = { split: 'people', key: 'shield', trash: 'receipt', arrowUp: 'upload', arrowDown: 'download' };
+const ALIAS = { split: 'people', key: 'shield', arrowUp: 'upload', arrowDown: 'download' };
 
 const FALLBACK_TINT = ['#f7b6cb', '#acd8f6', '#fadf8f', '#a6e0c6', '#cdc6ea'];
 

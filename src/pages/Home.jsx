@@ -13,7 +13,8 @@ import { describe, splitMine } from '../lib/recurring.js';
 import { useBackupHealth } from '../ui/useBackup.js';
 import { expiringSoon } from '../lib/subscriptions.js';
 import { BILL_KINDS, billState, cardOwed, currentBill, dueBills, expiringPolicies, leftLabel, readBills, shortDate } from '../lib/bills.js';
-import { groupList } from '../lib/grouplist.js';
+import { GearButton } from './Manage.jsx';
+import { groupList, oweText } from '../lib/grouplist.js';
 import { activeTrip, tripDays, tripLinks, tripState, tripSummary } from '../lib/trips.js';
 import { lazyPage } from '../ui/lazy.jsx';
 import { HomeStocks } from './Stocks.jsx';
@@ -322,7 +323,7 @@ export function SplitHome() {
       <button type="button" className="item" onClick={() => go('people')}>
         <Tile name="people" size={34} />
         <div className="main"><div className="title">分帳</div><div className="sub">{names.length ? names.join('、') : has ? '單筆分帳與代墊款' : '旅行、室友、聚餐，自動算好誰該給誰'}</div></div>
-        {has && <div className="value"><b className={`num ${v > 0 ? 'income' : 'expense'}`}>{bal(fmt(Math.abs(v)))}</b><span className="sub">{v > 0 ? '待收' : '待還'}</span></div>}
+        {has && <div className="value"><b className={`num ${v > 0 ? 'income' : 'expense'}`}>{bal(fmt(Math.abs(v)))}</b><span className="sub">{oweText(v)}</span></div>}
         <Icon name="chev" className="chev" />
       </button>
     </div>
@@ -421,7 +422,7 @@ export default function Home() {
         <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', minWidth: 0, opacity: 0, WebkitAppearance: 'none', appearance: 'none' }} aria-label="選日期" />
       </label>
       <EyeButton />
-      <button className="iconbtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
+      <GearButton />
     </>}>
       <DeviceCards />
       <HomeNotices />

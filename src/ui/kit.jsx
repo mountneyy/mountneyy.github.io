@@ -16,6 +16,7 @@ const PATHS = {
   wallet: 'M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2Zm13 7h.01',
   plus: 'M12 5v14M5 12h14',
   chart: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
+  grid: 'M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM14 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM14 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z',
   more: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 12h.01M12 12h.01M16 12h.01',
   chev: 'm9 6 6 6-6 6',
   back: 'm15 6-6 6 6 6',
@@ -90,7 +91,7 @@ const PATHS = {
   baby: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM9 12h.01M15 12h.01M10 16a3 3 0 0 0 4 0M12 5a2 2 0 0 1 2-2',
   wrench: 'M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 3-3-3 3-3a5 5 0 0 0-2-2Z',
 };
-/** 圓角方塊裡的圖示（像「更多」清單左邊那種） */
+/** 圓角方塊裡的圖示（像清單左邊那種） */
 export function Tile({ name, tone = '', round = false, size }) {
   const pink = useContext(PinkCtx);
   if (pink) return <Cute name={name} size={size} />;

@@ -1,4 +1,4 @@
-// 粉紅主題的首頁（記帳本）、錢包、更多。功能跟原本的頁面一樣，只換版面。
+// 粉紅主題的首頁（記帳本）、錢包、功能。功能跟原本的頁面一樣，只換版面。
 import { DeviceCards } from '../ui/Local.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { useLedger, remember } from '../store.jsx';
@@ -7,7 +7,7 @@ import { TxnList } from '../ui/TxnList.jsx';
 import { BudgetCard } from './Budget.jsx';
 import { HomeNotices, PendingList, SplitHome, WorthCard } from './Home.jsx';
 import { AccountSheet, GoalsStrip } from './Accounts.jsx';
-import { useMoreLinks } from './Manage.jsx';
+import { GearButton, useFeatures } from './Manage.jsx';
 import { counts, twdOf, accountTypeLabel, orderedTypes } from '../lib/ledger.js';
 import { fmt } from '../lib/money.js';
 import { localDate, monthRange, parseYmd, shiftMonth, todayStr, daysInMonth, pad, tms } from '../lib/dates.js';
@@ -125,6 +125,7 @@ export function PinkHome() {
             <button type="button" aria-label="詳情" aria-pressed={mode === 'list'} onClick={() => setMode('list')}><Cute name="list" />{mode === 'list' && '詳情'}</button>
             <button type="button" aria-label="日曆" aria-pressed={mode === 'cal'} onClick={() => setMode('cal')}><Cute name="calendar" />{mode === 'cal' && '日曆'}</button>
           </div>
+          <GearButton className="pk-ibtn" />
         </div>
         <h1>{APP.name}{user.demo && <small>（範例）</small>}</h1>
       </header>
@@ -296,12 +297,12 @@ export function PinkAccounts() {
 }
 
 export function PinkMore() {
-  const links = useMoreLinks();
+  const links = useFeatures();
   return (
     <>
       <header className="pk-bar">
-        <h1>更多</h1>
-        <button className="pk-ibtn" aria-label="設定" onClick={() => go('settings')}><Icon name="gear" /></button>
+        <h1>功能</h1>
+        <GearButton className="pk-ibtn" />
       </header>
       <main className="pk-grid">
         {links.map(([href, icon, title, sub]) => (

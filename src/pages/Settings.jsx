@@ -338,7 +338,7 @@ export function Settings({ arg }) {
           )}
         </div>
     </>],
-    entry: ['記帳', <>
+    entry: ['記帳偏好', <>
         <div className="card form">
           <Field label="預設帳戶">
             <AccountSelect value={s.defaultAccountId} onChange={(v) => upd({ defaultAccountId: v })} allowEmpty placeholder="上次使用的帳戶" />
@@ -350,7 +350,7 @@ export function Settings({ arg }) {
           <Switch label="自動開啟數字鍵盤" checked={s.keypadOnOpen} onChange={(v) => upd({ keypadOnOpen: v })} />
         </div>
     </>],
-    home: ['首頁', <>
+    home: ['首頁顯示', <>
         <div className="card form">
           <Switch label="本月收支" checked={s.homeShowMonth !== false} onChange={(v) => upd({ homeShowMonth: v })} />
           <Switch label="淨資產" checked={s.homeShowWorth} onChange={(v) => upd({ homeShowWorth: v })} />
@@ -362,7 +362,7 @@ export function Settings({ arg }) {
           {hasStocks && <Switch label="淨資產含股票市值" checked={s.worthIncludeStocks} onChange={(v) => upd({ worthIncludeStocks: v })} />}
         </div>
     </>],
-    reports: ['報表', <>
+    reports: ['報表預設', <>
         <div className="card form">
           <Group label="預設期間">
             <Seg label="報表預設" value={s.reportPeriod} onChange={(v) => upd({ reportPeriod: v })} options={[{ value: 'month', label: '月' }, { value: 'year', label: '年' }]} />
@@ -371,7 +371,7 @@ export function Settings({ arg }) {
           {s.useExceptions !== false && <Switch label="預設包含例外支出" hint="套用於首頁與報表" checked={s.includeExceptions} onChange={(v) => upd({ includeExceptions: v })} />}
         </div>
     </>],
-    stocks: hasStocks && ['股票', <StockSettings />],
+    stocks: hasStocks && ['股票設定', <StockSettings />],
     notify: cloud && ['通知', <NotifySection />],
     backup: cloud && ['備份', <BackupSection />],
     faceid: cloud && ['Face ID 登入', <div style={{ display: 'grid', gap: 10 }}><Passkeys /></div>],
@@ -387,27 +387,41 @@ export function Settings({ arg }) {
   if (sub) return <Page title={sub[0]} onBack={() => back('settings')}>{sub[1]}</Page>;
   const colors = look.girly ? GIRLY_COLORS : CLASSIC_COLORS;
   const row = (key, icon, hint) => pages[key] && <Item key={key} href={`#settings/${key}`} left={<Tile name={icon} />} title={pages[key][0]} sub={hint} chevron />;
+  const link = (href, icon, title, hint) => <Item key={href} href={`#${href}`} left={<Tile name={icon} />} title={title} sub={hint} chevron />;
   return (
-    <Page title="設定" onBack={() => back('more')}>
+    <Page title="設定" onBack={() => back('home')}>
       {user.device ? (
         <Section title="我的資料"><DeviceDataList><Item left={<Tile name="shield" />} title="僅儲存於此裝置" sub="資料不會上傳" /></DeviceDataList></Section>
       ) : (
-        <div className="list">
-          <Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '內容皆為虛構資料' : 'Email 登入'} />
-          {row('faceid', 'shield', '免輸入密碼登入')}
-          {row('notify', 'bell', '帳單到期、分帳更新、記帳提醒')}
-          {row('backup', 'repeat', '每日自動備份、下載與還原')}
-        </div>
+        <div className="list"><Item left={<Tile name="user" />} title={user.demo ? '範例' : user.email} sub={user.demo ? '內容皆為虛構資料' : 'Email 登入'} /></div>
       )}
-      <div className="list">
-        {row('look', 'star', [look.girly ? '少女風' : '經典風', colors.find((c) => c.key === look.accent)?.label].filter(Boolean).join(' · '))}
-        {row('home', 'home', '選擇首頁顯示的項目')}
-        {row('entry', 'doc', '預設帳戶、預設分類、數字鍵盤')}
-        {row('reports', 'chart', '預設期間、例外支出')}
-        {row('stocks', 'stock', '券商手續費、交割帳戶、漲跌顏色')}
-      </div>
+      <Section title="記帳">
+        <div className="list">
+          {link('categories', 'tag', '分類', '新增、改名、排序')}
+          {!user.device && link('cards', 'card', '刷卡自動記帳', '由銀行通知自動建立')}
+          {!user.device && link('inbox', 'phone', 'iPhone 捷徑', '使用 Siri 記帳')}
+          {link('templates', 'bolt', '範本', data.templates.length ? `${data.templates.length} 個` : '常用交易一鍵記帳')}
+          {row('entry', 'doc', '預設帳戶、預設分類、數字鍵盤')}
+        </div>
+      </Section>
+      <Section title="顯示">
+        <div className="list">
+          {row('look', 'star', [look.girly ? '少女風' : '經典風', colors.find((c) => c.key === look.accent)?.label].filter(Boolean).join(' · '))}
+          {row('home', 'home', '選擇首頁顯示的項目')}
+          {row('reports', 'chart', '預設期間、例外支出')}
+          {row('stocks', 'stock', '券商手續費、交割帳戶、漲跌顏色')}
+        </div>
+      </Section>
+      {cloud && (
+        <Section title="通知與登入">
+          <div className="list">{row('notify', 'bell', '帳單到期、分帳更新、記帳提醒')}{row('faceid', 'shield', '免輸入密碼登入')}</div>
+        </Section>
+      )}
+      <Section title="資料">
+        <div className="list">{row('backup', 'repeat', '每日自動備份、下載與還原')}{link('files', 'upload', '匯入與匯出', '電子發票、CWMoney、CSV')}</div>
+      </Section>
       {TRIAL_SERVER && cloud && <InviteSection />}
-      <Section>
+      <Section title="其他">
         <div className="list">
           {TRIAL_SERVER && !user.demo && <Item onClick={() => setFeedback(true)} left={<Tile name="doc" />} title="意見回饋" />}
           <Item href="#privacy" left={<Tile name="shield" />} title="隱私權政策與使用條款" chevron />

@@ -10,6 +10,7 @@ import { bookNets, bookSettles, editPerson, inBook, involves, myPart, newPerson,
 import { fmt, round2 } from '../lib/money.js';
 import { dayLabel, todayStr } from '../lib/dates.js';
 import { tripLine } from '../lib/trips.js';
+import { nameDo, oweText } from '../lib/grouplist.js';
 
 const X = <Icon name="x" />;
 const sum = (list, f) => round2(list.reduce((a, x) => a + f(x), 0));
@@ -90,12 +91,10 @@ export function GroupView({ b = null, api, token, me, setMe, ledger = null, trip
   const people = live ? b.people : []; const items = live ? b.items : []; const cur = live ? b.book.currency : 'TWD';
   const nameOf = (id) => (id === me ? '我' : people.find((p) => p.id === id)?.name ?? '（已移除）');
   const spent = items.filter((i) => i.kind === 'expense');
-  const mine = live ? bookNets(people, items)[me] ?? 0 : 0;
   const owes = live ? bookSettles(people, items).filter((x) => x.from === me || x.to === me) : [];
   const group = sum(spent, (i) => inBook(i, i.amount));
   const myTotal = trip ? trip.s.total : sum(spent, (i) => inBook(i, myPart(i, me).share));
   const invite = onInvite ?? (() => shareBook(token, b.book.name, toast));
-  const other = owes.length === 1 ? nameOf(owes[0].from === me ? owes[0].to : owes[0].from) : null;
 
   // 一條清單：大家的和自己的照日期排在一起
   const shared = new Set(items.map((i) => i.id)); const days = new Map(); const key = q.trim().toLowerCase();
@@ -108,10 +107,10 @@ export function GroupView({ b = null, api, token, me, setMe, ledger = null, trip
   const row = ({ it, t }) => {
     if (t) return <Item key={t.t.id} left={<Tile name={t.icon} tone={`c-${t.icon}`} round size={40} />} title={t.title} sub={t.sub} value={<b className="num">{fmt(t.v)}</b>} chevron={false} onClick={() => onTxn(t.t)} />;
     const open = () => setSheet({ type: 'item', it });
-    if (it.kind === 'pay') return <Item key={it.id} left={<Tile name="coins" round size={40} />} title={`${nameOf(it.payer)} 還款給 ${nameOf(Object.keys(it.shares)[0])}`} sub="還款" value={<span className="num muted">{fmt(it.amount, it.currency)}</span>} chevron={false} onClick={open} />;
+    if (it.kind === 'pay') return <Item key={it.id} left={<Tile name="coins" round size={40} />} title={nameDo(nameDo(nameOf(it.payer), '還款給'), nameOf(Object.keys(it.shares)[0]))} sub="還款" value={<span className="num muted">{fmt(it.amount, it.currency)}</span>} chevron={false} onClick={open} />;
     const share = Number(it.shares?.[me] ?? 0); const acc = ledger?.nameOfAcc(it.id);
-    return <Item key={it.id} left={<Tile name={it.cat || 'receipt'} tone={`c-${it.cat || 'receipt'}`} round size={40} />} title={it.title} sub={`${payerText(it, nameOf)} 付 ${fmt(it.amount, it.currency)}${acc ? ` · ${acc}` : ''}`} chevron={false}
-      value={share > 0 ? <b className="num expense">{fmt(share, it.currency)}</b> : <span className="small muted">未參與</span>} valueSub={share > 0 && it.currency !== cur ? `約 ${fmt(inBook(it, share), cur)}` : undefined} onClick={open} />;
+    return <Item key={it.id} left={<Tile name={it.cat || 'receipt'} tone={`c-${it.cat || 'receipt'}`} round size={40} />} title={it.title} sub={`${nameDo(payerText(it, nameOf), '付')} ${fmt(it.amount, it.currency)}${acc ? ` · ${acc}` : ''}`} chevron={false}
+      value={share > 0 ? <b className="num expense">{fmt(share, it.currency)}</b> : <span className="small muted">未參與</span>} valueSub={share > 0 ? it.currency !== cur ? `約 ${fmt(inBook(it, share), cur)}` : '我的花費' : undefined} onClick={open} />;
   };
   const acts = [['userplus', '邀請', invite], ...(b ? [['coins', '結算', () => setSheet({ type: 'settle' })]] : []), ['pie', '統計', () => setSheet({ type: 'stat' })], ['gear', '設定', () => setSheet({ type: 'book' })]];
   const noData = !spent.length && !(trip?.s.total > 0);
@@ -122,9 +121,19 @@ export function GroupView({ b = null, api, token, me, setMe, ledger = null, trip
         {(trip || b?.book?.from) && <span className="small muted">{trip ? trip.line : tripLine(b.book, todayStr())}</span>}
         {live && people.length > 1 && items.length > 0 ? (
           <>
-            {Math.abs(mine) > 0.005 && <span className="gp-lbl">{mine > 0.005 ? `待收 · ${other ?? `${owes.length} 人`}` : mine < -0.005 ? `待還 · ${other ?? `${owes.length} 人`}` : ''}</span>}
-            <b className={`num big ${mine > 0.005 ? 'income' : mine < -0.005 ? 'expense' : 'muted'}`}>{Math.abs(mine) > 0.005 ? fmt(Math.abs(mine), cur) : '已結清'}</b>
-            <span className="small muted">總花費 {fmt(group, cur)} · 我的花費 {fmt(myTotal, trip ? 'TWD' : cur)}</span>
+            <div className="gp-two">
+              <div><span>共同花費</span><b className="num">{fmt(group, cur)}</b></div>
+              <div><span>我的花費</span><b className="num">{fmt(myTotal, trip ? 'TWD' : cur)}</b></div>
+            </div>
+            <div className="gp-owes">
+              {owes.slice(0, owes.length > 5 ? 4 : 5).map((x) => { const get = x.to === me; const id = get ? x.from : x.to; return (
+                <button key={id} type="button" onClick={() => setSheet({ type: 'settle' })}>
+                  <Avatar people={people} id={id} size={30} /><span>{oweText(get ? 1 : -1, [nameOf(id)])}</span><b className={`num ${get ? 'income' : 'expense'}`}>{fmt(x.amount, cur)}</b><Icon name="chev" className="chev" />
+                </button>
+              ); })}
+              {owes.length > 5 && <button type="button" onClick={() => setSheet({ type: 'settle' })}><span>其他 {owes.length - 4} 人</span><b className="num">{fmt(sum(owes.slice(4), (x) => x.amount), cur)}</b><Icon name="chev" className="chev" /></button>}
+              {!owes.length && <p><Icon name="check" className="chev" />我已結清</p>}
+            </div>
           </>
         ) : (
           <>
@@ -229,7 +238,7 @@ function StatSheet({ b, me, nameOf, trip, onClose }) {
         {b && b.people.length > 1 && <Seg label="範圍" value={tab} onChange={setTab} options={[{ value: 'all', label: '全部成員' }, { value: 'me', label: '我的' }]} />}
         {tab === 'all' ? (
           <>
-            <div className="card bill-hero"><span className="small muted">總花費</span><b className="num">{fmt(total, cur)}</b><span className="small muted">{b.people.length} 人 · {items.length} 筆</span></div>
+            <div className="card bill-hero"><span className="small muted">共同花費</span><b className="num">{fmt(total, cur)}</b><span className="small muted">{b.people.length} 人 · {items.length} 筆</span></div>
             {total > 0 && <><Section title="每人分攤"><Bars rows={per} cur={cur} /></Section><Section title="每人已付"><Bars rows={per.map((p) => ({ ...p, total: p.paid }))} cur={cur} /></Section><Section title="分類"><Bars rows={byCat(items, (i) => inBook(i, i.amount))} cur={cur} /></Section></>}
           </>
         ) : trip ? trip.stats : (

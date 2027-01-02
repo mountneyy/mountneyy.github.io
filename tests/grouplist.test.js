@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { GROUP_TYPES, groupList, splitOwes, typeOf } from '../src/lib/grouplist.js';
+import { GROUP_TYPES, groupList, nameDo, oweText, splitOwes, typeOf } from '../src/lib/grouplist.js';
 import { catOfTitle } from '../src/lib/splitbook.js';
 import { colorsOf, initials } from '../src/ui/Avatar.jsx';
 
@@ -36,4 +36,12 @@ test('頭像：中文取後兩字、英文取第一個字母；顏色跟順序�
   expect(initials('王小明')).toBe('小明'); expect(initials('小明', 1)).toBe('明'); expect(initials('yi')).toBe('Y'); expect(initials('')).toBe('？');
   const a = Array.from({ length: 8 }, (_, i) => ({ id: `id-${i}` })); const c = colorsOf(a); const d = colorsOf([...a].reverse());
   expect(new Set(c.values()).size).toBe(8); for (const x of a) expect(c.get(x.id)).toBe(d.get(x.id));
+});
+
+test('誰要還誰：說法一致，英文名字留一格', () => {
+  expect(oweText(5)).toBe('要還我'); expect(oweText(-5)).toBe('我要還');
+  expect(oweText(5, ['小明'])).toBe('小明要還我'); expect(oweText(5, ['Amy'])).toBe('Amy 要還我');
+  expect(oweText(-5, ['小明'])).toBe('我要還小明'); expect(oweText(-5, ['Amy'])).toBe('我要還 Amy');
+  expect(oweText(5, ['小明', '小華'])).toBe('小明、小華要還我'); expect(oweText(5, ['小明', '小華', '阿德'])).toBe('3 人要還我');
+  expect(nameDo('我', '付')).toBe('我付'); expect(nameDo('Amy', '付')).toBe('Amy 付');
 });

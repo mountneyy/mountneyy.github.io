@@ -4,7 +4,7 @@ import { useLedger } from '../store.jsx';
 import { Empty, Field, Group, Icon, Item, Page, Section, Seg, Sheet, Tile, back, go, useAction, useUI } from '../ui/kit.jsx';
 import { AccountSelect, CategoryButton } from '../ui/pickers.jsx';
 import { ME, groupNets, settleSuggestions } from '../lib/groups.js';
-import { groupList, splitOwes, typeOf } from '../lib/grouplist.js';
+import { groupList, oweText, splitOwes, typeOf } from '../lib/grouplist.js';
 import { friendBalances } from '../lib/friends.js';
 import { splitShares } from '../lib/ledger.js';
 import { fmt, round2 } from '../lib/money.js';
@@ -17,8 +17,8 @@ const groupsOf = (data) => data.settings.splitGroups ?? [];
 const num = (s) => { const n = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(n) && String(s ?? '').trim() !== '' ? n : null; };
 
 function myLine(v) {
-  if (v > 0.005) return { text: `應收 ${fmt(v)}`, cls: 'income' };
-  if (v < -0.005) return { text: `應付 ${fmt(-v)}`, cls: 'expense' };
+  if (v > 0.005) return { text: `${oweText(v)} ${fmt(v)}`, cls: 'income' };
+  if (v < -0.005) return { text: `${oweText(v)} ${fmt(-v)}`, cls: 'expense' };
   return { text: '已結清', cls: 'muted' };
 }
 
@@ -60,8 +60,8 @@ export default function People() {
     <Page title="分帳" onBack={() => back('more')}>
       {(get > 0.005 || give > 0.005) && (
         <div className="card gp-sum">
-          <div><span className="small muted">待收</span><b className={`num ${get > 0.005 ? 'income' : 'muted'}`}>{fmt(get)}</b></div>
-          <div><span className="small muted">待還</span><b className={`num ${give > 0.005 ? 'expense' : 'muted'}`}>{fmt(give)}</b></div>
+          <div><span className="small muted">朋友要還我</span><b className={`num ${get > 0.005 ? 'income' : 'muted'}`}>{fmt(get)}</b></div>
+          <div><span className="small muted">我要還朋友</span><b className={`num ${give > 0.005 ? 'expense' : 'muted'}`}>{fmt(give)}</b></div>
         </div>
       )}
       <Seg label="分帳類型" value={tab} onChange={setTab} options={[{ value: 'group', label: '群組' }, { value: 'person', label: `個人${open.length ? `（${open.length}）` : ''}` }]} />
@@ -72,7 +72,7 @@ export default function People() {
               {groups.map((g) => {
                 const v = byGroup.get(g.id);
                 const sub = g.trip ? tripLine(g.trip, today) : g.needMe ? '尚未選擇你的名字' : g.local ? `${g.local.members.length} 人 · 只有你看得到` : typeOf(g.type).label;
-                return <Item key={g.id} left={<Tile name={typeOf(g.type).icon} size={46} />} title={g.name} sub={sub} value={v == null ? undefined : amount(v)} valueSub={v != null && Math.abs(v) >= 0.005 ? (v > 0 ? '待收' : '待還') : undefined} onClick={() => go(...g.to)} />;
+                return <Item key={g.id} left={<Tile name={typeOf(g.type).icon} size={46} />} title={g.name} sub={sub} value={v == null ? undefined : amount(v)} valueSub={v != null && Math.abs(v) >= 0.005 ? oweText(v) : undefined} onClick={() => go(...g.to)} />;
               })}
             </div>
           ) : <Empty pose="a_walk_1" title="尚無群組">旅行、室友、聚會，朋友點連結就能一起記</Empty>}

@@ -19,7 +19,7 @@ import Accounts, { AccountDetail } from './pages/Accounts.jsx';
 import Transactions from './pages/Transactions.jsx';
 import Reports, { ReportCategory, ReportTxns } from './pages/Reports.jsx';
 import Stocks, { StockDetail, TradeSheet } from './pages/Stocks.jsx';
-import { AutoHub, Categories, FilesHub, More, Templates } from './pages/Manage.jsx';
+import { Categories, Features, FilesHub, Templates } from './pages/Manage.jsx';
 import Hamster, { HamsterAuto } from './pages/Hamster.jsx';
 import Goals from './pages/Goals.jsx';
 import { createLocalBackend } from './data/local.js';
@@ -94,16 +94,17 @@ const TABS = [
   { name: 'accounts', label: '帳戶', icon: 'wallet' },
   { name: 'add', label: '記一筆', icon: 'plus' },
   { name: 'reports', label: '報表', icon: 'chart' },
-  { name: 'more', label: '更多', icon: 'more' },
+  { name: 'more', label: '功能', icon: 'grid' },
 ];
 // 粉紅主題的底部分頁（記一筆改成首頁右下角的鉛筆）
 const PINK_TABS = [
   { name: 'home', label: '記帳本', icon: 'book' },
   { name: 'accounts', label: '錢包', icon: 'wallet' },
   { name: 'reports', label: '圖表分析', icon: 'pie' },
-  { name: 'more', label: '更多', icon: 'more' },
+  { name: 'more', label: '功能', icon: 'grid' },
 ];
-const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'more', recurring: 'more', subscriptions: 'more', categories: 'more', import: 'more', invoices: 'more', inbox: 'more', cards: 'more', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', people: 'more', auto: 'more', files: 'more', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'more', settings: 'more', privacy: 'more' };
+// 值＝底部要亮哪一個；設定那一邊（settings）一個都不亮，才不會以為還在「功能」
+const TAB_OF = { budget: 'more', rcat: 'reports', rtx: 'reports', account: 'accounts', transactions: 'more', stocks: 'more', stock: 'more', templates: 'settings', recurring: 'more', subscriptions: 'more', categories: 'settings', import: 'settings', invoices: 'settings', inbox: 'settings', cards: 'settings', friends: 'more', groups: 'more', group: 'more', split: 'more', hamster: 'more', worth: 'accounts', goals: 'more', people: 'more', auto: 'settings', files: 'settings', bills: 'more', taxyear: 'more', trips: 'more', year: 'reports', export: 'settings', settings: 'settings', privacy: 'settings' };
 
 function Shell({ openEntry }) {
   const { status, data, actions, backend } = useLedger();
@@ -143,14 +144,14 @@ function Shell({ openEntry }) {
     case 'reports': page = <Reports />; break;
     case 'rcat': page = <ReportCategory id={route.arg} key={route.arg} />; break;
     case 'rtx': page = <ReportTxns id={route.arg} key={route.arg} />; break;
-    case 'more': page = pink ? <PinkMore /> : <More />; break;
+    case 'more': page = pink ? <PinkMore /> : <Features />; break;
     case 'budget': page = <Budget />; break;
     case 'stocks': page = <Stocks />; break;
     case 'stock': page = <StockDetail id={route.arg} key={route.arg} />; break;
     case 'templates': page = <Templates />; break;
     // 舊網址：固定收支、訂閱都併到同一頁
     case 'recurring': case 'subscriptions': page = <Bills arg="bill" />; break;
-    case 'auto': page = <AutoHub />; break;
+    case 'auto': page = <Settings />; break; // 舊網址：刷卡、捷徑、範本現在都在設定
     case 'files': page = <FilesHub />; break;
     case 'categories': page = <Categories />; break;
     case 'import': page = <Import />; break;

@@ -8,8 +8,8 @@ import { evaluate, hasOperator, press } from '../lib/calc.js';
 import { fmt, round2 } from '../lib/money.js';
 import { addDays, fromInputDateTime, localDate, toInputDateTime, todayStr } from '../lib/dates.js';
 import { activeTrip, readTrips } from '../lib/trips.js';
-import { catOfNames } from '../lib/splitbook.js';
-import { typeOf } from '../lib/grouplist.js';
+import { catOfNames, catOfTitle } from '../lib/splitbook.js';
+import { oweText, typeOf } from '../lib/grouplist.js';
 import { confident, guessCategories } from '../lib/guess.js';
 import { exceptionSource, validateCategory } from '../lib/categories.js';
 import { canPay, costRate, foreignFeeOf, foreignToTwd, shareOut, splitGroupOf, spreadMonthLabel } from '../lib/ledger.js';
@@ -487,8 +487,8 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
           {amount > 0 && (Math.abs(shares.diff) > 0.005
             ? <div className="sp-sum expense">合計{shares.diff > 0 ? '少' : '多'} {fmt(Math.abs(shares.diff), cur)}</div>
             : <div className="sp-sum">我的支出 <b className="num">{fmt(shares.mine, cur)}</b>{byOther
-              ? owe ? <> · 待還{mates[0].name.trim()} <b className="num">{fmt(shares.mine, cur)}</b></> : ` · 由「${acc?.name ?? '帳戶'}」支付`
-              : toGet > 0 ? <> · 待收 <b className="num">{fmt(toGet, cur)}</b></> : ' · 已全數收回'}</div>)}
+              ? owe ? <> · {oweText(-1, [mates[0].name])} <b className="num">{fmt(shares.mine, cur)}</b></> : ` · 由「${acc?.name ?? '帳戶'}」支付`
+              : toGet > 0 ? <> · {oweText(1, mates.filter((m) => !m.paid).map((m) => m.name.trim() || '朋友'))} <b className="num">{fmt(toGet, cur)}</b></> : ' · 已全數收回'}</div>)}
         </div>
       )}
       {friendsXfer && <div className="formlist">{whoRow}</div>}
@@ -589,7 +589,7 @@ function EntryForm({ original, whole, home, initial = {}, onClose, onSaved }) {
     setError(''); setActive(null);
     const names = []; for (let n = data.tree.byId.get(form.category_id); n; n = n.parent_id ? data.tree.byId.get(n.parent_id) : null) names.push(n.name);
     setToBook({ books, draft: {
-      title: (form.note.trim() || names[0] || '').split('\n')[0].slice(0, 60), cat: catOfNames(names), catId: form.category_id, date: localDate(form.occurred_at),
+      title: (form.note.trim() || names[0] || '').split('\n')[0].slice(0, 60), cat: catOfTitle(form.note) ?? catOfNames(names), catId: form.category_id, date: localDate(form.occurred_at),
       currency: form.orig_currency ?? currency, amount: form.orig_amount ?? form.amount, acc: form.account_id,
       ...(form.orig_currency ? { twd: form.amount, feePct } : {}),
       plan: { at: form.occurred_at, exc: form.is_exception, pendingId: form.pending_item_id ?? null, replace: original ? [original.id] : [] },
