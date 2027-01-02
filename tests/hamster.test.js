@@ -152,14 +152,14 @@ test('限定商店：每週 3 樣、同一週每樣限買一次，下週可以�
 });
 
 import { foundHamster, hideSpotsOf } from '../src/lib/hamster.js';
-test('躲貓貓：要有 2 個以上能躲的地方；找到的獎勵算進遊戲每天的上限', () => {
+test('躲貓貓：要有 2 個以上能躲的地方；找到的獎勵跟遊戲一起算，超過 60 顆減半', () => {
   let s = ensure(initHamster());
   expect(hideSpotsOf(s)).toEqual(['house', 'bedding']); // 一開始就有小屋和木屑堆，可以玩
   s = { ...s, placed: { ...s.placed, tunnel: 'berry', bed: 'r' } }; // 主題款、稀有款也算
   expect(hideSpotsOf(s)).toEqual(['house', 'tunnel', 'bed', 'bedding']);
   const seeds0 = s.seeds;
   for (let i = 0; i < 30; i++) s = foundHamster(s, '2026-12-16').s;
-  expect(s.seeds).toBe(seeds0 + GAME_SEEDS_DAILY); // 跟小遊戲共用每天的上限
+  expect(s.seeds).toBe(seeds0 + GAME_SEEDS_DAILY + 10 * 2); // 前 20 次各 3 顆，之後各 2 顆
   expect(foundHamster(s, '2026-12-17').reward).toEqual({ seeds: 3 });
 });
 
@@ -211,7 +211,7 @@ test('跑輪：只算醒著的時間、沒跑輪不算；里程累積', () => {
   expect(runTick(s, new Date('2026-12-17T08:00:00').getTime()).run.km).toBeCloseTo(0.5); // 22–23、7–8 點
   expect(addKm(s, 2.5, at(12)).run.today).toBe(2.5);
 });
-test('接瓜子每天 3 次；種瓜子 6 小時收成、一次 30 顆；日記', () => {
+test('小遊戲超過 60 顆減半；種瓜子 6 小時收成、一次 30 顆；日記', () => {
   let s = ensure(initHamster());
   for (let i = 0; i < 3; i++) s = finishGame(s, 12, '2026-12-16');
   expect(finishGame(s, 12, '2026-12-16').lastReward).toBeGreaterThan(0); // 不限次數
@@ -219,9 +219,12 @@ test('接瓜子每天 3 次；種瓜子 6 小時收成、一次 30 顆；日記'
   expect(m.lastReward).toBe(12);
   expect(finishGame(s, 20, '2026-12-16', 'memory').lastReward).toBe(3);
   expect(finishGame(s, 6, '2026-12-16', 'memory', false).lastReward).toBe(0); // 沒記帳沒瓜子
-  let c = ensure(initHamster()); let total = 0; // 一天的遊戲瓜子有上限
-  for (let i = 0; i < 20; i++) { c = finishGame(c, 999, '2026-12-16', 'catch'); total += c.lastReward; }
-  expect(total).toBe(GAME_SEEDS_DAILY);
+  let c = ensure(initHamster()); const got = []; // 一局 12 顆：前 5 局全額，之後每局都是原本的一半
+  for (let i = 0; i < 8; i++) { c = finishGame(c, 999, '2026-12-16', 'catch'); got.push(c.lastReward); }
+  expect(got).toEqual([12, 12, 12, 12, 12, 6, 6, 6]);
+  expect(finishGame({ ...c, games: { ...c.games, seeds: 55 } }, 999, '2026-12-16', 'catch').lastReward).toBe(5 + 4); // 跨過 60 的那局：只有超過的部分減半
+  expect(finishGame(c, 0, '2026-12-16', 'catch').lastReward).toBe(1); expect(finishGame(c, 999, '2026-12-16', 'catch', false).lastReward).toBe(0);
+  expect(finishGame(c, 999, '2026-12-17', 'catch').lastReward).toBe(12); // 隔天恢復全額
   const t0 = Date.now();
   expect(() => plantSeeds(s, t0)).toThrow('盆栽');
   s = { ...s, decos: { plant: { placed: true } }, seeds: 100 };

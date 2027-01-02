@@ -932,7 +932,7 @@ function HamsterRoom({ live = true }) {
     if (key === game.spot) {
       const r = foundHamster(latest.current, today);
       save(note(r.s, today, { found: 1 }));
-      toast('找到你了！', { icon: 'hamster_t_idle', sub: r.reward ? undefined : '今天遊戲的瓜子拿滿了', gain: r.reward });
+      toast('找到你了！', { icon: 'hamster_t_idle', gain: r.reward });
       reveal(key);
     } else if (game.tries >= 1) { toast('其實在這裡', { icon: 'hamster_t_idle', sub: '下次再找' }); reveal(game.spot); }
     else { setGame({ ...game, tries: game.tries + 1, wrong: key }); toast('撲空了', { icon: 'tunnel_1', sub: '再猜一次' }); }
@@ -1121,9 +1121,9 @@ function HamsterRoom({ live = true }) {
               if (id === 'sprint') n = note(addKm(n, score * KM_PER_TAP), today, { km: score * KM_PER_TAP });
               return n;
             });
-            const capped = recordedToday && got === 0 && leftBefore === 0;
+            const over = leftBefore > 0 && gameSeedsLeft(latest.current, today) === 0; // 剛好這局開始減半，說一次就好
             const best = latest.current.newBest; const icon = GAME_ICON[id];
-            const sub = !recordedToday ? '今天記一筆帳，玩遊戲就有瓜子' : capped ? '今天遊戲的瓜子拿滿了，明天再來' : undefined;
+            const sub = !recordedToday ? '今天記一筆帳，玩遊戲就有瓜子' : over ? `今天已滿 ${GAME_SEEDS_DAILY} 顆，接下來瓜子減半` : undefined;
             toast(best ? `新紀錄 ${bestText(latest.current, id)}` : got > 0 ? '玩得不錯' : '玩得開心', { icon, sub, gain: { seeds: got } });
           };
           return <G onEnd={end} onQuit={() => setGame2(null)} s={s} />;
@@ -1249,7 +1249,7 @@ function HamsterRoom({ live = true }) {
       {sheet === 'limited' && <LimitedSheet s={s} today={today} tryDo={tryDo} onClose={() => setSheet(null)} />}
       {sheet === 'games' && (
         <Sheet title="遊戲" onClose={() => setSheet(null)}>
-          <div className="ham-sec"><span className="ham-timer">{recordedToday ? <>今天還能拿 <img src={img('icon_coin')} alt="" style={{ width: 16, verticalAlign: -3 }} /> {gameSeedsLeft(s, today)}</> : '今天記一筆帳就有瓜子'}</span></div>
+          <div className="ham-sec"><span className="ham-timer">{recordedToday && !gameSeedsLeft(s, today) ? '今天瓜子減半' : recordedToday ? <>減半前還有 <img src={img('icon_coin')} alt="" style={{ width: 16, verticalAlign: -3 }} /> {gameSeedsLeft(s, today)}</> : '今天記一筆帳就有瓜子'}</span></div>
           <div className="ham-grid">
             <button type="button" disabled={hideSpotsOf(s).length < 2} onClick={() => startHide()}>
               <img src={img('hamster_hide')} alt="" /><b>躲貓貓</b>

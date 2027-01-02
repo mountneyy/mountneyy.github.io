@@ -979,7 +979,7 @@ export function buyLimited(s0, id, today) {
   return n;
 }
 
-// ---------- 躲貓貓：找到給 3 顆，跟其他小遊戲共用每天的瓜子上限 ----------
+// ---------- 躲貓貓：找到給 3 顆，跟其他小遊戲一起算，超過每天的 60 顆之後減半 ----------
 export const HIDE_REWARD = 3;
 export const HIDE_SPOTS = ['house', 'tunnel', 'bed'];
 // 能躲的地方：小屋、隧道、床（任何款式，含稀有、主題款），再加上木屑堆（鑽進去）
@@ -987,8 +987,7 @@ export const hideSpotsOf = (s) => [...HIDE_SPOTS.filter((k) => !!s.placed?.[k]),
 export function foundHamster(s0, today) {
   const s = ensure(bump(s0, 'hides', today));
   const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
-  const got = Math.max(0, Math.min(HIDE_REWARD, GAME_SEEDS_DAILY - earned));
-  if (!got) return { s, reward: null };
+  const got = gamePay(HIDE_REWARD, earned);
   const games = s.games.day === today ? { ...s.games, seeds: earned + got } : { day: today, n: {}, seeds: got };
   return { s: { ...s, seeds: s.seeds + got, games }, reward: { seeds: got } };
 }
@@ -1199,10 +1198,9 @@ export function addKm(s0, km, now = Date.now()) {
   return { ...s, run: { ...s.run, km: Math.round((s.run.km + km) * 1000) / 1000, day, today: Math.round(today * 1000) / 1000 } };
 }
 
-// ---------- 接瓜子：每天 3 次 ----------
-export const GAME_DAILY = Infinity; // 不限次數，想玩就玩；瓜子一天最多 GAME_SEEDS_DAILY
-/** 小遊戲：每個每天 3 次，分數換瓜子（各有上限） */
-// 每玩一次：參加就有 2，表現再加最多 10（一次最多 12）；一天全部遊戲加起來最多 60
+// ---------- 小遊戲 ----------
+export const GAME_DAILY = Infinity; // 不限次數，想玩就玩；今天拿超過 GAME_SEEDS_DAILY 之後，每局給原本的一半
+// 每玩一次：參加就有 2，表現再加最多 10（一次最多 12）；一天全部遊戲加起來 60 以內給全額
 // 門檻照實測：普通玩大約 6～8，玩得好 10～12
 export const GAMES = {
   catch: { name: '接瓜子', reward: (n) => 2 + Math.min(10, Math.floor(n / 4)) },         // 25 秒接 40 顆拿滿
@@ -1212,6 +1210,8 @@ export const GAMES = {
   stuff: { name: '塞頰囊', reward: (n) => 2 + Math.min(10, n) },
 };
 export const GAME_SEEDS_DAILY = 60;
+/** 這局給多少：60 顆以內全額，超過的部分減半（不到 1 顆進位，每局都拿得到） */
+const gamePay = (full, earned) => { const in60 = Math.min(full, Math.max(0, GAME_SEEDS_DAILY - earned)); return in60 + Math.ceil((full - in60) / 2); };
 const playedOf = (s, today, id) => (s.games.day === today ? (s.games.n[id] ?? 0) : 0);
 export const gamesLeft = (s0, today, id = 'catch') => GAME_DAILY - playedOf(ensure(s0), today, id);
 /** recorded：今天有沒有記帳，沒記帳玩遊戲拿不到瓜子 */
@@ -1220,16 +1220,14 @@ export const bestText = (s, id) => { const v = s.best?.[id]; return v == null ? 
 export function finishGame(s0, score, today, id = 'catch', recorded = true) {
   const s = ensure(s0);
   const earned = s.games.day === today ? (s.games.seeds ?? 0) : 0;
-  const got = recorded ? Math.max(0, Math.min(GAME_SEEDS_DAILY - earned, Math.round(GAMES[id].reward(score)))) : 0;
+  const got = recorded ? gamePay(Math.round(GAMES[id].reward(score)), earned) : 0;
   const n = { ...(s.games.day === today ? s.games.n : {}), [id]: playedOf(s, today, id) + 1 };
   // 單局最佳（翻翻看是步數，越少越好）；沒記帳的日子玩也算
   const old = s.best?.[id]; const better = score > 0 && (old == null || (id === 'memory' ? score < old : score > old));
   return { ...s, seeds: s.seeds + got, games: { day: today, n, seeds: earned + got }, stats: { ...s.stats, games: (s.stats.games ?? 0) + 1 }, lastReward: got, best: better ? { ...(s.best ?? {}), [id]: score } : s.best ?? {}, newBest: better && old != null };
 }
-/** 今天遊戲還能拿多少瓜子 */
+/** 今天還有多少瓜子是全額的（0＝開始減半） */
 export const gameSeedsLeft = (s0, today) => { const s = ensure(s0); return Math.max(0, GAME_SEEDS_DAILY - (s.games.day === today ? (s.games.seeds ?? 0) : 0)); };
-/** 今天玩遊戲還有瓜子可拿（紅點用） */
-export const anyGameLeft = (s, today) => gameSeedsLeft(s, today) > 0;
 
 // ---------- 個性、最愛的食物（要自己餵出來才知道） ----------
 export const TRAITS = ['貪吃', '愛跑', '膽小', '好奇'];

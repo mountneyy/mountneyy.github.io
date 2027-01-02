@@ -454,6 +454,12 @@ const suites = {
     for (const r of ['inbox', 'cards', 'cards/setup', 'settings', 'settings/notify', 'settings/backup', 'groups', 'people', 'hamster']) { await g.evaluate((h) => { location.hash = h; }, r); await g.reload(); await g.waitForTimeout(1300); const t = await g.innerText('body'); ok(!/發生錯誤/.test(t) && t.trim().length > 12, `${r} 正常`); }
     await g.evaluate(() => { location.hash = 'inbox'; }); hold = false; held.splice(0).forEach((f) => f()); await g.waitForTimeout(1500); ok(!/發生錯誤/.test(await g.innerText('body')), '連上之後也正常'); const bad = g.errors.filter((e) => /TypeError/.test(e)); ok(!bad.length, `沒有錯誤 ${bad[0] ?? ''}`); await g.context().close();
   },
+  /** 小遊戲：今天滿 60 顆之後減半，說一次；清單看得到 */
+  async halfpay() {
+    begin('小遊戲減半'); const H = await import('../../src/lib/hamster.js'); const s0 = { ...H.ensure(H.initHamster(Date.now())), intro: true, seeds: 0 }; const open = async (seeds) => { const g = await phone(browser, { base: trial.url }); await demo(g, { hamster: { ...s0, games: { day: D(0), n: {}, seeds } } }); await g.go('hamster'); await g.waitForTimeout(1500); await g.locator('.ham-fold').click(); await g.locator('.ham-menu button', { hasText: '遊戲' }).click(); await g.waitForTimeout(300); return g; };
+    const a = await open(59); ok(/減半前還有\s*1/.test(await a.innerText('.sheet')), '還沒滿：寫還剩幾顆'); await a.locator('.sheet button', { hasText: '跑輪衝刺' }).click(); await a.locator('.ham-game button.btn, .ham-game .primary').first().click(); await a.getByRole('button', { name: /收下|領取|好|完成/ }).first().click({ timeout: 16000 }); ok(await until(async () => /接下來瓜子減半/.test(await a.innerText('body')), 25000), '剛好滿的那局會說'); ok(!a.errors.length, `沒有錯誤 ${a.errors[0] ?? ''}`); await a.context().close();
+    const b = await open(60); ok(/今天瓜子減半/.test(await b.innerText('.sheet')), '滿了：寫減半'); if (process.env.SHOT) await b.screenshot({ path: process.env.SHOT }); await b.context().close();
+  },
   /** 首頁的眼睛按鈕：月收支、淨資產、預算、旅行的金額一起藏，單筆照樣看得到，重開還記得 */
   async hide() {
     begin('隱藏金額');
